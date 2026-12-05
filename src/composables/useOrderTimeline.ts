@@ -1,6 +1,6 @@
-import { logger, translate } from "@common";
+import { commonUtil, translate } from "@common";
 import { DateTime } from "luxon";
-import { Ref, computed, ref, watch } from "vue";
+import { Ref, computed, ref } from "vue";
 import { useOrderStore } from "@/store/order";
 import { useProductCatalogStore } from "@/store/productCatalog";
 import { useUtilStore } from "@/store/util";
@@ -10,19 +10,19 @@ export function useOrderTimeline(orderId: Ref<string>) {
   const productStore = useProductCatalogStore();
   const utilStore = useUtilStore();
   const rawTimeline = ref<any[]>([]);
-  const isFetchingTimeline = ref(false);
+  let request = 0;
 
   const currentOrder = computed(() => orderStore.current);
 
   const orderTimeline = computed(() => {
-    const timeline = JSON.parse(JSON.stringify(rawTimeline.value));
+    const timeline = rawTimeline.value.map(event => ({ ...event }));
 
     // Add shipments to timeline reactively
     const shipments = currentOrder.value?.shipments || [];
     shipments.forEach((shipment: any) => {
       timeline.push({
         ...shipment,
-        statusDatetime: Number(shipment.statusDate),
+        statusDatetime: commonUtil.parseDateTimeValue(shipment.statusDate)?.toMillis(),
         eventType: "SHIPMENT",
         statusDesc: translate("Shipped"),
         carrierDesc: utilStore.getCarrierDesc(shipment.routeSegCarrierPartyId),
@@ -35,7 +35,7 @@ export function useOrderTimeline(orderId: Ref<string>) {
     Object.keys(receipts).forEach((datetimeReceived: any) => {
       const respReceipts = receipts[datetimeReceived];
       timeline.push({
-        statusDatetime: Number(datetimeReceived),
+        statusDatetime: commonUtil.parseDateTimeValue(datetimeReceived)?.toMillis(),
         eventType: "RECEIPT",
         statusDesc: translate("Receipt"),
         items: respReceipts,
@@ -164,43 +164,17 @@ export function useOrderTimeline(orderId: Ref<string>) {
   }
 
   async function fetchOrderTimeline() {
-    if(!orderId.value) {return;}
-
-    isFetchingTimeline.value = true;
-    let timeline = [] as any[];
-    try {
-      const resp = await orderStore.fetchOrderStatusHistory({
-        orderId: orderId.value,
-        pageSize: "250"
-      });
-      timeline = resp.data || [];
-      // Filter: include all order-level statuses (no orderItemSeqId)
-      // AND item-level statuses only if they are cancelled
-      timeline = timeline.filter((status: any) => !status.orderItemSeqId || status.statusId === "ITEM_CANCELLED");
-    } catch (error: any) {
-      logger.error("Failed to fetch order timeline", error);
-    } finally {
-      rawTimeline.value = timeline;
-      isFetchingTimeline.value = false;
-    }
+    const id = orderId.value;
+    const active = ++request;
+    rawTimeline.value = [];
+    if(!id) {return;}
+    const response = await orderStore.fetchOrderStatusHistory({ orderId: id, pageSize: "250" });
+    if(active !== request || id !== orderId.value) {return;}
+    if(commonUtil.hasError(response) || !Array.isArray(response.data)) {throw new Error("Failed to load order timeline");}
+    rawTimeline.value = response.data
+      .filter((event: any) => !event.orderItemSeqId || event.statusId === "ITEM_CANCELLED")
+      .map((event: any) => ({ ...event, statusDatetime: commonUtil.parseDateTimeValue(event.statusDatetime)?.toMillis() }));
   }
 
-  // Refetch when orderId changes
-  watch(
-    () => orderId.value,
-    (newVal) => {
-      if(newVal) {
-        fetchOrderTimeline();
-      } else {
-        rawTimeline.value = [];
-      }
-    },
-    { immediate: true }
-  );
-
-  return {
-    orderTimeline,
-    isFetchingTimeline,
-    fetchOrderTimeline,
-  };
+  return { orderTimeline, fetchOrderTimeline };
 }

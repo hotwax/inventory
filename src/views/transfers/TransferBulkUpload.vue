@@ -25,7 +25,10 @@
 
         <CsvFieldMapping v-model="fieldMapping" :fields="fields" :columns="fileColumns" />
 
-        <ion-button data-testid="bulk-upload-submit-btn" :disabled="!content.length" expand="block" @click="save">
+        <p v-if="importAvailable === false" role="status">
+          {{ translate("Transfer order uploads require the IMP_TRANS_ORD Data Manager configuration on this OMS.") }}
+        </p>
+        <ion-button data-testid="bulk-upload-submit-btn" :disabled="!content.length || importAvailable === false || submitting" expand="block" @click="save">
           {{ translate("Submit") }}
           <ion-icon slot="end" :icon="cloudUploadOutline" />
         </ion-button>
@@ -36,7 +39,7 @@
               {{ translate("Recently uploaded files") }}
             </ion-label>
           </ion-list-header>
-          <ion-item v-for="dataManagerLog in dataManagerLogs" :key="dataManagerLog.logId" :data-testid="`bulk-upload-message-${dataManagerLog.systemMessageId}`">
+          <ion-item v-for="dataManagerLog in dataManagerLogs" :key="dataManagerLog.logId" :data-testid="`bulk-upload-message-${dataManagerLog.logId}`">
             <ion-label>
               <p class="overline">
                 {{ dataManagerLog.logId }}
@@ -58,7 +61,6 @@
       <ion-content>
         <ion-list>
           <ion-list-header>{{ selectedDataManagerLog?.logId }}</ion-list-header>
-          <!-- TODO: Implement cancel upload functionality, once API is available -->
           <ion-item v-if="selectedDataManagerLog?.statusId === 'DmlsPending' || selectedDataManagerLog?.statusId === 'DmlsRunning'" button @click="cancelUpload">
             <ion-icon slot="end" />
             {{ translate("Cancel") }}
@@ -82,28 +84,29 @@ import { commonUtil, logger, translate } from "@common";
 import { IonBackButton, IonButton, IonContent, IonHeader, IonIcon, IonItem, IonLabel, IonList, IonListHeader, IonNote, IonPage, IonPopover, IonTitle, IonToolbar, onIonViewDidEnter } from "@ionic/vue";
 import { cloudUploadOutline, downloadOutline, ellipsisVerticalOutline } from "ionicons/icons";
 import { DateTime } from "luxon";
-import { computed, onBeforeUnmount, ref } from "vue";
+import { computed, ref } from "vue";
 import CsvFieldMapping from "@/components/CsvFieldMapping.vue";
 import { useCsvUpload } from "@/composables/useCsvUpload";
-import { useOrderStore } from "@/store/order";
+import { transferOrderImportId, useOrderStore } from "@/store/order";
 import { useUtilStore } from "@/store/util";
 
 const dataManagerLogs = ref([]);
 const utilStore = useUtilStore();
 const orderStore = useOrderStore();
-const refreshInterval = null;
+const submitting = ref(false);
+const importAvailable = ref(null);
 const selectedDataManagerLog = ref(null);
 const isUploadPopoverOpen = ref(false);
 const popoverEvent = ref(null);
 
 onIonViewDidEnter(async () => {
   resetDefaults();
-  await utilStore.fetchDataManagerStatusDesc();
-  await fetchDataManagerLogs();
-});
-
-onBeforeUnmount(() => {
-  clearInterval(refreshInterval);
+  importAvailable.value = null;
+  await Promise.all([
+    orderStore.hasTransferOrderImporter().then(available => { importAvailable.value = available; }),
+    utilStore.fetchDataManagerStatusDesc(),
+    fetchDataManagerLogs(),
+  ]);
 });
 
 /* ---------- BulkUpload Data ---------- */
@@ -170,6 +173,7 @@ const { file, fileName, content, fieldMapping, mapped, fileColumns, resetDefault
   useCsvUpload(fields, templateRows, "TransferOrderUploadTemplate.csv");
 
 async function save() {
+  if(submitting.value || importAvailable.value === false) {return;}
   if(!mapped.value) {return commonUtil.showToast(translate("Select all required fields to continue"), { position: "top" });}
   const uploadedData = content.value.map(row => {
     const dataRow = {};
@@ -190,7 +194,8 @@ async function save() {
   const fd = new FormData();
   fd.append("contentFile", data, fileName.value);
   fd.append("fileName", fileName.value.replace(".csv", ""));
-  fd.append("configId", "IMP_TRANS_ORD");
+  fd.append("configId", transferOrderImportId);
+  submitting.value = true;
   try {
     const resp = await orderStore.uploadTransferOrders({ data: fd, headers: { "Content-Type": "multipart/form-data;" } });
     if(!commonUtil.hasError(resp)) {
@@ -202,6 +207,8 @@ async function save() {
     const serverError = commonUtil.getErrorMessage(err);
     logger.error(err);
     commonUtil.showToast(`${translate("Failed to upload the file, please try again")}. ${serverError}`, { position: "top" });
+  } finally {
+    submitting.value = false;
   }
 }
 
@@ -224,14 +231,16 @@ async function downloadDataManagerFile(fileType) {
   } else {
     logContentId = selectedDataManagerLog.value?.logContentId;
   }
-  const resp = await utilStore.downloadLogDataManagerFile({
-    logContentId,
-    configId: "IMP_TRANS_ORD"
-  });
-  if(resp?.status === 200 && resp.data) {
-    commonUtil.downloadCsv(resp.data, extractFilename(selectedDataManagerLog.value, fileType) || "TransferOrders.csv");
-    commonUtil.showToast(translate("File downloaded successfully"), { position: "top" });
-  } else {throw resp.data;}
+  try {
+    const resp = await utilStore.downloadLogDataManagerFile({ logContentId, configId: transferOrderImportId });
+    if(commonUtil.hasError(resp) || typeof resp.data?.csvData !== "string") {throw new Error("Missing CSV content");}
+    commonUtil.downloadCsv(resp.data.csvData, extractFilename(selectedDataManagerLog.value, fileType) || "TransferOrders.csv");
+  } catch (error) {
+    logger.error("Failed to download transfer import", error);
+    commonUtil.showToast(translate("Failed to download the file"));
+  } finally {
+    closeUploadPopover();
+  }
 }
 
 
@@ -258,13 +267,11 @@ function closeUploadPopover() {
 async function fetchDataManagerLogs() {
   const twentyFourHoursEarlier = DateTime.now().minus({ hours: 24 });
   const resp = await utilStore.getDataManagerLogs({
-    configId: "IMP_TRANS_ORD",
+    configId: transferOrderImportId,
     fromDate: twentyFourHoursEarlier.toMillis(),
     pageSize: 100
   });
-  if(resp.data?.dataManagerLogs?.length) {
-    dataManagerLogs.value = resp.data.dataManagerLogs;
-  }
+  dataManagerLogs.value = resp.data?.dataManagerLogs || [];
 }
 
 </script>

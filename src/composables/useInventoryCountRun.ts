@@ -136,16 +136,19 @@ export function useInventoryCountRun() {
     }
   }
 
-  async function getCycleCountSessions(params: any): Promise<any> {
-    const resp = await api({
-      url: `inventory-cycle-count/cycleCounts/workEfforts/${params.workEffortId}/sessions`,
-      method: "get",
-      params
+  async function closeAssignedCount(workEffortId: string) {
+    const sessions = await api({
+      url: `inventory-cycle-count/cycleCounts/workEfforts/${workEffortId}/sessions`,
+      method: "GET", params: { pageNoLimit: true },
     });
-
-    return resp;
+    if(commonUtil.hasError(sessions) || !Array.isArray(sessions.data)) {throw new Error("Failed to load count sessions");}
+    await updateWorkEffort({
+      workEffortId, statusId: "CYCLE_CNT_CNCL",
+      InventoryCountImport: sessions.data.map(({ inventoryCountImportId }: { inventoryCountImportId: string }) => ({
+        inventoryCountImportId, statusId: "SESSION_VOIDED",
+      })),
+    });
   }
-
 
   return {
     getWorkEfforts,
@@ -158,6 +161,6 @@ export function useInventoryCountRun() {
     submitReviews,
     getCycleCntImportSystemMessages,
     queueCycleCountsFileExport,
-    getCycleCountSessions,
+    closeAssignedCount,
   };
 }

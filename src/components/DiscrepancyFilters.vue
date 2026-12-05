@@ -29,14 +29,12 @@
       :data-testid="`${prefix}-origin-select`"
       :label="translate('Origin')"
       :facilities="facilities"
-      :disabled="selectedTab === 'TransferOrderMisshipped'"
     />
     <FacilityFilterItem
       v-model:facility-id="destinationFacilityId"
       :data-testid="`${prefix}-destination-select`"
       :label="translate('Destination')"
       :facilities="facilities"
-      :disabled="selectedTab === 'TransferOrderMisshipped'"
     />
   </ion-list>
 </template>

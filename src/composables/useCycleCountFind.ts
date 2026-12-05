@@ -45,13 +45,11 @@ export function useCycleCountFind(queue: CountQueue) {
   const total = computed(() => matches.value.length);
   const cycleCounts = computed(() => matches.value.slice(0, limit.value));
 
-  function buildFilterParams() {
-    const { status, countType, facilityIds, createdDateFrom, createdDateTo, closedDate, closedDateTo } = filters.value;
+  function buildExportFilters() {
+    const { countType, facilityIds, createdDateFrom, createdDateTo, closedDate, closedDateTo } = filters.value;
     const params: Record<string, string> = {};
-    if(status) {Object.assign(params, { statusId: status, statusId_op: "in" });}
     if(countType) {params.countType = countType;}
     if(facilityIds?.length) {Object.assign(params, { facilityId: facilityIds.join(","), facilityId_op: "in" });}
-    if(searchQuery.value.trim()) {params.keyword = searchQuery.value.trim();}
     if(createdDateFrom) {params.createdDateFrom = commonUtil.formatDateTime(createdDateFrom, null, false);}
     if(createdDateTo) {params.createdDateTo = commonUtil.formatDateTime(createdDateTo, null, true);}
     if(closedDate) {params.closedDate = commonUtil.formatDateTime(closedDate, null, false);}
@@ -90,5 +88,5 @@ export function useCycleCountFind(queue: CountQueue) {
     return refreshList();
   }
 
-  return { filters, searchQuery, cycleCounts, total, loading, syncError, search, updateFilter, clearFilters, refreshList, loadMoreCycleCounts, buildFilterParams };
+  return { filters, searchQuery, cycleCounts, total, loading, syncError, search, updateFilter, clearFilters, refreshList, loadMoreCycleCounts, buildExportFilters };
 }

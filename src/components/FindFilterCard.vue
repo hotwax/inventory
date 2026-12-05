@@ -24,7 +24,7 @@ import { translate } from "@common";
 import { IonButton, IonCard, IonCardContent, IonSearchbar } from "@ionic/vue";
 import { onBeforeUnmount, ref, watch } from "vue";
 
-const props = defineProps<{ modelValue: string; placeholder: string; searchTestId: string }>();
+const props = defineProps<{ modelValue: string; placeholder: string; searchTestId: string; debounceMs?: number }>();
 const emit = defineEmits<{ search: [value: string]; clear: [] }>();
 const draft = ref(props.modelValue);
 let timer: ReturnType<typeof setTimeout>;
@@ -41,7 +41,7 @@ function submit() {
 function scheduleSearch(value: string) {
   draft.value = value;
   clearTimeout(timer);
-  timer = setTimeout(submit, 300);
+  if(props.debounceMs === 0) {submit();} else {timer = setTimeout(submit, props.debounceMs ?? 300);}
 }
 
 function clearFilters() {

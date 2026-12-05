@@ -34,7 +34,7 @@
   </ion-content>
 
   <ion-fab slot="fixed" vertical="bottom" horizontal="end">
-    <ion-fab-button @click="updateInventory()">
+    <ion-fab-button :disabled="saving || !selectedVarianceReason || !(Number(variance) > 0)" :aria-label="translate('Save')" @click="updateInventory()">
       <ion-icon :icon="saveOutline" />
     </ion-fab-button>
   </ion-fab>
@@ -52,7 +52,8 @@ const { fetchInventoryReasonEnums, recordVariance } = useInventory();
 
 const props = defineProps<{ selectedProducts: Record<string, any>[]; selectedFacility: string; currentConfig?: Record<string, any> }>()
 
-const variance = ref(0) as any;
+const variance = ref<number | string>(0);
+const saving = ref(false);
 const varianceAction = ref("ADD")
 const varianceReasons = ref<Array<any>>([]);
 const selectedVarianceReason = ref("")
@@ -74,11 +75,13 @@ const getVarianceReasonEnums = async () => {
 };
 
 async function updateInventory() {
+  if(saving.value || !Number.isFinite(Number(variance.value)) || Number(variance.value) <= 0) {return;}
   if(!selectedVarianceReason.value) {
     commonUtil.showToast(translate("Please select a variance reason."));
 
     return;
   }
+  saving.value = true;
   try {
     const reasonEnumId = selectedVarianceReason.value;
     const varianceList = props.selectedProducts
@@ -88,22 +91,25 @@ async function updateInventory() {
           productId: item.productId,
           facilityId: props.selectedFacility,
           reasonEnumId,
-          quantity: varianceAction.value === "REMOVE" ? variance.value * (-1) : variance.value,
+          quantity: Number(variance.value) * (varianceAction.value === "REMOVE" ? -1 : 1),
           comments: "Variance Logged from Inventory App inventory screen"
         };
       });
 
-    await recordVariance({
+    const response = await recordVariance({
       partyId: useUserStore().current?.partyId || "",
       varianceList
     });
 
+    if(commonUtil.hasError(response)) {throw response.data;}
     commonUtil.showToast(translate("Variance logged successfully."));
     modalController.dismiss({ updated: true })
   } catch (error) {
     const serverError = commonUtil.getErrorMessage(error);
     logger.error("Error logging variance:", error);
     commonUtil.showToast(`${translate("Failed to log variance. Please try again.")} ${serverError}`);
+  } finally {
+    saving.value = false;
   }
 }
 </script>

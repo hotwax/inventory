@@ -16,12 +16,18 @@
     <div v-if="isSearching" class="empty-state">
       <ion-spinner name="crescent" />
     </div>
+    <div v-else-if="failed" class="empty-state">
+      <p>{{ translate("Could not search orders.") }}</p>
+      <ion-button fill="clear" @click="searchOrders">
+        {{ translate("Retry") }}
+      </ion-button>
+    </div>
     <ion-list v-else-if="orders.length">
       <ion-item v-for="order in orders" :key="order.orderId" button :detail="false" @click="selectOrder(order)">
         <ion-label>{{ order.orderName || order.orderId }}<p>{{ order.orderId }}</p></ion-label>
       </ion-item>
     </ion-list>
-    <div v-else class="empty-state">
+    <div v-else-if="searched" class="empty-state">
       <p>{{ translate('No orders found') }}</p>
     </div>
   </ion-content>
@@ -34,7 +40,7 @@ import {
   IonSearchbar, IonSpinner, IonTitle, IonToolbar, modalController,
 } from "@ionic/vue";
 import { closeOutline } from "ionicons/icons";
-import { ref } from "vue";
+import { ref, watch } from "vue";
 import { useInventoryTransferStore } from "@/store/inventoryTransfer";
 
 const transferStore = useInventoryTransferStore();
@@ -42,14 +48,34 @@ const query = ref("");
 const orders = ref<any[]>([]);
 const isSearching = ref(false);
 
+const failed = ref(false);
+const searched = ref(false);
+let request = 0;
+
+watch(query, () => {
+  request++;
+  orders.value = [];
+  isSearching.value = false;
+  failed.value = false;
+  searched.value = false;
+});
+
 async function searchOrders() {
   const value = query.value.trim();
   if(!value) {return;}
+  const active = ++request;
   isSearching.value = true;
+  failed.value = false;
   try {
-    orders.value = await transferStore.searchSalesOrders(value);
+    const rows = await transferStore.searchSalesOrders(value);
+    if(active === request) {orders.value = rows;}
+  } catch {
+    if(active === request) {failed.value = true;}
   } finally {
-    isSearching.value = false;
+    if(active === request) {
+      isSearching.value = false;
+      searched.value = true;
+    }
   }
 }
 

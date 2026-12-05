@@ -2,6 +2,7 @@ import { beforeEach, describe, expect, it, vi } from "vitest";
 import { useInventoryCountRun } from "@/composables/useInventoryCountRun";
 import { useInventoryReports } from "@/composables/useInventoryReports";
 import { useTransferDashboard } from "@/composables/useTransferDashboard";
+import { useTransferItemBatch } from "@/composables/useTransferItemBatch";
 import { refreshAfterMutation } from "@/db/appDbSync";
 
 const mockApi = vi.fn();
@@ -81,4 +82,20 @@ describe("submitting count review batches", () => {
     expect(refreshAfterMutation).toHaveBeenCalledTimes(1);
     expect(refreshAfterMutation).toHaveBeenCalledWith("cycleCountReview", { workEffortId: "C" });
   });
+});
+
+it("prevents duplicate transfer submissions and preserves partial batch results", async () => {
+  let finish!: (response: any) => void;
+  const send = vi.fn().mockImplementationOnce(() => new Promise(resolve => { finish = resolve; }))
+    .mockResolvedValueOnce({ status: 409, data: {} });
+  const batch = useTransferItemBatch();
+  const items = Array.from({ length: 201 }, (_, index) => index);
+  const submission = batch.submit(items, send);
+  await batch.submit(items, send);
+  expect(send).toHaveBeenCalledTimes(1);
+  finish({ status: 200, data: {} });
+  await submission;
+  await batch.submit(items, send);
+  expect(send.mock.calls.map(([rows]) => rows.length)).toEqual([200, 1]);
+  expect(batch.state).toEqual({ succeeded: 200, failed: 1, running: false, finished: true });
 });

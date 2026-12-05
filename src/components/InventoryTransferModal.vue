@@ -77,7 +77,7 @@ const validationMessage = computed(() => {
 });
 
 async function submit() {
-  if(!canSubmit.value) {return;}
+  if(submitting.value || !canSubmit.value) {return;}
   submitting.value = true;
   submitFailed.value = false;
   submitErrorMessage.value = "";

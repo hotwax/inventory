@@ -5,7 +5,7 @@
         <ion-menu-button slot="start" />
         <ion-title>{{ translate("Inventory Reports") }}</ion-title>
         <ion-buttons slot="end">
-          <ion-button data-testid="report-export-csv-btn" :disabled="rows.length === 0" @click="exportCsv">
+          <ion-button data-testid="report-export-csv-btn" :disabled="loading || rows.length === 0" @click="exportCsv">
             <ion-icon slot="start" :icon="downloadOutline" />
             {{ translate("Export CSV") }}
           </ion-button>
@@ -326,7 +326,7 @@
                 <ion-card-title>{{ translate(activeDefinition.title) }}</ion-card-title>
                 <ion-card-subtitle>{{ translate(activeDefinition.subtitle) }} · {{ activeDefinition.dataDocumentId }}</ion-card-subtitle>
               </div>
-              <ion-button size="small" fill="outline" :disabled="rows.length === 0" @click="exportCsv">
+              <ion-button size="small" fill="outline" :disabled="loading || rows.length === 0" @click="exportCsv">
                 <ion-icon slot="start" :icon="downloadOutline" />
                 {{ translate("Export CSV") }}
               </ion-button>

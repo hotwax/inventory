@@ -58,6 +58,7 @@ export function getPrimaryProductIdentifier(productIdentificationPref: any, prod
 }
 
 export function getSecondaryProductIdentifier(productIdentificationPref: any, product: any) {
+  if(productIdentificationPref?.secondaryId === "") {return "";}
   const normalizedProduct = normalizeProduct(product);
 
   return identifierValue(productIdentificationPref?.secondaryId || "productId", normalizedProduct) ||

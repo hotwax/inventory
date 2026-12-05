@@ -4,6 +4,8 @@ import { useProductCatalogStore } from "@/store/productCatalog";
 import { useProductStore } from "@/store/productStore";
 import { useUtilStore } from "@/store/util";
 
+export const transferOrderImportId = "IMP_TRANS_ORD";
+
 export const statusFlows = [
   {
     statusFlowId: "TO_Fulfill_And_Receive",
@@ -101,62 +103,64 @@ export const useOrderStore = defineStore("order", {
         method: "POST",
       });
     },
-    createTransferOrderShipment(payload: any): Promise<any> {
-      return api({ url: "poorti/transferShipments", method: "post", data: payload });
-    },
-    shipTransferOrderShipment(payload: any): Promise<any> {
-      return api({ url: `poorti/transferShipments/${payload.shipmentId}/ship`, method: "post", data: payload });
-    },
     receiveTransferOrder(payload: any): Promise<any> {
       return api({ url: `poorti/transferOrders/${payload.orderId}/receipts`, method: "post", data: payload });
     },
     closeFulfillment(payload: any): Promise<any> {
       return api({ url: `poorti/transferOrders/${payload.orderId}/closeFulfillment`, method: "POST", data: payload });
     },
+    async hasTransferOrderImporter(): Promise<boolean | null> {
+      try {
+        const response = await api({ url: "admin/dataManager", method: "GET", params: { configId: transferOrderImportId, pageSize: 1 } });
+        if(Array.isArray(response.data)) {return response.data.some(config => config.configId === transferOrderImportId);}
+      } catch (error) {
+        logger.warn("Unable to verify transfer order import configuration", error);
+      }
+
+      return null;
+    },
     uploadTransferOrders(payload: any): Promise<any> {
       return api({ url: "admin/uploadDataManagerFile", method: "post", ...payload });
     },
-    async fetchDiscrepancies(payload: any): Promise<any> {
-      // Query InvReportReceivingDiscrepancy DataDocument on Moqui instances
-      const customParametersMap: Record<string, any> = {};
-      if(payload.originFacilityId) {customParametersMap.originFacilityId = payload.originFacilityId;}
-      if(payload.destinationFacilityId) {customParametersMap.facilityId = payload.destinationFacilityId;}
-      const resp: any = await api({
+    async fetchReceiptDiscrepancies(category: string, origin: string, destination: string, pageIndex: number) {
+      const misShipped = category === "TransferOrderMisshipped";
+      const response = await api({
         url: "oms/dataDocumentView",
         method: "POST",
         data: {
           dataDocumentId: "InvReportReceivingDiscrepancy",
-          pageSize: Number(payload.viewSize) || 20,
-          pageIndex: Number(payload.viewIndex) || 0,
-          customParametersMap,
+          customParametersMap: {
+            orderTypeId: "TRANSFER_ORDER",
+            orderItemSeqId_op: "empty",
+            ...(misShipped ? { shipmentId_op: "empty" } : { orderItemSeqId_not: "Y" }),
+            ...(destination ? { facilityId: destination } : {}),
+            orderByField: "-datetimeReceived,receiptId",
+            pageIndex,
+            pageSize,
+          },
         },
       });
-      const rows = (resp?.data?.entityValueList || []).map((row: any) => {
-        const ordered = Number(row.orderedQuantity ?? 0);
-        const accepted = Number(row.quantityAccepted ?? 0);
-        const varianceQuantity = accepted - ordered;
-
-        return {
-          ...row,
-          destinationFacilityId: row.destinationFacilityId || row.facilityId,
-          varianceQuantity,
-        };
+      if(commonUtil.hasError(response) || !Array.isArray(response.data?.entityValueList)) {throw new Error("Failed to load receipts");}
+      const receipts: any[] = response.data.entityValueList;
+      const matching = receipts.map(receipt => ({
+        ...receipt, varianceQuantity: Number(receipt.quantityAccepted || 0) - Number(receipt.orderedQuantity || 0),
+      })).filter(line => misShipped || (category === "TransferOrderOverReceived" ? line.varianceQuantity > 0 : line.varianceQuantity < 0));
+      if(!matching.length) {return { rows: [], hasMore: receipts.length === pageSize };}
+      // Receipts identify the destination. The transfer ship group owns the origin.
+      const ids = [...new Set(matching.map(line => line.orderId))];
+      const orders = await api({
+        url: "oms/orders", method: "GET", params: { orderId: ids.join(","), orderId_op: "in", pageSize: ids.length },
       });
-      const filtered = rows.filter((row: any) => {
-        if(payload.varianceQuantity_op === "greater") {return row.varianceQuantity > 0;}
-        if(payload.varianceQuantity_op === "less") {return row.varianceQuantity < 0;}
+      if(commonUtil.hasError(orders) || !Array.isArray(orders.data)) {throw new Error("Failed to load receipt orders");}
+      const groups = new Map<string, any[]>(orders.data.map((order: any) => [order.orderId, order.shipGroups || []]));
+      const rows = matching.map(line => {
+        const shipGroups = groups.get(line.orderId) || [];
+        const shipGroup = shipGroups.find(group => group.orderFacilityId === line.facilityId);
 
-        return row.varianceQuantity !== 0;
-      });
+        return { ...line, originFacilityId: shipGroup?.facilityId };
+      }).filter(line => !origin || line.originFacilityId === origin);
 
-      return { status: 200, data: { discrepancies: filtered } };
-    },
-    async fetchMisShippedItems(payload: any): Promise<any> {
-      try {
-        return await api({ url: "poorti/transferOrders/misShippedItems", method: "GET", params: payload });
-      } catch {
-        return { status: 200, data: { misShippedItems: [] } };
-      }
+      return { rows, hasMore: receipts.length === pageSize };
     },
     async findTransferOrders(append = false) {
       if(append && (this.isFetching || !this.hasMoreOrders)) {return;}
@@ -209,92 +213,37 @@ export const useOrderStore = defineStore("order", {
       return this.findTransferOrders();
     },
     async fetchOrderDetails(orderId: string) {
-      let orderDetail = {} as any;
-      let orderResp: any;
-      try {
-        this.current = { ...this.current, isFetching: true, loadedItems: 0, totalItems: 0 };
-        orderResp = await api({ url: `/oms/transferOrders/${orderId}`, method: "get" });
-
-        if(!commonUtil.hasError(orderResp)) {
-          orderDetail = orderResp.data.order || {};
-          orderDetail = {
-            ...orderDetail,
-            shipGroupSeqId: orderDetail.items?.[0]?.shipGroupSeqId,
-          };
-
-          const shipmentReceiptResp = await api({ url: `poorti/transferOrders/${orderId}/receipts`, method: "GET", params: { orderId } });
-          if(!commonUtil.hasError(shipmentReceiptResp) && shipmentReceiptResp.data?.length) {
-            orderDetail.receipts = shipmentReceiptResp.data.reduce((groups: any, receipt: any) => {
-              if(!receipt?.datetimeReceived) {return groups;}
-              const key = receipt.datetimeReceived;
-              (groups[key] ||= []).push(receipt);
-
-              return groups;
-            }, {});
-          }
-
-          const shipmentResp = await api({ url: "poorti/transferShipments", method: "get", params: { orderId, shipmentStatusId: "SHIPMENT_SHIPPED" } });
-          if(!commonUtil.hasError(shipmentResp)) {
-            orderDetail = {
-              ...orderDetail,
-              shipments: shipmentResp.data?.shipments || [],
-            };
-          }
-
-          if(orderDetail.items && Array.isArray(orderDetail.items)) {
-            orderDetail.items = orderDetail.items.map((item: any) => ({
-              ...item,
-              shippedQty: item.totalIssuedQuantity,
-              receivedQty: item.totalReceivedQuantity,
-            }));
-          }
-
-          const utilStore = useUtilStore();
-          const product = useProductCatalogStore();
-          const productStore = useProductStore();
-          const [facilityAddresses] = await Promise.allSettled([
-            productStore.fetchFacilityAddresses([orderDetail.facilityId, orderDetail.orderFacilityId]),
-            utilStore.fetchStoreCarrierAndMethods(orderDetail.productStoreId),
-          ]);
-
-          if(facilityAddresses.status === "fulfilled" && facilityAddresses.value?.length) {
-            facilityAddresses.value.forEach((address: any) => {
-              if(address.facilityId === orderDetail.facilityId) {
-                orderDetail.originFacility = address;
-              } else {
-                orderDetail.destinationFacility = address;
-              }
-            });
-          }
-
-          const uniqueProductIds = [...new Set((orderDetail.items || []).map((item: any) => item.productId))] as string[];
-          const totalProducts = uniqueProductIds.length;
-          this.current = { ...orderDetail, isFetching: true, loadedItems: 0, totalItems: totalProducts };
-
-          const productIds = [...uniqueProductIds];
-          const batchSize = 250;
-          const productIdBatches = [] as string[][];
-          while(productIds.length) {
-            productIdBatches.push(productIds.splice(0, batchSize));
-          }
-
-          let loadedProducts = 0;
-          await Promise.allSettled(productIdBatches.map(async (batchIds) => {
-            await product.fetchProducts(batchIds);
-            loadedProducts += batchIds.length;
-            this.current = { ...orderDetail, isFetching: true, loadedItems: loadedProducts, totalItems: totalProducts };
-          }),);
-
-          this.current = { ...orderDetail, isFetching: false };
-        } else {
-          throw orderResp.data;
-        }
-      } catch (error: any) {
-        this.current = { ...this.current, isFetching: false };
-        logger.error("error", error);
-
-        return Promise.reject(error);
+      this.current = { items: [] };
+      const current = this.current;
+      const [details, receipts, shipments] = await Promise.all([
+        api({ url: `oms/transferOrders/${orderId}`, method: "GET" }),
+        api({ url: `poorti/transferOrders/${orderId}/receipts`, method: "GET" }),
+        api({ url: "poorti/transferShipments", method: "GET", params: { orderId, shipmentStatusId: "SHIPMENT_SHIPPED" } }),
+      ]);
+      if(this.current !== current) {return;}
+      for(const response of [details, receipts, shipments]) {
+        if(commonUtil.hasError(response)) {throw response.data;}
       }
+      const order = details.data?.order;
+      if(order?.orderId !== orderId) {throw new Error("Transfer order not found");}
+      const items = (order.items || []).map((item: any) => ({
+        ...item, shippedQty: item.totalIssuedQuantity, receivedQty: item.totalReceivedQuantity,
+      }));
+      const receiptsByDate: Record<string, any[]> = {};
+      for(const receipt of receipts.data || []) {
+        if(receipt.datetimeReceived) {(receiptsByDate[receipt.datetimeReceived] ||= []).push(receipt);}
+      }
+      const [addresses] = await Promise.all([
+        useProductStore().fetchFacilityAddresses([order.facilityId, order.orderFacilityId]),
+        useUtilStore().fetchStoreCarrierAndMethods(order.productStoreId),
+        useProductCatalogStore().fetchProducts(items.map((item: any) => item.productId)),
+      ]);
+      if(this.current !== current) {return;}
+      Object.assign(current, order, {
+        items, shipGroupSeqId: items[0]?.shipGroupSeqId, receipts: receiptsByDate, shipments: shipments.data?.shipments || [],
+        originFacility: addresses?.find((address: any) => address.facilityId === order.facilityId),
+        destinationFacility: addresses?.find((address: any) => address.facilityId === order.orderFacilityId),
+      });
     },
   },
 });

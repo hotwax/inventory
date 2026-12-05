@@ -32,6 +32,9 @@ export function useInventoryReports() {
 
   const summary = computed(() => computeReportSummary(activeReportId.value, rows.value));
 
+  let reportRequest = 0;
+  let dashboardRequest = 0;
+
   async function fetchDocumentRows(
     reportId: InventoryReportId,
     filters: { facilityId?: string; searchQuery?: string; pageIndex?: number; pageSize?: number } = {},
@@ -47,7 +50,6 @@ export function useInventoryReports() {
     });
     if(commonUtil.hasError(resp)) {throw resp;}
     const list = Array.isArray(resp.data?.entityValueList) ? resp.data.entityValueList : [];
-    datasets[reportId] = list;
 
     return {
       list,
@@ -59,17 +61,22 @@ export function useInventoryReports() {
     reportId: InventoryReportId = activeReportId.value,
     filters: { facilityId?: string; searchQuery?: string; pageIndex?: number; pageSize?: number } = {},
   ) {
+    const active = ++reportRequest;
     activeReportId.value = reportId;
+    rows.value = [];
+    totalCount.value = 0;
     loading.value = true;
     error.value = "";
     try {
       const { list, count } = await fetchDocumentRows(reportId, filters);
+      if(active !== reportRequest) {return [];}
       rows.value = list;
       totalCount.value = count;
       lastLoadedAt.value = Date.now();
 
       return list;
     } catch (err: any) {
+      if(active !== reportRequest) {return [];}
       error.value = err?.message || "Failed to load report";
       logger.error("Failed loading DataDocument report", reportId, err);
       rows.value = [];
@@ -77,11 +84,12 @@ export function useInventoryReports() {
 
       return [];
     } finally {
-      loading.value = false;
+      if(active === reportRequest) {loading.value = false;}
     }
   }
 
   async function loadDashboard(filters: { facilityId?: string; pageSize?: number } = {}) {
+    const active = ++dashboardRequest;
     dashboardStatus.kpis = "loading";
     dashboardStatus.movements = "loading";
     dashboardStatus.counts = "loading";
@@ -99,18 +107,21 @@ export function useInventoryReports() {
       { id: "InvReportInventoryMovements", key: "movements" },
     ];
 
-    const settled = await Promise.allSettled(docMapping.map(async ({ id, key }) => {
-      try {
-        await fetchDocumentRows(id, { facilityId: filters.facilityId, pageSize });
-        dashboardStatus[key] = "ready";
-      } catch (err) {
+    const results = await Promise.allSettled(docMapping.map(({ id }) =>
+      fetchDocumentRows(id, { facilityId: filters.facilityId, pageSize })));
+    if(active !== dashboardRequest) {return;}
+    results.forEach((result, index) => {
+      const { id, key } = docMapping[index];
+      if(result.status === "fulfilled") {
+        datasets[id] = result.value.list;
+        if(dashboardStatus[key] !== "error") {dashboardStatus[key] = "ready";}
+      } else {
+        delete datasets[id];
         dashboardStatus[key] = "error";
-        logger.error("Failed loading dashboard DataDocument", id, err);
+        logger.error("Failed loading dashboard DataDocument", id, result.reason);
       }
-    }),);
-
-    const anyReady = settled.length > 0 && Object.values(dashboardStatus).some((s) => s === "ready");
-    dashboardStatus.kpis = anyReady ? "ready" : "error";
+    });
+    dashboardStatus.kpis = results.some(result => result.status === "fulfilled") ? "ready" : "error";
     lastLoadedAt.value = Date.now();
   }
 

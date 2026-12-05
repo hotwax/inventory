@@ -2,7 +2,14 @@
   <ion-page>
     <ion-menu side="end" type="overlay" menu-id="discrepancy-filter" content-id="discrepancy-filter-content">
       <ion-header>
-        <ion-toolbar><ion-title>{{ translate("Filters") }}</ion-title></ion-toolbar>
+        <ion-toolbar>
+          <ion-title>{{ translate("Filters") }}</ion-title>
+          <ion-buttons slot="end">
+            <ion-button @click="menuController.close('discrepancy-filter')">
+              {{ translate("Done") }}
+            </ion-button>
+          </ion-buttons>
+        </ion-toolbar>
       </ion-header>
       <ion-content>
         <DiscrepancyFilters
@@ -40,16 +47,16 @@
         </aside>
 
         <main class="ion-content-scroll-host">
-          <div v-if="isLoading" data-testid="discrepancies-loading" class="empty-state">
+          <div v-if="isLoading && !discrepancies.length" data-testid="discrepancies-loading" class="empty-state">
             <ion-spinner name="crescent" />
             <p>{{ translate("Fetching discrepancies...") }}</p>
           </div>
-          <div v-else-if="!discrepancies.length" class="empty-state">
+          <div v-else-if="!discrepancies.length && !loadError && !isScrollable" class="empty-state">
             <ion-icon :icon="checkmarkCircleOutline" color="success" />
             <p>{{ translate("No discrepancies found for this category.") }}</p>
           </div>
           <div v-else>
-            <div v-for="(item, index) in discrepancies" :key="index" class="list-item" :data-testid="`discrepancy-row-${item.orderId}`" @click="viewOrder(item.orderId)">
+            <div v-for="item in discrepancies" :key="item.receiptId" class="list-item" :data-testid="`discrepancy-row-${item.orderId}`" @click="viewOrder(item.orderId)">
               <ion-item lines="none">
                 <ion-label>
                   {{ item.orderName || item.orderId }}
@@ -78,12 +85,18 @@
               </ion-label>
               <ion-label class="ion-text-end">
                 <ion-badge :color="selectedTab === 'TransferOrderUnderReceived' ? 'danger' : 'warning'">
-                  {{ item.varianceQuantity || item.quantityAccepted }}
+                  {{ item.varianceQuantity ?? item.quantityAccepted }}
                 </ion-badge>
               </ion-label>
             </div>
           </div>
-          <ion-infinite-scroll v-if="isScrollable" data-testid="discrepancies-infinite-scroll" threshold="100px" @ion-infinite="loadMoreDiscrepancies($event)">
+          <div v-if="loadError || (!isLoading && isScrollable && !discrepancies.length)" class="ion-padding">
+            <p>{{ loadError ? translate("Could not load receipts.") : translate("No matching discrepancies on this page of receipts.") }}</p>
+            <ion-button fill="outline" @click="loadPage()">
+              {{ loadError ? translate("Retry") : translate("Search more receipts") }}
+            </ion-button>
+          </div>
+          <ion-infinite-scroll v-if="isScrollable && discrepancies.length && !loadError" data-testid="discrepancies-infinite-scroll" threshold="100px" @ion-infinite="loadMoreDiscrepancies($event)">
             <ion-infinite-scroll-content loading-spinner="crescent" :loading-text="translate('Loading')" />
           </ion-infinite-scroll>
         </main>
@@ -94,7 +107,7 @@
 
 <script setup lang="ts">
 import { commonUtil, logger, translate } from "@common";
-import { IonBadge, IonButtons, IonChip, IonContent, IonHeader, IonIcon, IonInfiniteScroll, IonInfiniteScrollContent, IonItem, IonLabel, IonMenu, IonMenuButton, IonPage, IonSpinner, IonThumbnail, IonTitle, IonToolbar, onIonViewWillEnter } from "@ionic/vue";
+import { IonBadge, IonButton, IonButtons, IonChip, IonContent, IonHeader, IonIcon, IonInfiniteScroll, IonInfiniteScrollContent, IonItem, IonLabel, IonMenu, IonMenuButton, IonPage, IonSpinner, IonThumbnail, IonTitle, IonToolbar, menuController, onIonViewWillEnter } from "@ionic/vue";
 import { checkmarkCircleOutline, downloadOutline, filterOutline, sendOutline } from "ionicons/icons";
 import { computed, ref, watch } from "vue";
 import DiscrepancyFilters from "@/components/DiscrepancyFilters.vue";
@@ -120,89 +133,46 @@ const userStore = useUserStore();
 const catalog = useProductCatalogStore();
 const facilities = computed(() => productStore.productStoreFacilities);
 
-const fetchDiscrepancies = async (vSize?: any, vIndex?: any) => {
-  const viewSize = vSize || import.meta.env.VITE_VIEW_SIZE;
-  const viewIndex = vIndex || 0;
-  const parsedViewSize = parseInt(viewSize as string) || 20;
+const loadError = ref(false);
+let nextPage = 0;
+let request = 0;
 
-  if(viewIndex === 0) {
-    isLoading.value = true;
+async function loadPage(reset = false) {
+  if(!reset && isLoading.value) {return;}
+  if(reset) {
     discrepancies.value = [];
+    nextPage = 0;
     isScrollable.value = false;
   }
+  const active = ++request;
+  const page = nextPage;
+  isLoading.value = true;
+  loadError.value = false;
   try {
-    const payload = {} as any;
-
-    payload.viewSize = viewSize;
-    payload.viewIndex = viewIndex;
-    if(selectedTab.value !== "TransferOrderMisshipped") {
-      payload.varianceQuantity_op = selectedTab.value === "TransferOrderOverReceived" ? "greater" : "less";
-    }
-
-    if(originFacilityId.value) {
-      payload.originFacilityId = originFacilityId.value;
-    }
-
-    if(destinationFacilityId.value) {
-      payload.destinationFacilityId = destinationFacilityId.value;
-    }
-
-    const resp = selectedTab.value === "TransferOrderMisshipped" ? await orderStore.fetchMisShippedItems(payload) : await orderStore.fetchDiscrepancies(payload);
-
-    if(resp && resp.data) {
-      const respData = selectedTab.value === "TransferOrderMisshipped" ? resp.data.misShippedItems : resp.data.discrepancies;
-      if(respData && respData.length > 0) {
-        if(viewIndex === 0) {
-          discrepancies.value = respData;
-        } else {
-          discrepancies.value = discrepancies.value.concat(respData);
-        }
-        isScrollable.value = respData.length >= parsedViewSize;
-      } else {
-        if(viewIndex === 0) {discrepancies.value = [];}
-        isScrollable.value = false;
-      }
-    } else {
-      if(viewIndex === 0) {discrepancies.value = [];}
-      isScrollable.value = false;
-    }
-
-    if(discrepancies.value.length) {
-      const productIds = discrepancies.value.map((item: any) => item.productId).filter((id: any, index: number, self: any) => id && self.indexOf(id) === index);
-      if(productIds.length) {
-        await useProductCatalogStore().fetchProducts(productIds);
-      }
-    }
+    const { rows, hasMore } = await orderStore.fetchReceiptDiscrepancies(selectedTab.value, originFacilityId.value, destinationFacilityId.value, page);
+    if(active !== request) {return;}
+    discrepancies.value.push(...rows);
+    nextPage = page + 1;
+    isScrollable.value = hasMore;
+    await catalog.fetchProducts(rows.map(row => row.productId));
   } catch (error) {
-    logger.error("Error fetching discrepancies", error);
+    if(active === request) {loadError.value = true;}
+    logger.error("Failed to load receipts", error);
   } finally {
-    isLoading.value = false;
+    if(active === request) {isLoading.value = false;}
   }
-};
+}
 
-const loadMoreDiscrepancies = async (event: any) => {
-  const viewSize = parseInt(import.meta.env.VITE_VIEW_SIZE as string) || 20;
-  const viewIndex = Math.ceil(discrepancies.value.length / viewSize);
-  await fetchDiscrepancies(viewSize, viewIndex).then(() => {
-    event.target.complete();
-  });
-};
-
-// TODO: Need to re-visit. On calling this, on resetting the filters to empty the fetchDiscrepancies was called multiple times when directly called in the watch.
-const updateFiltersAndFetch = () => {
-  if(selectedTab.value === "TransferOrderMisshipped" && (originFacilityId.value || destinationFacilityId.value)) {
-    originFacilityId.value = "";
-    destinationFacilityId.value = "";
-
-    return;
+async function loadMoreDiscrepancies(event: CustomEvent) {
+  try {
+    await loadPage();
+  } finally {
+    await (event.target as EventTarget & { complete: () => Promise<void> }).complete();
   }
-  fetchDiscrepancies();
-};
+}
 
-onIonViewWillEnter(() => updateFiltersAndFetch());
-
-// TODO: Need to re-visit.
-watch([selectedTab, originFacilityId, destinationFacilityId], () => updateFiltersAndFetch());
+onIonViewWillEnter(() => loadPage(true));
+watch([selectedTab, originFacilityId, destinationFacilityId], () => loadPage(true));
 
 const formatDate = (date: any) => {
   if(!date) {return "-";}

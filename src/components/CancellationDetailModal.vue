@@ -43,9 +43,9 @@
 import { translate } from "@common"
 import { IonButton, IonButtons, IonContent, IonHeader, IonIcon, IonItem, IonLabel, IonList, IonListHeader, IonThumbnail, IonTitle, IonToolbar, modalController } from "@ionic/vue";
 import { closeOutline } from "ionicons/icons";
-import { DateTime } from "luxon";
 import Image from "@/components/Image.vue";
 import { useProductCatalogStore } from "@/store/productCatalog";
+import { formatTransferDateTime as formatDateTime } from "@/utils/dateTime";
 
 defineProps<{ event: Record<string, any> }>();
 
@@ -55,9 +55,4 @@ function closeModal() {
   modalController.dismiss();
 }
 
-function formatDateTime(date: any) {
-  if(!date) {return "-";}
-
-  return DateTime.fromMillis(date).toLocaleString({ hour: "numeric", minute: "2-digit", day: "numeric", month: "short", year: "numeric", hourCycle: "h12" })
-}
 </script>

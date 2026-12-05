@@ -311,36 +311,9 @@ async function openEditNameAlert() {
 
 async function closeCycleCount() {
   try {
-    const sessionsResp = await useInventoryCountRun().getCycleCountSessions({ workEffortId: props.workEffortId });
-    const inventoryCountImport = [] as any;
-    if(sessionsResp?.status === 200) {
-      for(const session of sessionsResp.data) {
-        session.statusId = "SESSION_VOIDED"
-        inventoryCountImport.push(session);
-      }
-    } else {
-      throw sessionsResp;
-    }
-
-    const resp = await useInventoryCountRun().updateWorkEffort({
-      workEffortId: workEffort.value.workEffortId,
-      InventoryCountImport: inventoryCountImport
-    });
-    // Making another call to update the WorkEffort's status because entity-auto does not seem to update the fields on different levels of nested json together.
-    if(resp?.status === 200) {
-      const updateCountResp = await useInventoryCountRun().updateWorkEffort({
-        workEffortId: workEffort.value.workEffortId,
-        statusId: "CYCLE_CNT_CNCL"
-      });
-      if(updateCountResp?.status === 200) {
-        commonUtil.showToast(translate("Cycle Count Closed Successfully"));
-        router.replace("/assigned");
-      } else {
-        throw updateCountResp;
-      }
-    } else {
-      throw resp;
-    }
+    await useInventoryCountRun().closeAssignedCount(props.workEffortId);
+    commonUtil.showToast(translate("Cycle Count Closed Successfully"));
+    await router.replace("/assigned");
   } catch (error) {
     logger.error("Error closing cycle count:", error);
     commonUtil.showToast(translate("Failed to close cycle count"));

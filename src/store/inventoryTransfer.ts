@@ -41,15 +41,19 @@ export const useInventoryTransferStore = defineStore("inventoryTransfer", {
         params: { orderId: query, orderId_op: "contains", orderTypeId: "SALES_ORDER", pageSize: 20 },
       });
 
+      if(commonUtil.hasError(response)) {throw response.data;}
+
       return Array.isArray(response.data) ? response.data : response.data?.orders ?? response.data?.docs ?? [];
     },
     async fetchInventoryTransfers({ pageIndex = 0, pageSize = 20, append = false } = {}) {
       if(pageIndex === 0) {
         this.searchGeneration++;
-        this.isFetching = true;
-      } else if(this.isFetching) {
+        this.transfers = [];
+        this.hasMore = false;
+      } else if(this.isFetching || !this.hasMore) {
         return [];
       }
+      this.isFetching = true;
       const generation = this.searchGeneration;
       const params: Record<string, any> = { orderBy: "-createdStamp", pageIndex, pageSize };
       Object.entries(this.filters).forEach(([field, value]) => {

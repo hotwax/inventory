@@ -1,4 +1,4 @@
-import { api, commonUtil, cookieHelper, logger } from "@common";
+import { api, commonUtil, logger } from "@common";
 import { defineStore } from "pinia";
 
 interface UtilState {
@@ -41,13 +41,9 @@ export const useUtilStore = defineStore("util", {
       });
     },
     downloadLogDataManagerFile(payload: any): Promise<any> {
-      const oms = cookieHelper().get("oms");
-      const baseURL = oms ? (oms.startsWith("http") ? (oms.endsWith("/") ? oms : `${oms}/`) : `https://${oms}.hotwax.io/`) : "";
-
       return api({
-        url: "apps/Oms/DataManager/DataManagerConfig/DataManagerConfigView/downloadContent",
+        url: "admin/dataManager/downloadDataManagerFile",
         method: "GET",
-        baseURL,
         params: payload,
       });
     },
@@ -158,6 +154,8 @@ export const useUtilStore = defineStore("util", {
       return statusDesc;
     },
     async fetchStoreCarrierAndMethods(productStoreId: string) {
+      this.shipmentMethodsByCarrier = {};
+      const active = this.shipmentMethodsByCarrier;
       let shipmentMethodsByCarrier = {} as Record<string, any[]>;
       try {
         const resp = await api({
@@ -192,7 +190,7 @@ export const useUtilStore = defineStore("util", {
       } catch (error) {
         logger.error("Error fetching carrier shipment methods", error);
       }
-      this.shipmentMethodsByCarrier = shipmentMethodsByCarrier;
+      if(this.shipmentMethodsByCarrier === active) {this.shipmentMethodsByCarrier = shipmentMethodsByCarrier;}
     },
     async fetchCarriersDetail() {
       if(Object.keys(this.carrierDesc).length) {return;}

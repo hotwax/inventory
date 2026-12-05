@@ -14,16 +14,7 @@
         @reload="reloadPage"
         @go-back="goBack"
       />
-      <main v-if="isFetchingOrderDetail && !currentOrder.orderId" data-testid="order-detail-loading">
-        <div class="empty-state">
-          <ProgressBar v-if="currentOrder.isFetching" :total-items="currentOrder.totalItems || 0" :loaded-items="currentOrder.loadedItems || 0" />
-          <template v-else>
-            <ion-spinner name="crescent" />
-            <ion-label>{{ translate("Fetching order details") }}</ion-label>
-          </template>
-        </div>
-      </main>
-      <main v-else>
+      <main v-if="currentOrder.orderId">
         <section class="header">
           <div class="id ion-margin-top">
             <ion-item lines="none">
@@ -270,7 +261,7 @@
         </section>
       </main>
     </ion-content>
-    <ion-footer class="desktop-only">
+    <ion-footer v-if="currentOrder.orderId" class="desktop-only">
       <ion-toolbar>
         <ion-label v-if="selectedItemSeqIds.size">
           {{ selectedItemSeqIds.size }} {{ translate("items selected") }}
@@ -299,22 +290,20 @@
 
 <script setup lang="ts">
 import { commonUtil, logger, translate } from "@common";
-import { IonBackButton, IonBadge, IonButton, IonButtons, IonCard, IonCardContent, IonCardHeader, IonCardTitle, IonCheckbox, IonChip, IonContent, IonFooter, IonHeader, IonIcon, IonItem, IonLabel, IonList, IonNote, IonPage, IonSelect, IonSelectOption, IonSpinner, IonThumbnail, IonTitle, IonToast, IonToolbar, actionSheetController, alertController, modalController, onIonViewWillEnter, onIonViewWillLeave, popoverController } from "@ionic/vue";
+import { IonBackButton, IonBadge, IonButton, IonButtons, IonCard, IonCardContent, IonCardHeader, IonCardTitle, IonCheckbox, IonChip, IonContent, IonFooter, IonHeader, IonIcon, IonItem, IonLabel, IonList, IonNote, IonPage, IonSelect, IonSelectOption, IonThumbnail, IonTitle, IonToast, IonToolbar, actionSheetController, alertController, modalController, onIonViewWillEnter, onIonViewWillLeave, popoverController } from "@ionic/vue";
 import { checkmarkDoneOutline, closeCircleOutline, downloadOutline, ellipsisVerticalOutline, informationCircleOutline, openOutline, playOutline, sendOutline, shirtOutline, ticketOutline, warningOutline } from "ionicons/icons";
-import { DateTime } from "luxon";
 import { computed, ref, } from "vue";
 import { DynamicScroller, DynamicScrollerItem } from "vue-virtual-scroller";
 import AddProductModal from "@/components/AddProductModal.vue"
-import BulkReceiveModal from "@/components/BulkReceiveModal.vue";
 import CancellationDetailModal from "@/components/CancellationDetailModal.vue";
-import CloseFulfillmentModal from "@/components/CloseFulfillmentModal.vue";
 import Image from "@/components/Image.vue";
 import OrderItemDetailActionsPopover from "@/components/OrderItemDetailActionsPopover.vue";
-import ProgressBar from "@/components/ProgressBar.vue";
 import ShipmentDetailModal from "@/components/ShipmentDetailModal.vue";
 import StreamingLoader from "@/components/StreamingLoader.vue";
+import TransferItemsModal from "@/components/TransferItemsModal.vue";
 import { useOrderQueue } from "@/composables/useOrderQueue";
 import { useOrderTimeline } from "@/composables/useOrderTimeline";
+import { useTransferItemBatch } from "@/composables/useTransferItemBatch";
 // Merged emitter into @common import above
 import router from "@/router";
 import { useOrderStore } from "@/store/order";
@@ -322,6 +311,7 @@ import { useProductCatalogStore } from "@/store/productCatalog";
 import { useProductStore } from "@/store/productStore";
 
 import { useUtilStore } from "@/store/util";
+import { formatTransferDateTime as formatDateTime } from "@/utils/dateTime";
 
 const productStore = useProductStore();
 import { OrderActionValidator, OrderFooterAction } from "@/utils/orderActionValidator";
@@ -338,11 +328,11 @@ interface Task {
 }
 
 const tasks = ref<Record<string, Task>>({
-  order: { label: "Order details", status: "pending", errorMessage: "", fullError: null },
-  metadata: { label: "Status metadata", status: "pending", errorMessage: "", fullError: null },
-  carriers: { label: "Carrier information", status: "pending", errorMessage: "", fullError: null },
-  timeline: { label: "Order timeline", status: "pending", errorMessage: "", fullError: null },
-  methods: { label: "Shipment methods", status: "pending", errorMessage: "", fullError: null }
+  order: { label: "Order details", status: "pending", errorMessage: translate("Failed to fetch order details"), fullError: null },
+  metadata: { label: "Status metadata", status: "pending", errorMessage: translate("Failed to load status metadata"), fullError: null },
+  carriers: { label: "Carrier information", status: "pending", errorMessage: translate("Failed to retrieve carrier information"), fullError: null },
+  timeline: { label: "Order timeline", status: "pending", errorMessage: translate("Failed to load order timeline"), fullError: null },
+  methods: { label: "Shipment methods", status: "pending", errorMessage: translate("Failed to fetch shipment methods"), fullError: null }
 });
 
 async function openMobileActions() {
@@ -440,10 +430,10 @@ function handleFooterAction(action: OrderFooterAction) {
       }
       break;
     case "BULK_RECEIVE":
-      openBulkReceiveModal("RECEIVE");
+      openTransferItems("RECEIVE");
       break;
     case "CLOSE_FULFILLMENT":
-      openCloseFulfillmentModal();
+      openTransferItems("CLOSE_FULFILLMENT");
       break;
     case "APPROVE":
       updateOrderStatus("ORDER_APPROVED");
@@ -476,65 +466,29 @@ function getIcon(iconName: string) {
   return icons[iconName];
 }
 
-async function openBulkReceiveModal(actionType: string) {
-  let selectedItems = currentOrder.value.items.filter((item: any) => selectedItemSeqIds.value.has(item.orderItemSeqId));
-
-  // If no items are selected, default to all eligible items for the action
-  if(selectedItems.length === 0) {
-    selectedItems = currentOrder.value.items.filter((item: any) =>
-      actionType === "RECEIVE"
-        ? OrderActionValidator.validateItemAction(currentOrder.value, item, "RECEIVE").allowed
-        : OrderActionValidator.validateItemAction(currentOrder.value, item, "FULFILL").allowed);
-  }
-
-  // Use originFacilityId for fulfillment (FULFILL) and orderFacilityId (destination) for receipt (RECEIVE)
-  const facilityId = actionType === "FULFILL" ? currentOrder.value.facilityId : currentOrder.value.orderFacilityId;
-
-  const bulkReceiveModal = await modalController.create({
-    component: BulkReceiveModal,
-    componentProps: {
-      items: selectedItems,
-      actionType,
-      orderId: currentOrder.value.orderId,
-      facilityId,
-      order: currentOrder.value
-    }
-  });
-
-  bulkReceiveModal.onDidDismiss().then((result) => {
-    if(result.data?.isCompleted) {
-      selectedItemSeqIds.value = new Set();
-      orderStore.fetchOrderDetails(props.orderId);
-    }
-  });
-
-  return bulkReceiveModal.present();
-}
-
-async function openCloseFulfillmentModal() {
+async function openTransferItems(action: "RECEIVE" | "CLOSE_FULFILLMENT") {
+  const order = currentOrder.value;
+  const selected = selectedItemSeqIds.value;
+  const items = OrderActionValidator.bulkItems(order, selected, action);
+  const pendingFulfillment = action === "RECEIVE" ? OrderActionValidator.bulkItems(order, selected, "CLOSE_FULFILLMENT").length : 0;
+  const batch = useTransferItemBatch();
   const modal = await modalController.create({
-    component: CloseFulfillmentModal,
-    componentProps: {
-      order: currentOrder.value,
-      selectedItemSeqIds: selectedItemSeqIds.value
-    }
+    component: TransferItemsModal,
+    componentProps: { order, items, action, batch, pendingFulfillment },
+    canDismiss: () => Promise.resolve(!batch.state.running),
   });
-
-  modal.onDidDismiss().then(async (result) => {
-    if(result.data?.isCompleted) {
-      await Promise.all([
-        orderStore.fetchOrderDetails(props.orderId),
-        fetchOrderTimeline()
-      ]);
-    }
-  });
-
-  return modal.present();
+  await modal.present();
+  await modal.onDidDismiss();
+  if(batch.state.finished && orderStore.current.orderId === order.orderId) {
+    selectedItemSeqIds.value = new Set();
+    await Promise.all([orderStore.fetchOrderDetails(order.orderId), fetchOrderTimeline()]);
+  }
 }
+
 const catalog = useProductCatalogStore();
 // disable order status updates during product processing
 
-const isFetchingOrderDetail = computed(() => currentOrder.value?.isFetching ?? false);
+
 
 const orderItems = computed(() => currentOrder.value?.items || []);
 
@@ -728,57 +682,30 @@ onIonViewWillLeave(() => {
 })
 
 async function fetchOrderDetails() {
+  const id = props.orderId;
+  const operations: Record<string, () => Promise<unknown>> = {
+    order: () => orderStore.fetchOrderDetails(id),
+    metadata: () => utilStore.fetchStatusDesc(),
+    carriers: () => utilStore.fetchCarriersDetail(),
+    timeline: fetchOrderTimeline,
+    methods: () => utilStore.fetchShipmentMethodTypeDesc(),
+  };
+  tasks.value = Object.fromEntries(Object.entries(tasks.value).map(([key, task]) =>
+    [key, { ...task, status: "pending", fullError: null }]));
+  const active = tasks.value;
   isLoading.value = true;
-  Object.keys(tasks.value).forEach(key => { tasks.value[key].status = "pending"; });
-
-  try {
-    await orderStore.fetchOrderDetails(props.orderId)
-    tasks.value.order.status = "success";
-  } catch (e: any) {
-    tasks.value.order.status = "error";
-    tasks.value.order.errorMessage = translate("Failed to fetch order details");
-    tasks.value.order.fullError = e;
-  }
-
-  await Promise.allSettled([
-    utilStore.fetchStatusDesc()
-      .then(() => { tasks.value.metadata.status = "success"; })
-      .catch((e: any) => {
-        tasks.value.metadata.status = "error";
-        tasks.value.metadata.errorMessage = translate("Failed to load status metadata");
-        tasks.value.metadata.fullError = e;
-      }),
-    utilStore.fetchCarriersDetail()
-      .then(() => { tasks.value.carriers.status = "success"; })
-      .catch((e: any) => {
-        tasks.value.carriers.status = "error";
-        tasks.value.carriers.errorMessage = translate("Failed to retrieve carrier information");
-        tasks.value.carriers.fullError = e;
-      }),
-    fetchOrderTimeline()
-      .then(() => { tasks.value.timeline.status = "success"; })
-      .catch((e: any) => {
-        tasks.value.timeline.status = "error";
-        tasks.value.timeline.errorMessage = translate("Failed to load order timeline");
-        tasks.value.timeline.fullError = e;
-      }),
-    utilStore.fetchShipmentMethodTypeDesc()
-      .then(() => { tasks.value.methods.status = "success"; })
-      .catch((e: any) => {
-        tasks.value.methods.status = "error";
-        tasks.value.methods.errorMessage = translate("Failed to fetch shipment methods");
-        tasks.value.methods.fullError = e;
-      })
-  ])
-
-  carrierMethods.value = utilStore.shipmentMethodsByCarrier[currentOrder.value.carrierPartyId]
-
-  const hasError = Object.values(tasks.value).some((task: any) => task.status === "error");
-  if(!hasError) {
-    setTimeout(() => {
-      isLoading.value = false;
-    }, 500);
-  }
+  await Promise.all(Object.entries(operations).map(async ([key, load]) => {
+    try {
+      await load();
+      active[key].status = "success";
+    } catch (error) {
+      active[key].status = "error";
+      active[key].fullError = error;
+    }
+  }));
+  if(tasks.value !== active) {return;}
+  carrierMethods.value = utilStore.shipmentMethodsByCarrier[currentOrder.value.carrierPartyId];
+  isLoading.value = Object.values(active).some(task => task.status === "error");
 }
 
 async function changeOrderStatus(updatedStatusId: string) {
@@ -947,9 +874,6 @@ function goBack() {
   router.back();
 }
 
-function formatDateTime(date: any) {
-  return DateTime.fromMillis(date).toLocaleString({ hour: "numeric", minute: "2-digit", day: "numeric", month: "short", year: "numeric", hourCycle: "h12" })
-}
 
 function viewFacilityInFacilitiesApp(facilityId: string) {
   window.open(`https://facilities.hotwax.io/facility-details/${facilityId}`, "_blank", "noopener, noreferrer");

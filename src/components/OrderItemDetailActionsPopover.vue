@@ -68,12 +68,8 @@ async function removeOrderItem() {
       text: translate("Confirm"),
       handler: async () => {
         try {
-          await orderStore.cancelOrderItem(currentOrder.value.orderId, props.item.orderItemSeqId, false)
-
-          const order = JSON.parse(JSON.stringify(currentOrder.value));
-          const item = order.items.find((item: any) => item.orderItemSeqId === props.item.orderItemSeqId);
-          if(item) {item.statusId = "ITEM_CANCELLED";}
-          orderStore.current = order
+          const response = await orderStore.cancelOrderItem(currentOrder.value.orderId, props.item.orderItemSeqId, false);
+          if(commonUtil.hasError(response)) {throw response.data;}
           popoverController.dismiss({ isItemUpdated: true });
           commonUtil.showToast(translate("Item removed successfully."), { position: "top" });
         } catch (error) {
@@ -152,15 +148,6 @@ async function editOrderedQuantity() {
             })
 
             if(!commonUtil.hasError(resp)) {
-              const order = JSON.parse(JSON.stringify(currentOrder.value));
-              order.items.find((item: any) => {
-                if(item.orderItemSeqId === props.item.orderItemSeqId) {
-                  item.quantity = quantity
-
-                  return true;
-                }
-              })
-              orderStore.current = order
               popoverController.dismiss({ isItemUpdated: true });
               commonUtil.showToast(translate("Item ordered quantity updated successfully."), { position: "top" });
             } else {

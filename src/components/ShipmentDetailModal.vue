@@ -71,7 +71,7 @@
 import { translate } from "@common";
 import { IonButton, IonButtons, IonContent, IonHeader, IonIcon, IonItem, IonLabel, IonList, IonTitle, IonToolbar, modalController } from "@ionic/vue";
 import { closeOutline } from "ionicons/icons";
-import { DateTime } from "luxon";
+import { formatTransferDateTime as formatDateTime } from "@/utils/dateTime";
 
 defineProps<{ event: Record<string, any>; isReceipt?: boolean }>();
 
@@ -79,9 +79,4 @@ function closeModal() {
   modalController.dismiss();
 }
 
-function formatDateTime(date: any) {
-  if(!date) {return "-";}
-
-  return DateTime.fromMillis(date).toLocaleString({ hour: "numeric", minute: "2-digit", day: "numeric", month: "short", year: "numeric", hourCycle: "h12" })
-}
 </script>

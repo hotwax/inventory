@@ -72,7 +72,7 @@ export const OrderActionValidator = {
         }
 
         // Only available if there are items pending fulfillment
-        const hasPendingFulfillmentItems = (order.items || []).some((item: any) => this.isItemPendingFulfillment(order, item));
+        const hasPendingFulfillmentItems = this.bulkItems(order, selectedItemSeqIds, "CLOSE_FULFILLMENT").length > 0;
         if(!hasPendingFulfillmentItems) {
           return { allowed: false, reason: "No items are currently pending fulfillment." };
         }
@@ -86,21 +86,7 @@ export const OrderActionValidator = {
           return { allowed: false, reason: "No items." };
         }
 
-        // If items are selected, validate based on that selection
-        if(selectedItemSeqIds.size > 0) {
-          const selectedItems = (order.items || []).filter((item: any) => selectedItemSeqIds.has(item.orderItemSeqId));
-          const allPendingFulfillment = selectedItems.length > 0 && selectedItems.every((item: any) => this.isItemPendingFulfillment(order, item));
-
-          if(allPendingFulfillment) {
-            return { allowed: false, reason: "All selected items are pending fulfillment and cannot be received." };
-          }
-
-          return { allowed: true };
-        }
-
-        // If no items are selected, enable if ANY item is eligible for receiving
-        const hasReceivableItems = (order.items || []).some((item: any) => this.validateItemAction(order, item, "RECEIVE").allowed);
-        if(!hasReceivableItems) {
+        if(!this.bulkItems(order, selectedItemSeqIds, "RECEIVE").length) {
           return { allowed: false, reason: "No items are currently eligible for receiving." };
         }
 
@@ -129,7 +115,7 @@ export const OrderActionValidator = {
         if(order.statusId !== "ORDER_APPROVED") {
           return { allowed: false, reason: "Order must be Approved to fulfill items." };
         }
-        if(!["ITEM_APPROVED", "ITEM_PENDING_FULFILL"].includes(item.statusId)) {
+        if(order.statusFlowId === "TO_Receive_Only" || !this.isItemPendingFulfillment(order, item)) {
           return { allowed: false, reason: "Item status does not allow fulfillment." };
         }
 
@@ -142,7 +128,7 @@ export const OrderActionValidator = {
         if(order.statusFlowId === "TO_Fulfill_Only") {
           return { allowed: false, reason: "Receive is not applicable for Fulfill Only orders." };
         }
-        if(!["ITEM_PENDING_FULFILL", "ITEM_PENDING_RECEIPT"].includes(item.statusId)) {
+        if(!this.isItemPendingReceipt(order, item)) {
           return { allowed: false, reason: "Item status does not allow receiving." };
         }
 
@@ -169,6 +155,11 @@ export const OrderActionValidator = {
       default:
         return { allowed: false, reason: "Unknown action." };
     }
+  },
+
+  bulkItems(order: any, selected: Set<string>, action: "RECEIVE" | "CLOSE_FULFILLMENT") {
+    return (order.items || []).filter((item: any) =>
+      (!selected.size || selected.has(item.orderItemSeqId)) && this.validateItemAction(order, item, action).allowed);
   },
 
   /**

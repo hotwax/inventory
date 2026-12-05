@@ -21,6 +21,7 @@
         :model-value="searchQuery"
         :placeholder="translate('Search by count name or ID')"
         :search-test-id="page.searchId"
+        :debounce-ms="0"
         @search="search"
         @clear="clearFilters"
       >
@@ -126,7 +127,7 @@
       </ion-modal>
 
       <ion-fab v-if="queue === 'closed'" slot="fixed" vertical="bottom" horizontal="end" :data-testid="prefix + '-export-fab'">
-        <ion-fab-button :data-testid="prefix + '-export-fab-btn'" @click="exportCycleCounts">
+        <ion-fab-button :aria-label="translate('Export cycle counts')" :data-testid="prefix + '-export-fab-btn'" @click="exportCycleCounts">
           <ion-icon :icon="downloadOutline" />
         </ion-fab-button>
       </ion-fab>
@@ -137,7 +138,7 @@
 <script setup lang="ts">
 import { commonUtil, logger, translate } from "@common";
 import { useSeedData } from "@common/db";
-import { IonBadge, IonButton, IonButtons, IonChip, IonContent, IonFab, IonFabButton, IonHeader, IonIcon, IonInfiniteScroll, IonInfiniteScrollContent, IonInput, IonItem, IonLabel, IonList, IonListHeader, IonMenuButton, IonModal, IonPage, IonProgressBar, IonSelect, IonSelectOption, IonTitle, IonToolbar } from "@ionic/vue";
+import { IonBadge, IonButton, IonButtons, IonChip, IonContent, IonFab, IonFabButton, IonHeader, IonIcon, IonInfiniteScroll, IonInfiniteScrollContent, IonInput, IonItem, IonLabel, IonList, IonListHeader, IonMenuButton, IonModal, IonPage, IonProgressBar, IonSelect, IonSelectOption, IonTitle, IonToolbar, alertController } from "@ionic/vue";
 import { addOutline, downloadOutline, filterOutline, storefrontOutline } from "ionicons/icons";
 import { DateTime } from "luxon";
 import { reactive, ref } from "vue";
@@ -177,7 +178,7 @@ const countTypes = [
   { label: "Hard Count", value: "HARD_COUNT" },
   { label: "Directed Count", value: "DIRECTED_COUNT" },
 ];
-const { filters, searchQuery, cycleCounts, total, loading, syncError, search, updateFilter, clearFilters, loadMoreCycleCounts, buildFilterParams } = useCycleCountFind(queue);
+const { filters, searchQuery, cycleCounts, total, loading, syncError, search, updateFilter, clearFilters, loadMoreCycleCounts, buildExportFilters } = useCycleCountFind(queue);
 const isFilterModalOpen = ref(false);
 const dateFields = [
   { key: "createdDateTo", label: "Created before", testId: "closed-filter-created-to-input" },
@@ -251,9 +252,18 @@ function applyFilters() {
 }
 
 async function exportCycleCounts() {
+  if(searchQuery.value.trim() || filters.value.status) {
+    const alert = await alertController.create({
+      header: translate("Export cycle counts"),
+      message: translate("The export includes all counts matching the facility, count type, and date filters. Your name, ID, and status filters apply only to the list."),
+      buttons: [{ text: translate("Cancel"), role: "cancel" }, { text: translate("Export"), role: "confirm" }],
+    });
+    await alert.present();
+    if((await alert.onDidDismiss()).role !== "confirm") {return;}
+  }
   try {
     await loader.present(translate("Requesting export..."));
-    const payload = buildFilterParams();
+    const payload = buildExportFilters();
     const resp = await useInventoryCountRun().queueCycleCountsFileExport(payload);
 
     if(!commonUtil.hasError(resp)) {

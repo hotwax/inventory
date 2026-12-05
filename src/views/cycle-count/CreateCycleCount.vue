@@ -126,7 +126,7 @@
             </ion-text>
           </p>
         </ion-label>
-        <ion-button v-if="!showSelectedOnly && totalProducts > products.length" slot="end" size="small" fill="clear" :disabled="isSelectingAll" data-testid="create-count-select-all-matches-btn" @click="selectAllMatches()">
+        <ion-button v-if="!showSelectedOnly && hasMoreProducts" slot="end" size="small" fill="clear" :disabled="isSelectingAll" data-testid="create-count-select-all-matches-btn" @click="selectAllMatches()">
           <ion-spinner v-if="isSelectingAll" slot="start" name="crescent" />
           {{ translate("Select all") }} {{ totalProducts }}
         </ion-button>
@@ -396,9 +396,11 @@ async function getProducts(isNewSearch = true) {
     // searchProducts returns an empty object, not an array, when nothing matched
     const docs = Array.isArray(found) ? found : [];
     totalProducts.value = total || 0;
-    products.value = isNewSearch ? docs : [...products.value, ...docs];
+    const byId = new Map((isNewSearch ? [] : products.value).map(product => [product.productId, product]));
+    for(const product of docs) {byId.set(product.productId, product);}
+    products.value = [...byId.values()];
 
-    hasMoreProducts.value = docs.length === viewSize && products.value.length < totalProducts.value;
+    hasMoreProducts.value = docs.length === viewSize && (viewIndex + 1) * viewSize < totalProducts.value;
   } catch (err: any) {
     if(token !== searchToken) {return;}
     // Surface the failure, an empty list otherwise reads as "no matching products"
@@ -508,24 +510,31 @@ function toggleAllRows(checked: boolean) {
  * facet filter can be turned into a count without scrolling it all in.
  */
 async function selectAllMatches() {
-  if(!canSelectMore(totalProducts.value - selectedRowsCount.value)) {return;}
+  if(isSelectingAll.value) {return;}
+  const token = searchToken;
   isSelectingAll.value = true;
   try {
+    const additions = new Map<string, any>();
     let page = 0;
-    let fetched = 0;
-    let docs: any[] = [];
-    do {
-      const { products: found } = await useSolrSearch().searchProducts({
+    let total = totalProducts.value;
+    while(page * SELECT_ALL_PAGE_SIZE < total) {
+      const result = await useSolrSearch().searchProducts({
         keyword: searchTerm.value,
         viewSize: SELECT_ALL_PAGE_SIZE,
         viewIndex: page,
         filters: buildFilters()
       });
-      docs = Array.isArray(found) ? found : [];
-      docs.forEach((product: any) => (selectedProductsMap[product.productId] = product));
-      fetched += docs.length;
+      if(token !== searchToken) {return;}
+      const docs = Array.isArray(result.products) ? result.products : [];
+      for(const product of docs) {
+        if(!selectedProductsMap[product.productId]) {additions.set(product.productId, product);}
+      }
+      if(!canSelectMore(additions.size)) {return;}
+      if(docs.length < SELECT_ALL_PAGE_SIZE) {break;}
+      total = result.total;
       page++;
-    } while(docs.length === SELECT_ALL_PAGE_SIZE && fetched < totalProducts.value && fetched < maxCountItems);
+    }
+    for(const [id, product] of additions) {selectedProductsMap[id] = product;}
     showItemsError.value = false;
   } catch (err) {
     logger.error("Failed to select all matching products", err);
@@ -545,21 +554,15 @@ watch(selectedRowsCount, async (count: number) => {
 /* ---------- Create ---------- */
 /** Warn when an open count of the same name already exists, the importer appends items to it */
 async function hasOpenCountWithSameName(name: string) {
-  try {
-    const resp = await useInventoryCountRun().getWorkEfforts({
-      keyword: name,
-      statusId: "CYCLE_CNT_CREATED",
-      facilityId: selectedFacilityId.value,
-      pageSize: 50
-    }) as any;
-    if(commonUtil.hasError(resp)) {return false;}
+  const resp = await useInventoryCountRun().getWorkEfforts({
+    keyword: name,
+    statusId: "CYCLE_CNT_CREATED",
+    facilityId: selectedFacilityId.value,
+    pageSize: 50
+  }) as any;
+  if(commonUtil.hasError(resp)) {throw resp.data;}
 
-    return (resp?.data?.cycleCounts || []).some((count: any) => count.workEffortName === name);
-  } catch (err) {
-    logger.error(err);
-
-    return false;
-  }
+  return (resp?.data?.cycleCounts || []).some((count: any) => count.workEffortName === name);
 }
 
 async function createCycleCount() {
@@ -572,7 +575,15 @@ async function createCycleCount() {
 
   if(showNameError.value || showFacilityError.value || showDueDateError.value || showStartDateError.value || showItemsError.value) {return;}
 
-  const isDuplicate = await hasOpenCountWithSameName(name);
+  let isDuplicate;
+  try {
+    isDuplicate = await hasOpenCountWithSameName(name);
+  } catch (error) {
+    logger.error(error);
+    commonUtil.showToast(translate("Could not check for an existing count. Please try again."));
+
+    return;
+  }
   const message = isDuplicate
     ? `${translate("A count named")} "${name}" ${translate("is already open for this facility, these items will be added to it. Continue?")}`
     : `${translate("Are you sure you want to create cycle count with")} ${selectedRowsCount.value} ${translate("items?")}`;
@@ -625,7 +636,7 @@ async function submitCycleCount(name: string) {
     if(commonUtil.hasError(resp)) {throw resp.data;}
 
     clearCreateCycleCount();
-    commonUtil.showToast(translate("The cycle count has been created successfully"));
+    commonUtil.showToast(translate("Submitting count for processing"));
   } catch (err) {
     logger.error(err);
     commonUtil.showToast(translate("Failed to create count, please try again"));

@@ -391,7 +391,7 @@ function selectUpdatedMethod() {
 }
 
 function isQOHAvailable(item: any) {
-  return item.qoh && Number(item.qoh) > Number(item.quantity)
+  return item.qoh != null && Number(item.qoh) >= Number(item.quantity)
 }
 
 function getCarrierShipmentMethods() {
@@ -485,85 +485,85 @@ async function createOrder() {
 
   emitter.emit("presentLoader", { message: translate("Creating transfer order..."), backdropDismiss: false });
 
-  const productIds = currentOrder.value.items?.map((item: any) => item.productId);
-  const productAverageCostDetail = await utilStore.fetchProductsAverageCost(productIds, currentOrder.value.originFacilityId)
-
-  const order = {
-    orderName: currentOrder.value.name.trim(),
-    orderTypeId: "TRANSFER_ORDER",
-    customerId: "COMPANY",
-    statusId: "ORDER_CREATED",
-    productStoreId: currentOrder.value.productStoreId,
-    statusFlowId: currentOrder.value.statusFlowId,
-    currencyUom: currencyUom.value || "USD",
-    orderDate: DateTime.now().toFormat("yyyy-MM-dd HH:mm:ss.SSS"),
-    entryDate: DateTime.now().toFormat("yyyy-MM-dd HH:mm:ss.SSS"),
-    originFacilityId: currentOrder.value.originFacilityId,
-    "org.apache.ofbiz.order.order.OrderStatus": {
-      statusId: "ORDER_CREATED",
-      statusDatetime: DateTime.now().toMillis(),
-      statusUserLogin: userStore.current.username,
-    },
-    shipGroups: [
-      {
-        shipGroupSeqId: "00001",
-        facilityId: currentOrder.value.originFacilityId,
-        orderFacilityId: currentOrder.value.destinationFacilityId,
-        carrierPartyId: currentOrder.value.carrierPartyId,
-        shipmentMethodTypeId: currentOrder.value.shipmentMethodTypeId,
-        estimatedShipDate: currentOrder.value.shipDate? DateTime.fromISO(currentOrder.value.shipDate).toFormat("yyyy-MM-dd 23:59:59.000") : "",
-        estimatedDeliveryDate: currentOrder.value.deliveryDate ? DateTime.fromISO(currentOrder.value.deliveryDate).toFormat("yyyy-MM-dd 23:59:59.000"): "",
-        items: currentOrder.value.items.map((item: any) => {
-          return {
-            orderItemTypeId: "PRODUCT_ORDER_ITEM",
-            productId: item.productId,
-            sku: item.sku,
-            statusId: "ITEM_CREATED",
-            quantity: Number(item.quantity),
-            unitPrice: productAverageCostDetail[item.productId] || 0.0,
-          }
-        })
-      }]
-  } as any;
-
-  let grandTotal = 0;
-  order.shipGroups[0].items.map((item: any) => {
-    grandTotal += Number(item.quantity) * Number(item.unitPrice)
-  })
-
-  order.grandTotal = grandTotal
-
-  const addresses = await productStore.fetchFacilityAddresses([currentOrder.value.originFacilityId, currentOrder.value.destinationFacilityId])
-  addresses.map((address: any) => {
-    if(address.facilityId === currentOrder.value.originFacilityId) {
-      order.shipGroups[0].shipFrom = {
-        postalAddress: {
-          id: address.contactMechId
-        }
-      }
-    }
-    if(address.facilityId === currentOrder.value.destinationFacilityId) {
-      order.shipGroups[0].shipTo = {
-        postalAddress: {
-          id: address.contactMechId
-        }
-      }
-    }
-  })
-
   try {
+    const productIds = currentOrder.value.items?.map((item: any) => item.productId);
+    const productAverageCostDetail = await utilStore.fetchProductsAverageCost(productIds, currentOrder.value.originFacilityId)
+
+    const order = {
+      orderName: currentOrder.value.name.trim(),
+      orderTypeId: "TRANSFER_ORDER",
+      customerId: "COMPANY",
+      statusId: "ORDER_CREATED",
+      productStoreId: currentOrder.value.productStoreId,
+      statusFlowId: currentOrder.value.statusFlowId,
+      currencyUom: currencyUom.value || "USD",
+      orderDate: DateTime.now().toFormat("yyyy-MM-dd HH:mm:ss.SSS"),
+      entryDate: DateTime.now().toFormat("yyyy-MM-dd HH:mm:ss.SSS"),
+      originFacilityId: currentOrder.value.originFacilityId,
+      "org.apache.ofbiz.order.order.OrderStatus": {
+        statusId: "ORDER_CREATED",
+        statusDatetime: DateTime.now().toMillis(),
+        statusUserLogin: userStore.current.username,
+      },
+      shipGroups: [
+        {
+          shipGroupSeqId: "00001",
+          facilityId: currentOrder.value.originFacilityId,
+          orderFacilityId: currentOrder.value.destinationFacilityId,
+          carrierPartyId: currentOrder.value.carrierPartyId,
+          shipmentMethodTypeId: currentOrder.value.shipmentMethodTypeId,
+          estimatedShipDate: currentOrder.value.shipDate? DateTime.fromISO(currentOrder.value.shipDate).toFormat("yyyy-MM-dd 23:59:59.000") : "",
+          estimatedDeliveryDate: currentOrder.value.deliveryDate ? DateTime.fromISO(currentOrder.value.deliveryDate).toFormat("yyyy-MM-dd 23:59:59.000"): "",
+          items: currentOrder.value.items.map((item: any) => {
+            return {
+              orderItemTypeId: "PRODUCT_ORDER_ITEM",
+              productId: item.productId,
+              sku: item.sku,
+              statusId: "ITEM_CREATED",
+              quantity: Number(item.quantity),
+              unitPrice: productAverageCostDetail[item.productId] || 0.0,
+            }
+          })
+        }]
+    } as any;
+
+    let grandTotal = 0;
+    order.shipGroups[0].items.map((item: any) => {
+      grandTotal += Number(item.quantity) * Number(item.unitPrice)
+    })
+
+    order.grandTotal = grandTotal
+
+    const addresses = await productStore.fetchFacilityAddresses([currentOrder.value.originFacilityId, currentOrder.value.destinationFacilityId])
+    addresses.map((address: any) => {
+      if(address.facilityId === currentOrder.value.originFacilityId) {
+        order.shipGroups[0].shipFrom = {
+          postalAddress: {
+            id: address.contactMechId
+          }
+        }
+      }
+      if(address.facilityId === currentOrder.value.destinationFacilityId) {
+        order.shipGroups[0].shipTo = {
+          postalAddress: {
+            id: address.contactMechId
+          }
+        }
+      }
+    })
+
     const resp = await orderStore.createOrder({ payload: order })
     if(!commonUtil.hasError(resp)) {
       router.replace(`/transfers/orders/${resp.data.orderId}`)
-      emitter.emit("dismissLoader")
     } else {
       throw resp.data;
     }
   } catch (error: any) {
     const serverError = commonUtil.getErrorMessage(error);
     logger.error(error);
-    emitter.emit("dismissLoader");
     commonUtil.showToast(`${translate("Failed to create order.")} ${serverError}`, { position: "top" });
+  } finally {
+    emitter.emit("dismissLoader");
   }
 }
 
@@ -583,16 +583,12 @@ async function openOrderItemActionsPopover(event: any, selectedItem: any, isBulk
     showBackdrop: false,
   });
 
-  popover.onDidDismiss().then((result: any) => {
+  popover.onDidDismiss().then(async (result: any) => {
     const action = result.data?.action
 
     if(action === "bookQOH" || action === "bookATP") {
       if(isBulkOperation) {
-        currentOrder.value.items.map((item: any) => {
-          if(item.isChecked) {
-            item.quantity = (action === "boolean") ? item.qoh : item.atp
-          }
-        })
+        await updateBulkOrderItemQuantity(action);
       } else {
         selectedItem.quantity = (action === "bookQOH") ? selectedItem.qoh : selectedItem.atp
       }

@@ -3,6 +3,7 @@ import { OrderActionValidator } from "@/utils/orderActionValidator";
 import { getPrimaryProductIdentifier, getSecondaryProductIdentifier } from "@/utils/productIdentifier";
 import { buildTrendPoints, calculateSalesVelocityBreakdown } from "@/utils/replenishmentMetrics";
 import { ageInDays, facilityBacklog, rowsForStage, sumCount } from "@/utils/transferDashboard";
+import { receiptQuantity, remainingFulfillment } from "@/utils/transferQuantities";
 
 describe("OrderActionValidator", () => {
   it("allows ADD_ITEMS and CANCEL only in ORDER_CREATED or un-impacted ORDER_APPROVED", () => {
@@ -17,6 +18,25 @@ describe("OrderActionValidator", () => {
       shipments: [],
     };
     expect(OrderActionValidator.validateFooterAction(received, "CANCEL", new Set(), true).allowed).toBe(false);
+  });
+
+  it("only acts on eligible items included in the selection", () => {
+    const open = { orderItemSeqId: "1", statusId: "ITEM_PENDING_FULFILL", quantity: "10", totalIssuedQuantity: "3" };
+    const done = { orderItemSeqId: "2", statusId: "ITEM_COMPLETED" };
+    const order = { statusId: "ORDER_APPROVED", statusFlowId: "TO_Fulfill_And_Receive", items: [open, done] };
+    expect(OrderActionValidator.bulkItems(order, new Set(["2"]), "CLOSE_FULFILLMENT")).toEqual([]);
+    expect(OrderActionValidator.bulkItems(order, new Set(), "CLOSE_FULFILLMENT")).toEqual([open]);
+    const approved = { ...open, statusId: "ITEM_APPROVED" };
+    expect(OrderActionValidator.bulkItems({ ...order, statusFlowId: "TO_Receive_Only", items: [approved] }, new Set(["1"]), "RECEIVE")).toEqual([approved]);
+  });
+
+  it("computes remaining quantities numerically for each receipt mode", () => {
+    const item = { quantity: "12", receivedQty: "3", totalIssuedQuantity: "10" };
+    expect(remainingFulfillment(item)).toBe(2);
+    expect(receiptQuantity(item, "ORDERED")).toBe(9);
+    expect(receiptQuantity(item, "ISSUED")).toBe(7);
+    expect(receiptQuantity(item, "CLOSE")).toBe(0);
+    expect(receiptQuantity({ ...item, receivedQty: 14 }, "ORDERED")).toBe(0);
   });
 
   it("blocks RECEIVE for TO_Fulfill_Only orders", () => {
@@ -77,5 +97,6 @@ describe("replenishmentMetrics & productIdentifier helpers", () => {
     const product = { productId: "P-1", internalName: "GOLD-RING-6", productName: "Parker Ring" };
     expect(getPrimaryProductIdentifier({}, product)).toBe("GOLD-RING-6");
     expect(getSecondaryProductIdentifier({}, product)).toBe("P-1");
+    expect(getSecondaryProductIdentifier({ secondaryId: "" }, product)).toBe("");
   });
 });

@@ -81,7 +81,7 @@
             <ion-icon slot="end" />
             {{ translate("Cancel") }}
           </ion-item>
-          <ion-item v-if="selectedSystemMessage?.statusId === 'SmsgError'" button data-testid="bulk-upload-view-error-btn" @click="openErrorModal">
+          <ion-item v-if="selectedSystemMessage?.statusId === 'SmsgError' || selectedSystemMessage?.failCount > 0" button data-testid="bulk-upload-view-error-btn" @click="openErrorModal">
             <ion-icon slot="end" />
             {{ translate("View error") }}
           </ion-item>
@@ -293,7 +293,7 @@ function getFileProcessingStatus(systemMessage) {
   if(systemMessage.statusId === "SmsgCancelled") {return "cancelled";}
   if(systemMessage.statusId === "SmsgError") {return "error";}
 
-  return "pending";
+  return systemMessage.failCount > 0 ? "retry pending" : "pending";
 }
 const { file, fileName, content, fieldMapping, mapped, fileColumns, resetDefaults, downloadTemplate, parse } =
   useCsvUpload(fields, templateRows, "CycleCountTemplate.csv");
