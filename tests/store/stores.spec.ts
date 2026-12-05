@@ -92,6 +92,24 @@ describe("Inventory Pinia stores", () => {
     expect(store.hasMoreOrders).toBe(false);
   });
 
+  it.each([true, false])("preserves a detail error unless an exact lookup confirms absence (lookup succeeds: %s)", async (headerReadable) => {
+    const store = useOrderStore();
+    const detailError = { response: { status: 400 } };
+    mockApi.mockImplementation(({ url }) => {
+      if(url === "oms/transferOrders/A") {return Promise.reject(detailError);}
+      if(url === "oms/orders") {
+        if(!headerReadable) {return Promise.reject(new Error("Order lookup unavailable"));}
+
+        return Promise.resolve({ data: [{ orderId: "A" }] });
+      }
+
+      return Promise.resolve({ data: [] });
+    });
+
+    await expect(store.fetchOrderDetails("A")).rejects.toBe(detailError);
+    expect(store.missingOrderId).toBe("");
+  });
+
   it("discards a late response after another order search", async () => {
     const store = useOrderStore();
     let respond!: (response: any) => void;

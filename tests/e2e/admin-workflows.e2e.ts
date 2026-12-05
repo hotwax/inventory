@@ -123,13 +123,12 @@ test("the order picker filters inventory transfers using the selected sales orde
   await expect(page.getByRole("button", { name: new RegExp(`Order ID.*${id}`) })).toBeVisible();
 });
 
-test("a missing transfer order shows recovery actions and hides order actions", async ({ page }) => {
+test("a missing transfer order identifies the order and returns to the transfer list", async ({ page }) => {
   await page.goto("/transfers/orders/INVENTORY-QA-NONEXISTENT");
-  const reload = page.getByRole("button", { name: "Reload", exact: true });
-  await expect(reload).toBeVisible();
-  await reload.click();
-  await expect(reload).toBeVisible();
+  await expect(page.getByTestId("transfer-order-not-found")).toContainText("INVENTORY-QA-NONEXISTENT");
   await expect(page.getByTestId("order-footer-cancel")).toHaveCount(0);
+  await page.getByTestId("transfer-order-back-to-list").click();
+  await expect(page).toHaveURL(/\/transfers\/orders$/);
 });
 
 test("cancelling an export with list-only filters keeps the closed queue filtered", async ({ page }) => {

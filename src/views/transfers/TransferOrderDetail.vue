@@ -260,6 +260,13 @@
           </DynamicScroller>
         </section>
       </main>
+      <section v-else-if="orderStore.missingOrderId === props.orderId" class="ion-padding ion-text-center" data-testid="transfer-order-not-found">
+        <h2>{{ translate("Transfer order not found") }}</h2>
+        <p>{{ translate("There is no transfer order {orderId} in this OMS.", { orderId: props.orderId }) }}</p>
+        <ion-button fill="outline" router-link="/transfers/orders" router-direction="root" data-testid="transfer-order-back-to-list">
+          {{ translate("Back to transfer orders") }}
+        </ion-button>
+      </section>
     </ion-content>
     <ion-footer v-if="currentOrder.orderId" class="desktop-only">
       <ion-toolbar>

@@ -36,6 +36,20 @@ const defaultFilters = {
 
 type OrderFilters = typeof defaultFilters;
 
+async function readTransferOrder(orderId: string) {
+  try {
+    return await api({ url: `oms/transferOrders/${encodeURIComponent(orderId)}`, method: "GET" });
+  } catch (error: any) {
+    if(![400, 404].includes(error?.response?.status)) {throw error;}
+    // Older OMS versions also return 400 when the header is missing. Confirm using an exact lookup.
+    const header = await api({
+      url: "oms/orders", method: "GET", params: { orderId, orderTypeId: "TRANSFER_ORDER", pageSize: 1 },
+    }).catch(() => undefined);
+    if(header && !commonUtil.hasError(header) && Array.isArray(header.data) && !header.data.length) {return null;}
+    throw error;
+  }
+}
+
 export const useOrderStore = defineStore("order", {
   state: () => ({
     orders: [] as any[],
@@ -44,6 +58,7 @@ export const useOrderStore = defineStore("order", {
     filters: { ...defaultFilters },
     sort: "orderDate desc",
     current: {} as any,
+    missingOrderId: "",
   }),
   getters: {
     appliedFilters: state => Object.fromEntries(Object.entries(state.filters).filter(([, value]) => value)),
@@ -275,14 +290,20 @@ export const useOrderStore = defineStore("order", {
       return this.findTransferOrders();
     },
     async fetchOrderDetails(orderId: string) {
+      this.missingOrderId = "";
       this.current = { items: [] };
       const current = this.current;
       const [details, receipts, shipments] = await Promise.all([
-        api({ url: `oms/transferOrders/${orderId}`, method: "GET" }),
+        readTransferOrder(orderId),
         api({ url: `poorti/transferOrders/${orderId}/receipts`, method: "GET" }),
         api({ url: "poorti/transferShipments", method: "GET", params: { orderId, shipmentStatusId: "SHIPMENT_SHIPPED" } }),
       ]);
       if(this.current !== current) {return;}
+      if(details === null) {
+        this.missingOrderId = orderId;
+
+        return;
+      }
       for(const response of [details, receipts, shipments]) {
         if(commonUtil.hasError(response)) {throw response.data;}
       }
