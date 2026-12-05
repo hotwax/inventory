@@ -5,9 +5,8 @@
         <ion-menu-button slot="start" />
         <ion-title>{{ translate("Inventory Reports") }}</ion-title>
         <ion-buttons slot="end">
-          <ion-button data-testid="report-export-csv-btn" :disabled="rows.length === 0" @click="exportCsv">
-            <ion-icon slot="start" :icon="downloadOutline" />
-            {{ translate("Export CSV") }}
+          <ion-button data-testid="report-open-details-btn" @click="detailsOpen = true">
+            {{ translate("View reports") }}
           </ion-button>
           <ion-button data-testid="report-refresh-btn" :aria-label="translate('Refresh')" @click="reloadAll">
             <ion-icon slot="icon-only" :icon="refreshOutline" />
@@ -109,7 +108,7 @@
                   />
                 </ion-card-content>
                 <ion-list lines="full">
-                  <ion-item v-for="item in diag.reasonSeries" :key="item.key" button @click="selectReport('InvReportInventoryMovements')">
+                  <ion-item v-for="item in diag.reasonSeries" :key="item.key" button @click="openReport('InvReportInventoryMovements')">
                     <ion-button slot="start" fill="clear" @click.stop="toggleFocus(item.key)">
                       <ion-icon slot="icon-only" :icon="focusedReason && focusedReason !== item.key ? ellipseOutline : ellipse" :color="item.tone" />
                     </ion-button>
@@ -247,7 +246,7 @@
           </ion-card-header>
           <SectionState :status="dashboardStatus.transfers" :empty="!diag.openTransfersByFacility.length" :empty-message="translate('No open transfer shipments right now')">
             <ion-list lines="full">
-              <ion-item v-for="fac in visible(diag.openTransfersByFacility, 'transfers')" :key="fac.facilityId" button @click="selectReport('InvReportOpenTransferShipments')">
+              <ion-item v-for="fac in visible(diag.openTransfersByFacility, 'transfers')" :key="fac.facilityId" button @click="openReport('InvReportOpenTransferShipments')">
                 <ion-label class="ion-text-wrap">
                   {{ fac.facilityName }}
                   <p>{{ translate("{count} shipment lines", { count: formatNumber(fac.lines) }) }}</p>
@@ -317,87 +316,88 @@
             </ion-list>
           </SectionState>
         </ion-card>
-
-        <!-- Full DataDocument Tabular Report Explorer & CSV Export -->
-        <ion-card class="wide">
-          <ion-card-header>
-            <div class="card-head">
-              <div>
-                <ion-card-title>{{ translate(activeDefinition.title) }}</ion-card-title>
-                <ion-card-subtitle>{{ translate(activeDefinition.subtitle) }} · {{ activeDefinition.dataDocumentId }}</ion-card-subtitle>
-              </div>
-              <ion-button size="small" fill="outline" :disabled="rows.length === 0" @click="exportCsv">
-                <ion-icon slot="start" :icon="downloadOutline" />
-                {{ translate("Export CSV") }}
-              </ion-button>
-            </div>
-          </ion-card-header>
-          <ion-card-content>
-            <div class="report-tabs ion-margin-bottom">
-              <ion-chip
-                v-for="rep in catalog"
-                :key="rep.dataDocumentId"
-                :color="activeReportId === rep.dataDocumentId ? 'primary' : undefined"
-                :outline="activeReportId !== rep.dataDocumentId"
-                :data-testid="`report-tab-${rep.dataDocumentId}`"
-                @click="selectReport(rep.dataDocumentId)"
-              >
-                <ion-label>{{ translate(rep.title) }}</ion-label>
-              </ion-chip>
-            </div>
-
-            <div class="explorer-filter">
-              <ion-searchbar
-                v-model="searchQuery"
-                :placeholder="translate('Filter by SKU...')"
-                data-testid="report-search-input"
-                @keyup.enter="reloadTable"
-              />
-              <ion-button @click="reloadTable">
-                {{ translate("Apply") }}
-              </ion-button>
-            </div>
-
-            <div v-if="!current || current.status === 'loading'" class="ion-text-center ion-padding">
-              <ion-spinner name="crescent" />
-              <p>{{ translate("Querying DataDocument...") }}</p>
-            </div>
-            <div v-else-if="current.status === 'error'" class="ion-text-center ion-padding">
-              <ion-text color="danger">
-                {{ translate("This report could not be loaded. Refresh or filter by SKU and try again.") }}
-              </ion-text>
-            </div>
-            <div v-else-if="rows.length === 0" class="ion-text-center ion-padding">
-              <p data-testid="report-total-rows">
-                {{ translate("Showing {count} rows", { count: rows.length }) }}
-              </p>
-              <p>{{ translate("No matching rows returned for this DataDocument.") }}</p>
-            </div>
-            <div v-else class="table-scroll">
-              <p class="ion-margin-bottom" data-testid="report-total-rows">
-                {{ translate("Showing {count} rows", { count: rows.length }) }}
-              </p>
-              <table class="report-table">
-                <thead>
-                  <tr>
-                    <th v-for="col in activeDefinition.columns" :key="col.key" :class="col.align === 'right' ? 'ion-text-end' : 'ion-text-start'">
-                      {{ translate(col.label) }}
-                    </th>
-                  </tr>
-                </thead>
-                <tbody>
-                  <tr v-for="(row, idx) in rows" :key="idx">
-                    <td v-for="col in activeDefinition.columns" :key="col.key" :class="col.align === 'right' ? 'ion-text-end' : 'ion-text-start'">
-                      {{ formatCell(row, col.key) }}
-                    </td>
-                  </tr>
-                </tbody>
-              </table>
-            </div>
-          </ion-card-content>
-        </ion-card>
       </main>
     </ion-content>
+    <ion-modal class="report-details" :aria-label="translate(activeDefinition.title)" :is-open="detailsOpen" @did-dismiss="detailsOpen = false">
+      <ion-header>
+        <ion-toolbar>
+          <ion-buttons slot="start">
+            <ion-button :aria-label="translate('Close')" @click="detailsOpen = false">
+              <ion-icon slot="icon-only" :icon="closeOutline" />
+            </ion-button>
+          </ion-buttons>
+          <ion-title>{{ translate(activeDefinition.title) }}</ion-title>
+          <ion-buttons slot="end">
+            <ion-button data-testid="report-export-csv-btn" :aria-label="translate('Export CSV')" :disabled="rows.length === 0" @click="exportCsv">
+              <ion-icon slot="icon-only" :icon="downloadOutline" />
+            </ion-button>
+          </ion-buttons>
+        </ion-toolbar>
+      </ion-header>
+      <ion-content class="ion-padding">
+        <div class="report-tabs ion-margin-bottom">
+          <ion-chip
+            v-for="rep in catalog"
+            :key="rep.dataDocumentId"
+            :color="activeReportId === rep.dataDocumentId ? 'primary' : undefined"
+            :outline="activeReportId !== rep.dataDocumentId"
+            :data-testid="`report-tab-${rep.dataDocumentId}`"
+            @click="selectReport(rep.dataDocumentId)"
+          >
+            <ion-label>{{ translate(rep.title) }}</ion-label>
+          </ion-chip>
+        </div>
+
+        <div class="explorer-filter">
+          <ion-searchbar
+            v-model="searchQuery"
+            :placeholder="translate('Filter by SKU...')"
+            data-testid="report-search-input"
+            @keyup.enter="reloadTable"
+          />
+          <ion-button @click="reloadTable">
+            {{ translate("Apply") }}
+          </ion-button>
+        </div>
+
+        <div v-if="!current || current.status === 'loading'" class="ion-text-center ion-padding">
+          <ion-spinner name="crescent" />
+          <p>{{ translate("Querying DataDocument...") }}</p>
+        </div>
+        <div v-else-if="current.status === 'error'" class="ion-text-center ion-padding">
+          <ion-text color="danger">
+            {{ translate("This report could not be loaded. Refresh or filter by SKU and try again.") }}
+          </ion-text>
+        </div>
+        <div v-else-if="rows.length === 0" class="ion-text-center ion-padding">
+          <p data-testid="report-total-rows">
+            {{ translate("Showing {count} rows", { count: rows.length }) }}
+          </p>
+          <p>{{ translate("No matching rows returned for this DataDocument.") }}</p>
+        </div>
+        <div v-else class="table-scroll">
+          <p class="ion-margin-bottom" data-testid="report-total-rows">
+            {{ translate("Showing {count} rows", { count: rows.length }) }}
+          </p>
+          <table class="report-table">
+            <thead>
+              <tr>
+                <th v-for="col in activeDefinition.columns" :key="col.key" :class="col.align === 'right' ? 'ion-text-end' : 'ion-text-start'">
+                  {{ translate(col.label) }}
+                </th>
+              </tr>
+            </thead>
+            <tbody>
+              <tr v-for="(row, idx) in rows" :key="idx">
+                <td v-for="col in activeDefinition.columns" :key="col.key" :class="col.align === 'right' ? 'ion-text-end' : 'ion-text-start'">
+                  {{ formatCell(row, col.key) }}
+                </td>
+              </tr>
+            </tbody>
+          </table>
+        </div>
+      </ion-content>
+    </ion-modal>
   </ion-page>
 </template>
 
@@ -420,6 +420,7 @@ import {
   IonList,
   IonListHeader,
   IonMenuButton,
+  IonModal,
   IonNote,
   IonPage,
   IonProgressBar,
@@ -431,7 +432,7 @@ import {
   onIonViewWillEnter,
 } from "@ionic/vue";
 import { saveAs } from "file-saver";
-import { analyticsOutline, downloadOutline, ellipse, ellipseOutline, gridOutline, refreshOutline } from "ionicons/icons";
+import { analyticsOutline, closeOutline, downloadOutline, ellipse, ellipseOutline, gridOutline, refreshOutline } from "ionicons/icons";
 import { computed, reactive, ref, watch } from "vue";
 import DeltaNote from "@/components/diagnostics/DeltaNote.vue";
 import SectionState from "@/components/diagnostics/SectionState.vue";
@@ -463,6 +464,7 @@ const {
 
 const weekCount = ref(6);
 const selected = ref(5);
+const detailsOpen = ref(false);
 const reasonView = ref<"chart" | "table">("chart");
 const focusedReason = ref<string | null>(null);
 const selectedFacilityId = ref("");
@@ -519,6 +521,11 @@ function filterByFacility(facilityId: string) {
 
 function selectReport(reportId: InventoryReportId) {
   showReport(reportId, selectedFacilityId.value, searchQuery.value);
+}
+
+function openReport(reportId: InventoryReportId) {
+  selectReport(reportId);
+  detailsOpen.value = true;
 }
 
 function reloadTable() {
@@ -649,6 +656,12 @@ ion-card {
 
 .explorer-filter ion-searchbar {
   flex: 1;
+}
+
+@media (min-width: 768px) {
+  .report-details {
+    --width: min(92vw, 1100px);
+  }
 }
 
 .table-scroll {

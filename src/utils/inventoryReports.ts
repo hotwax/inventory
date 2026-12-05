@@ -19,7 +19,6 @@ export interface ReportColumn {
 export interface InventoryReportDefinition {
   dataDocumentId: InventoryReportId;
   title: string;
-  subtitle: string;
   columns: ReportColumn[];
 }
 
@@ -27,7 +26,6 @@ export const INVENTORY_REPORT_CATALOG: InventoryReportDefinition[] = [
   {
     dataDocumentId: "InvReportCycleCountVariance",
     title: "Cycle Count Variance",
-    subtitle: "Counted vs system quantities across active and closed cycle counts",
     columns: [
       { key: "inventoryCountImportId", label: "Session ID" },
       { key: "countImportName", label: "Count Name" },
@@ -42,7 +40,6 @@ export const INVENTORY_REPORT_CATALOG: InventoryReportDefinition[] = [
   {
     dataDocumentId: "InvReportRecordedVariances",
     title: "Recorded Variances",
-    subtitle: "Posted inventory item adjustments and variance reasons",
     columns: [
       { key: "physicalInventoryId", label: "Physical Inv ID" },
       { key: "facilityId", label: "Facility" },
@@ -59,7 +56,6 @@ export const INVENTORY_REPORT_CATALOG: InventoryReportDefinition[] = [
   {
     dataDocumentId: "InvReportOpenTransferShipments",
     title: "Open Transfer Shipments",
-    subtitle: "In-transit and open outbound/inbound transfer shipment lines",
     columns: [
       { key: "shipmentId", label: "Shipment ID" },
       { key: "externalId", label: "External ID" },
@@ -75,7 +71,6 @@ export const INVENTORY_REPORT_CATALOG: InventoryReportDefinition[] = [
   {
     dataDocumentId: "InvReportReceivingDiscrepancy",
     title: "Receiving Discrepancies",
-    subtitle: "Transfer receipts with over/under/rejected quantities vs ordered",
     columns: [
       { key: "receiptId", label: "Receipt ID" },
       { key: "orderName", label: "Order Name" },
@@ -92,7 +87,6 @@ export const INVENTORY_REPORT_CATALOG: InventoryReportDefinition[] = [
   {
     dataDocumentId: "InvReportInventoryLevels",
     title: "Inventory Levels & Negative Stock",
-    subtitle: "Current QOH and ATP per item and facility",
     columns: [
       { key: "inventoryItemId", label: "Item ID" },
       { key: "facilityId", label: "Facility ID" },
@@ -108,7 +102,6 @@ export const INVENTORY_REPORT_CATALOG: InventoryReportDefinition[] = [
   {
     dataDocumentId: "InvReportInventoryMovements",
     title: "Inventory Movement Log",
-    subtitle: "Detailed QOH/ATP delta ledger linked to orders, shipments, and counts",
     columns: [
       { key: "inventoryItemId", label: "Item ID" },
       { key: "facilityId", label: "Facility" },

@@ -50,6 +50,26 @@ test("permission history and group selection dismiss without saving", async ({ p
   await expect(page.getByTestId(/^store-permissions-add-(btn-small|group-btn)-INVCOUNT_APP_VIEW$/)).toBeVisible();
 });
 
+test("store permission cards retain their assignments across navigation when OMS is unavailable", async ({ page, context }) => {
+  await page.goto("/store-permissions");
+  const groups = page.getByTestId(/^store-permissions-active-group-id-/);
+  await expect(groups.first()).toBeVisible();
+  const assignments = await groups.allTextContents();
+  await page.goto("/reports");
+  await context.route("**/oms/dataDocumentView", route => {
+    return route.request().postDataJSON()?.dataDocumentId === "SecurityGroupAndPermission"
+      ? route.abort("internetdisconnected") : route.continue();
+  });
+  await page.goto("/store-permissions");
+  await expect(groups).toHaveText(assignments.map(id => id.trim()));
+  await expect(page.getByText("Could not refresh security groups.")).toBeVisible();
+  await expect(groups).toHaveText(assignments.map(id => id.trim()));
+  await context.unroute("**/oms/dataDocumentView");
+  await page.getByRole("button", { name: "Retry" }).click();
+  await expect(page.getByText("Could not refresh security groups.")).toBeHidden();
+  await expect(groups).toHaveText(assignments.map(id => id.trim()));
+});
+
 test("a dashboard stage opens transfer orders with the matching status", async ({ page }) => {
   await page.goto("/transfers/dashboard");
   await page.getByTestId("dashboard-stage-approval").click();
@@ -78,19 +98,23 @@ test("inventory transfer product search selects a real SKU and clears it", async
 test("each report loads its own rows and exports the active report", async ({ page }) => {
   test.setTimeout(240_000);
   await page.goto("/reports");
+  await expect(page.getByText("Dashboard totals use up to 200 rows per report.")).toBeVisible();
   const tabs = page.getByTestId(/^report-tab-/);
+  await expect(page.locator("main.diagnostics table.report-table")).toHaveCount(0);
+  await page.getByTestId("report-open-details-btn").click();
   await expect(tabs.first()).toBeVisible();
   const ids = await tabs.evaluateAll(elements => elements.map(element => element.getAttribute("data-testid")!));
   expect(ids.length).toBeGreaterThan(1);
-  const explorer = page.locator("ion-card").filter({ has: tabs.first() });
+  const explorer = page.locator("ion-modal").filter({ has: tabs.first() });
   const exportButton = page.getByTestId("report-export-csv-btn");
   let exports = 0;
   for(const id of ids) {
     const report = id.slice("report-tab-".length);
     await page.getByTestId(id).click();
-    await expect(explorer.locator("ion-card-subtitle")).toContainText(report);
+    await expect(explorer.locator("ion-title")).toHaveText((await page.getByTestId(id).innerText()).trim());
     await expect(page.getByTestId("report-total-rows")).toBeVisible({ timeout: 60_000 });
     const rowCount = await explorer.locator("tbody tr").count();
+    await expect(page.getByTestId("report-total-rows")).toHaveText(`Showing ${rowCount} rows`);
     if(!rowCount) {
       await expect(exportButton).toHaveJSProperty("disabled", true);
       continue;
@@ -107,6 +131,8 @@ test("each report loads its own rows and exports the active report", async ({ pa
     exports++;
   }
   expect(exports).toBeGreaterThan(0);
+  await explorer.getByRole("button", { name: "Close", exact: true }).click();
+  await expect(page.getByTestId("report-open-details-btn")).toBeVisible();
 });
 
 test("mis-shipped receipts open the order reported by the OMS", async ({ page, isMobile }) => {

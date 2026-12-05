@@ -22,7 +22,13 @@
           </ion-item>
         </ion-card>
       </div>
-      <div class="permission-cards">
+      <ion-item v-if="syncError" lines="none">
+        <ion-label>{{ translate("Could not refresh security groups.") }}</ion-label>
+        <ion-button slot="end" fill="clear" @click="refreshPermissions">
+          {{ translate("Retry") }}
+        </ion-button>
+      </ion-item>
+      <div v-if="records.length" class="permission-cards">
         <ion-card v-for="permission in permissionCards" :key="permission.id" :data-testid="'store-permissions-card-' + permission.id">
           <ion-card-header :data-testid="'store-permissions-header-' + permission.id">
             <ion-card-title :data-testid="'store-permissions-title-' + permission.id">
@@ -56,7 +62,7 @@
               <ion-icon slot="end" :icon="timeOutline" />
             </ion-item>
 
-            <ion-item v-for="group in activeGroupsByPermission[permission.id]" :key="group.groupId" :data-testid="'store-permissions-active-group-item-' + permission.id + '-' + group.groupId">
+            <ion-item v-for="group in activeGroupsByPermission[permission.id]" :key="group.groupId + '-' + group.fromDate" :data-testid="'store-permissions-active-group-item-' + permission.id + '-' + group.groupId">
               <ion-label :data-testid="'store-permissions-active-group-label-' + permission.id + '-' + group.groupId">
                 <span :data-testid="'store-permissions-active-group-name-' + permission.id + '-' + group.groupId">{{ group.groupName || group.groupId }}</span>
                 <p :data-testid="'store-permissions-active-group-id-' + permission.id + '-' + group.groupId">
@@ -70,6 +76,10 @@
           </ion-list>
         </ion-card>
       </div>
+
+      <ion-item v-else-if="!syncError" lines="none">
+        <ion-label>{{ translate("Loading security groups…") }}</ion-label>
+      </ion-item>
 
       <!-- History modal -->
       <ion-modal :is-open="isHistoryModalOpen" data-testid="store-permissions-history-modal" @did-dismiss="closeHistoryModal">
@@ -182,75 +192,22 @@
 
 <script setup lang="ts">
 import { commonUtil, logger, translate } from "@common";
-import { IonButton, IonButtons, IonCard, IonCardContent, IonCardHeader, IonCardTitle, IonCheckbox, IonContent, IonFab, IonFabButton, IonHeader, IonIcon, IonItem, IonItemDivider, IonLabel, IonList, IonListHeader, IonMenuButton, IonModal, IonNote, IonPage, IonPopover, IonSearchbar, IonTitle, IonToolbar, alertController, onIonViewWillEnter } from "@ionic/vue";
+import { serviceState, useLiveEntity } from "@common/db";
+import { IonButton, IonButtons, IonCard, IonCardContent, IonCardHeader, IonCardTitle, IonCheckbox, IonContent, IonFab, IonFabButton, IonHeader, IonIcon, IonItem, IonItemDivider, IonLabel, IonList, IonListHeader, IonMenuButton, IonModal, IonNote, IonPage, IonPopover, IonSearchbar, IonTitle, IonToolbar, alertController, onIonViewDidLeave, onIonViewWillEnter } from "@ionic/vue";
 import { addCircleOutline, addOutline, closeOutline, ellipsisVerticalOutline, saveOutline, storefrontOutline, timeOutline } from "ionicons/icons";
 import { DateTime } from "luxon";
 import { computed, ref } from "vue";
 import { useSecurity } from "@/composables/useSecurity";
+import { activateSyncDomains, createSyncDomainOwner, deactivateSyncDomains, resyncDomain } from "@/db/appDbSync";
+import { inventoryDb } from "@/db/inventoryDb";
+import { type CountPermission, type PermissionMeta, permissionCards } from "@/types/countPermission";
 
-
-type PermissionMeta = {
-  id: string;
-  title: string;
-  description: string;
-};
 
 const { createSecurityGroupPermission, getSecurityGroupAndPermissions, updateSecurityGroupPermission } = useSecurity();
-/**
- * Permission cards configuration
- */
-const permissionCards: PermissionMeta[] = [
-  {
-    id: "INVCOUNT_APP_VIEW",
-    title: "Access inventory counts",
-    description:
-      "Select security groups that can access the inventory count app store view and create counts in sessions. This does not allow them to impact inventory.",
-  },
-  {
-    id: "INV_CNT_VIEW_QOH",
-    title: "View quantity on hand",
-    description:
-      "Select security groups that can view the current quantity on hand for products during counting.",
-  },
-  {
-    id: "PREVIEW_COUNT_ITEM",
-    title: "Preview count",
-    description:
-      "Select security groups that can preview products in a directed count before the start time.",
-  },
-  {
-    id: "INV_COUNT_PRE_START",
-    title: "Start count early",
-    description:
-      "Select security groups that can start a cycle count at a store before the designated start time.",
-  },
-  {
-    id: "INV_COUNT_SUBMIT",
-    title: "Submit cycle count for review",
-    description:
-      "Select security groups that can approve sessions and then submit proposed count variances for review. This will now allow them to apply variances to their inventory.",
-  },
-  {
-    id: "INV_COUNT_LOCK_RLS",
-    title: "Force release session",
-    description:
-      "Select security groups that can forcefully release sessions that are not their own. The force released device will be booted from their session within 30 seconds.",
-  },
-  {
-    id: "INV_COUNT_VAR_LOG",
-    title: "Log inventory variance",
-    description:
-      "Select security groups that can log inventory variances for products at a store. This allows users to manually adjust inventory levels by adding or removing stock with specific reason codes.",
-  },
-  {
-    id: "INV_COUNT_ADMIN",
-    title: "Inventory count admin",
-    description:
-      "Select security groups that can perform all cycle count functions without any restrictions including start counts early, submit cycle counts for review and accept and reject variances. This permission is required to access the cycle count admin pages.",
-  },
-];
-
-const activeGroupsByPermission = ref<Record<string, any[]>>({});
+const { records } = useLiveEntity<CountPermission>(inventoryDb.tables.countPermissions);
+const activeGroupsByPermission = computed(() => Object.fromEntries(records.value.map(row => [row.permissionId, row.groups])));
+const syncError = computed(() => serviceState.errors.countPermissions || serviceState.errors.__start);
+const owner = createSyncDomainOwner("countPermissions");
 
 // History modal state
 const isHistoryModalOpen = ref(false);
@@ -281,10 +238,16 @@ const groupActionsPopoverState = ref<{
 /**
  * Lifecycle
  */
-onIonViewWillEnter(async () => {
-  // get active groups for all permissions in parallel
-  await Promise.all(permissionCards.map((permission) => getActiveGroups(permission.id)));
-});
+onIonViewWillEnter(() => activateSyncDomains([{ name: "countPermissions" }], owner));
+onIonViewDidLeave(() => deactivateSyncDomains(owner));
+
+async function refreshPermissions() {
+  try {
+    await resyncDomain("countPermissions");
+  } catch (error) {
+    logger.error("Failed to refresh store count permissions", error);
+  }
+}
 
 function getDateTime(time: any) {
   if(!time) {return "";}
@@ -296,27 +259,6 @@ function getDateTime(time: any) {
 
 const historyPermissionTitle = computed(() =>
   historyPermission.value ? translate(historyPermission.value.title) : "");
-
-/**
- * get active security groups for a permission (filterByDate = true)
- */
-async function getActiveGroups(permissionId: string) {
-  try {
-    const resp = await getSecurityGroupAndPermissions({
-      permissionId,
-      filterByDate: true,
-      groupTypeEnumId: "PRM_CLASS_TYPE",
-      groupTypeEnumId_op: "equals",
-      groupTypeEnumId_not: "Y",
-    });
-    if(commonUtil.hasError(resp)) {throw resp?.data;}
-    const docs = (resp?.data && (resp.data.entityValueList)) || [];
-    activeGroupsByPermission.value[permissionId] = docs;
-  } catch (error) {
-    logger.error(error);
-    activeGroupsByPermission.value[permissionId] = [];
-  }
-}
 
 /**
  * History modal handlers
@@ -440,7 +382,7 @@ async function saveSelectedSecurityGroups() {
   const currentIds = modalSelectedGroups.value.map((g: any) => g.groupId);
 
   const groupsToCreateIds = currentIds.filter((id: string) => !originalIds.includes(id));
-  const groupsToRemoveIds = originalIds.filter((id: string) => !currentIds.includes(id));
+  const grantsToRemove = modalOriginalSelectedGroups.value.filter(group => !currentIds.includes(group.groupId));
 
   try {
     // Create new SecurityGroupPermission records
@@ -455,30 +397,20 @@ async function saveSelectedSecurityGroups() {
     }
 
     // Expire removed SecurityGroupPermission associations
-    for(const groupId of groupsToRemoveIds) {
-      const original = modalOriginalSelectedGroups.value.find((g: any) => g.groupId === groupId);
-      const payload: any = {
-        groupId,
-        permissionId,
-        thruDate: Date.now(),
-      };
-      if(original?.fromDate) {
-        payload.fromDate = original.fromDate;
-      }
-
-      const resp = await updateSecurityGroupPermission(payload);
+    for(const group of grantsToRemove) {
+      const resp = await updateSecurityGroupPermission({
+        groupId: group.groupId, permissionId, fromDate: group.fromDate, thruDate: Date.now(),
+      });
       if(commonUtil.hasError(resp)) {throw resp?.data;}
     }
 
     commonUtil.showToast(translate("Security groups updated successfully."));
-
-    // Refresh active groups for this permission
-    await getActiveGroups(permissionId);
-
-    isSelectGroupsModalOpen.value = false;
   } catch (error) {
     logger.error(error);
     commonUtil.showToast(translate("Something went wrong."));
+  } finally {
+    isSelectGroupsModalOpen.value = false;
+    await refreshPermissions();
   }
 }
 
@@ -536,7 +468,7 @@ async function confirmRemoveGroupFromPermission() {
 
             commonUtil.showToast(translate("Security group removed successfully."));
 
-            await getActiveGroups(permissionId);
+            await refreshPermissions();
           } catch (error) {
             logger.error(error);
             commonUtil.showToast(translate("Something went wrong."));

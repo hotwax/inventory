@@ -6,6 +6,13 @@ import { defineEntity } from "@common/db/model/defineEntity";
 import { defineSchema } from "@common/db/model/defineSchema";
 
 export const inventorySchema = defineSchema({
+  countPermissions: defineEntity({
+    primaryKey: "permissionId",
+    fields: {
+      permissionId: "text",
+      groups: [{ groupId: "text", groupName: "text", fromDate: "date" }],
+    },
+  }),
   // 1. Cycle Count Admin work efforts
   cycleCounts: defineEntity({
     primaryKey: "workEffortId",
