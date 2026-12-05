@@ -1,0 +1,107 @@
+<template>
+  <ion-header>
+    <ion-toolbar>
+      <ion-buttons slot="start">
+        <ion-button fill="clear" data-testid="multi-facility-cancel" @click="close">
+          {{ translate("Cancel") }}
+        </ion-button>
+      </ion-buttons>
+      <ion-title>{{ translate(single ? "Select facility" : "Select facilities") }}</ion-title>
+      <ion-buttons slot="end">
+        <ion-button v-if="allowAll && !single" data-testid="facility-filter-clear-all-btn" :disabled="!selectedFacilityIds.length" @click="selectedFacilityIds = []">
+          {{ translate("Clear all") }}
+        </ion-button>
+        <ion-button data-testid="multi-facility-apply" :disabled="!allowAll && !selectedFacilityIds.length" @click="apply">
+          {{ translate("Apply") }}
+        </ion-button>
+      </ion-buttons>
+    </ion-toolbar>
+    <ion-toolbar>
+      <ion-searchbar v-model="searchTerm" data-testid="facility-filter-search-input" :placeholder="translate('Search facilities')" />
+    </ion-toolbar>
+  </ion-header>
+
+  <ion-content>
+    <ion-list v-if="single">
+      <ion-radio-group v-model="selectedFacilityId">
+        <ion-item v-if="allowAll">
+          <ion-radio value="" label-placement="end" justify="start" data-testid="facility-filter-all">
+            {{ translate("All facilities") }}
+          </ion-radio>
+        </ion-item>
+        <ion-item v-for="facility in filteredFacilities" :key="facility.facilityId">
+          <ion-radio :value="facility.facilityId" label-placement="end" justify="start" :data-testid="'facility-filter-radio-' + facility.facilityId">
+            <ion-label>
+              {{ facility.facilityName || facility.facilityId }}
+              <p>{{ facility.facilityId }}</p>
+            </ion-label>
+          </ion-radio>
+        </ion-item>
+      </ion-radio-group>
+    </ion-list>
+    <ion-list v-else>
+      <ion-item v-for="facility in filteredFacilities" :key="facility.facilityId">
+        <ion-checkbox :data-testid="'facility-filter-checkbox-' + facility.facilityId" label-placement="end" justify="start" :checked="selectedFacilityIds.includes(facility.facilityId)" @ion-change="toggleFacility(facility.facilityId)">
+          <ion-label>
+            {{ facility.facilityName || facility.facilityId }}
+            <p>{{ facility.facilityId }}</p>
+          </ion-label>
+        </ion-checkbox>
+      </ion-item>
+    </ion-list>
+    <p v-if="!filteredFacilities.length" class="ion-padding ion-text-center">
+      {{ translate("No facilities found") }}
+    </p>
+  </ion-content>
+</template>
+
+<script lang="ts">
+export interface FacilityOption {
+  facilityId: string;
+  facilityName?: string;
+}
+</script>
+
+<script setup lang="ts">
+import { translate } from "@common";
+import { IonButton, IonButtons, IonCheckbox, IonContent, IonHeader, IonItem, IonLabel, IonList, IonRadio, IonRadioGroup, IonSearchbar, IonTitle, IonToolbar, modalController } from "@ionic/vue";
+import { computed, ref, toValue } from "vue";
+
+const props = defineProps<{
+  currentFacilityIds: string[];
+  facilities: FacilityOption[] | (() => FacilityOption[]);
+  single?: boolean;
+  allowAll?: boolean;
+}>();
+
+const searchTerm = ref("");
+const selectedFacilityIds = ref([...props.currentFacilityIds]);
+const selectedFacilityId = computed({
+  get: () => selectedFacilityIds.value[0] || "",
+  set: (id: string) => { selectedFacilityIds.value = id ? [id] : []; },
+});
+const filteredFacilities = computed(() => {
+  const facilities = toValue(props.facilities);
+  const search = searchTerm.value.trim().toLowerCase();
+  if(!search) {return facilities;}
+
+  return facilities.filter(facility =>
+    `${facility.facilityName || ""} ${facility.facilityId || ""}`.toLowerCase().includes(search));
+});
+
+function toggleFacility(facilityId: string) {
+  selectedFacilityIds.value = selectedFacilityIds.value.includes(facilityId)
+    ? selectedFacilityIds.value.filter((id) => id !== facilityId)
+    : [...selectedFacilityIds.value, facilityId];
+}
+
+function close() {
+  modalController.dismiss();
+}
+
+function apply() {
+  if(props.allowAll || selectedFacilityIds.value.length) {
+    modalController.dismiss({ facilityIds: selectedFacilityIds.value });
+  }
+}
+</script>

@@ -1,0 +1,71 @@
+import { expect } from "@playwright/test";
+import { test } from "./fixtures";
+
+const findPages = [
+  { path: "/assigned", ids: ["assigned-facility-modal-btn"], multiple: true },
+  { path: "/pending-review", ids: ["pending-review-facility-chip"], multiple: true },
+  { path: "/closed", ids: ["closed-facility-chip"], multiple: true },
+  { path: "/transfers/orders", ids: ["transfer-filter-origin-select", "transfer-filter-destination-select"] },
+  { path: "/transfers/inventory", ids: ["inventory-transfers-source-facility", "inventory-transfers-destination-facility"] },
+  { path: "/reports", ids: ["report-facility-select"] },
+  { path: "/transfers/discrepancies", ids: ["discrepancies-origin-select", "discrepancies-destination-select"] },
+];
+
+for(const { path, ids, multiple } of findPages) {
+  test(`select and clear facilities on ${path}`, async ({ page, isMobile }) => {
+    await page.goto(path);
+    const mobileMenu = isMobile && path === "/transfers/discrepancies";
+    if(mobileMenu) {await page.locator("ion-header ion-menu-button.mobile-only").click();}
+
+    for(const id of ids) {
+      const picker = page.getByTestId(mobileMenu ? id.replace("discrepancies-", "discrepancy-filter-") : id);
+      const summary = picker.locator("ion-label > p");
+      await expect(summary).toHaveText("All facilities");
+      await expect(picker.locator("button")).toBeEnabled();
+      await picker.click();
+
+      const dialog = page.locator("ion-modal").filter({ has: page.getByTestId("multi-facility-apply") });
+      const prefix = multiple ? "facility-filter-checkbox-" : "facility-filter-radio-";
+      const first = dialog.getByTestId(new RegExp(`^${ prefix}`)).first();
+      const facilityId = await first.locator("ion-label > p").innerText();
+      await dialog.getByPlaceholder("Search facilities").fill(facilityId);
+      const option = dialog.getByTestId(prefix + facilityId);
+      const name = await option.locator("ion-label").evaluate(label => label.firstChild!.textContent!.trim());
+      await option.click();
+      await dialog.getByRole("button", { name: "Apply", exact: true }).click();
+      await expect(summary).toHaveText(name);
+
+      if(path === "/pending-review") {
+        await picker.click();
+        await dialog.getByRole("checkbox", { checked: false }).first().click();
+        await dialog.getByRole("button", { name: "Apply", exact: true }).click();
+        await expect(summary).toHaveText("2 facilities selected");
+      }
+
+      const appliedSummary = await summary.innerText();
+      await picker.click();
+      const reset = multiple ? dialog.getByRole("button", { name: "Clear all" }) : dialog.getByTestId("facility-filter-all");
+      await reset.click();
+      await dialog.getByRole("button", { name: "Cancel", exact: true }).click();
+      await expect(summary).toHaveText(appliedSummary);
+
+      await picker.click();
+      await reset.click();
+      await dialog.getByRole("button", { name: "Apply", exact: true }).click();
+      await expect(summary).toHaveText("All facilities");
+    }
+  });
+}
+
+test("Inventory Lookup requires a facility selection", async ({ page }) => {
+  await page.goto("/inventory");
+  const picker = page.getByTestId("inventory-facility-switcher");
+  await picker.click();
+  const dialog = page.locator("ion-modal").filter({ has: page.getByTestId("multi-facility-apply") });
+  await expect(dialog.getByRole("checkbox").first()).toBeVisible();
+  const selected = dialog.getByRole("checkbox", { checked: true });
+  while(await selected.count()) {await selected.first().click();}
+  await expect(dialog.getByRole("button", { name: "Apply", exact: true })).toBeDisabled();
+  await dialog.getByTestId("multi-facility-cancel").click();
+  await expect(picker).toBeVisible();
+});
