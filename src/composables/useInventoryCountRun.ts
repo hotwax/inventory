@@ -74,18 +74,37 @@ const getExportedCycleCountsFileData = (payload: any): Promise<any> => {
   });
 };
 
-const submitProductReview = async (payload: any): Promise<any> => {
-  const response = await api({
-    url: "inventory-cycle-count/cycleCounts/submit",
-    method: "post",
-    data: payload
-  });
-  if(commonUtil.hasError(response)) {throw response.data;}
-  for(const workEffortId of new Set<string>(payload.inventoryCountProductsList.map((row: any) => row.workEffortId))) {
-    await refreshAfterMutation("cycleCountReview", { workEffortId }).catch(() => commonUtil.showToast("Saved. Could not refresh cycle counts."));
-  }
+interface CountReviewItem {
+  productId: string;
+  facilityId?: string;
+  proposedVarianceQuantity: number;
+  quantityOnHand: number;
+  quantity: number;
+}
 
-  return response;
+async function submitReviews(workEffortId: string, facilityId: string, products: CountReviewItem[], outcome: string) {
+  const batchSize = 250;
+  let saved = false;
+  try {
+    for(let start = 0; start < products.length; start += batchSize) {
+      const inventoryCountProductsList = products.slice(start, start + batchSize).map(product => ({
+        workEffortId, productId: product.productId, facilityId: product.facilityId || facilityId,
+        varianceQuantity: product.proposedVarianceQuantity,
+        systemQuantity: product.quantityOnHand,
+        countedQuantity: product.quantity,
+        decisionOutcomeEnumId: outcome,
+        decisionReasonEnumId: "PARTIAL_SCOPE_POST",
+      }));
+      const response = await api({ url: "inventory-cycle-count/cycleCounts/submit", method: "post", data: { inventoryCountProductsList } });
+      if(commonUtil.hasError(response)) {throw response.data;}
+      saved = true;
+    }
+  } finally {
+    // A later batch can fail after the OMS has already accepted earlier decisions.
+    if(saved) {
+      await refreshAfterMutation("cycleCountReview", { workEffortId }).catch(() => commonUtil.showToast("Saved. Could not refresh cycle counts."));
+    }
+  }
 }
 
 /**
@@ -136,7 +155,7 @@ export function useInventoryCountRun() {
     getCycleCountImportErrors,
     getExportedCycleCountsFileData,
     getExportedCycleCountsSystemMessages,
-    submitProductReview,
+    submitReviews,
     getCycleCntImportSystemMessages,
     queueCycleCountsFileExport,
     getCycleCountSessions,

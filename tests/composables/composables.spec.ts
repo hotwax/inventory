@@ -1,8 +1,11 @@
 import { beforeEach, describe, expect, it, vi } from "vitest";
+import { useInventoryCountRun } from "@/composables/useInventoryCountRun";
 import { useInventoryReports } from "@/composables/useInventoryReports";
 import { useTransferDashboard } from "@/composables/useTransferDashboard";
+import { refreshAfterMutation } from "@/db/appDbSync";
 
 const mockApi = vi.fn();
+vi.mock("@/db/appDbSync", () => ({ refreshAfterMutation: vi.fn().mockResolvedValue(undefined) }));
 
 vi.mock("@common", () => ({
   api: (...args: any[]) => mockApi(...args),
@@ -65,5 +68,17 @@ describe("useTransferDashboard composable", () => {
     await dash.refresh("");
     const approval = dash.stages.value.find((s) => s.id === "approval");
     expect(approval?.count).toBe(3);
+  });
+});
+
+describe("submitting count review batches", () => {
+  it("refreshes accepted decisions even if a later batch fails", async () => {
+    mockApi.mockReset().mockResolvedValueOnce({ status: 200 }).mockRejectedValueOnce(new Error("offline"));
+    const review = { productId: "P", facilityId: "A", proposedVarianceQuantity: 0, quantityOnHand: 1, quantity: 1 };
+    const products = Array.from({ length: 251 }, (_, index) => ({ ...review, productId: String(index) }));
+    await expect(useInventoryCountRun().submitReviews("C", "A", products, "APPLIED")).rejects.toThrow("offline");
+    expect(mockApi.mock.calls.map(([request]) => request.data.inventoryCountProductsList.length)).toEqual([250, 1]);
+    expect(refreshAfterMutation).toHaveBeenCalledTimes(1);
+    expect(refreshAfterMutation).toHaveBeenCalledWith("cycleCountReview", { workEffortId: "C" });
   });
 });

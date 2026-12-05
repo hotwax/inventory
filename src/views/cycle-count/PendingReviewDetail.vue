@@ -565,21 +565,8 @@ async function removeProductFromSession() {
 
 /* API CALLS */
 
-async function submitReviews(products: any[], outcome: string) {
-  const batchSize = 250;
-  for(let start = 0; start < products.length; start += batchSize) {
-    const inventoryCountProductsList = products.slice(start, start + batchSize).map(product => ({
-      workEffortId: props.workEffortId,
-      productId: product.productId,
-      facilityId: product.facilityId || workEffort.value.facilityId,
-      varianceQuantity: product.proposedVarianceQuantity,
-      systemQuantity: product.quantityOnHand,
-      countedQuantity: product.quantity,
-      decisionOutcomeEnumId: outcome,
-      decisionReasonEnumId: "PARTIAL_SCOPE_POST",
-    }));
-    await useInventoryCountRun().submitProductReview({ inventoryCountProductsList });
-  }
+function submitReviews(products: any[], outcome: string) {
+  return useInventoryCountRun().submitReviews(props.workEffortId, workEffort.value.facilityId, products, outcome);
 }
 
 /* REVIEW SUBMISSION */
