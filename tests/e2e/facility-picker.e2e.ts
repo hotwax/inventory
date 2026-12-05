@@ -1,6 +1,11 @@
 import { expect } from "@playwright/test";
 import { test } from "./fixtures";
 
+const directoryEndpoints = [
+  "/oms/facilities", "/admin/productStores", "/oms/productStores", "/oms/statuses", "/admin/status",
+  "/oms/shippingGateways/carrierParties", "/oms/shippingGateways/shipmentMethodTypes",
+];
+
 const findPages = [
   { path: "/assigned", ids: ["assigned-facility-modal-btn"], multiple: true },
   { path: "/pending-review", ids: ["pending-review-facility-chip"], multiple: true },
@@ -13,6 +18,7 @@ const findPages = [
 
 for(const { path, ids, multiple } of findPages) {
   test(`select and clear facilities on ${path}`, async ({ page, isMobile }) => {
+    await page.addInitScript(() => performance.setResourceTimingBufferSize(4000));
     await page.goto(path);
     const mobileMenu = isMobile && path === "/transfers/discrepancies";
     if(mobileMenu) {await page.locator("ion-header ion-menu-button.mobile-only").click();}
@@ -54,6 +60,14 @@ for(const { path, ids, multiple } of findPages) {
       await dialog.getByRole("button", { name: "Apply", exact: true }).click();
       await expect(summary).toHaveText("All facilities");
     }
+    // Window resource timings exclude the sync worker. A page-level directory fetch is a regression
+    // even when the picker happens to display exactly the same options.
+    const requests = await page.evaluate(() => performance.getEntriesByType("resource")
+      .map(entry => new URL(entry.name).pathname));
+    if(path === "/transfers/orders") {expect(requests.some(url => url.endsWith("/oms/transferOrders"))).toBe(true);}
+    const directoryRequests = requests.filter(url => directoryEndpoints.some(endpoint => url.endsWith(endpoint)) ||
+      /\/(?:admin|oms)\/productStores\/[^/]+\/(?:facilities|shipmentMethods)$/.test(url));
+    expect(directoryRequests).toEqual([]);
   });
 }
 

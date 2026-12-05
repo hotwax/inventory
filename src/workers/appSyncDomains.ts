@@ -3,5 +3,6 @@ import { cycleCountProductSessionsDomain, cycleCountReviewDomain, cycleCountsDom
 
 export const appSyncDomains = [
   commonDomains.facility, commonDomains.status, commonDomains.productStore,
+  commonDomains.productStoreFacility, commonDomains.carrier, commonDomains.shipmentMethodType, commonDomains.productStoreShipmentMethod,
   cycleCountsDomain, cycleCountReviewDomain, cycleCountProductSessionsDomain,
 ];

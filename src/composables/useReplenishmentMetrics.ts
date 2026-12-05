@@ -17,14 +17,12 @@ export interface IncomingTransfer {
   orderId: string;
   orderName?: string | null;
   sourceFacilityId?: string | null;
-  sourceFacilityName?: string | null;
   units: number;
 }
 
 export interface RequestedTransfer {
   inventoryTransferId: string;
   sourceFacilityId?: string | null;
-  sourceFacilityName?: string | null;
   units: number;
 }
 
@@ -119,7 +117,6 @@ export function useReplenishmentMetrics() {
     trendPoints: [],
   });
   const orderDetailCache = new Map<string, any>();
-  const facilityNameCache = new Map<string, string | null>();
   let activeRefreshId = 0;
 
   async function fetchOrderSummaries(orderIds: string[]): Promise<Record<string, OrderSummary>> {
@@ -194,25 +191,6 @@ export function useReplenishmentMetrics() {
     orderDetailCache.set(order.orderId, detail);
 
     return detail;
-  }
-
-  async function fetchFacilityName(facilityId?: string | null): Promise<string | null> {
-    if(!facilityId) {return null;}
-    if(facilityNameCache.has(facilityId)) {return facilityNameCache.get(facilityId) ?? null;}
-
-    try {
-      const response = await api({ url: `oms/facilities/${encodeURIComponent(facilityId)}`, method: "GET" });
-      const facility = response?.data ?? response;
-      const facilityName = String(facility?.facilityName ?? "").trim() || null;
-      facilityNameCache.set(facilityId, facilityName);
-
-      return facilityName;
-    } catch (error) {
-      logger.error("Failed to resolve incoming transfer source facility", error);
-      facilityNameCache.set(facilityId, null);
-
-      return null;
-    }
   }
 
   async function fetchExpectedReturnShipmentUnits(productId: string, facilityId: string): Promise<number> {
@@ -318,18 +296,10 @@ export function useReplenishmentMetrics() {
 
         return total + calculateTransferOrderIncomingUnits(detail, productId, facilityId);
       }, 0);
-      const incomingTransfersWithSourceNames = await Promise.all(incomingTransfers.map(async (transfer) => ({
-        ...transfer,
-        sourceFacilityName: await fetchFacilityName(transfer.sourceFacilityId),
-      })));
-      const requestedTransfersWithSourceNames = await Promise.all(requestedTransfers.map(async (transfer) => ({
-        ...transfer,
-        sourceFacilityName: await fetchFacilityName(transfer.sourceFacilityId),
-      })));
       if(refreshId === activeRefreshId) {
         metrics.incomingUnits = incomingOrderUnits + returnShipmentUnits + requestedTransfers.reduce((total, transfer) => total + transfer.units, 0);
-        metrics.incomingTransfers = incomingTransfersWithSourceNames;
-        metrics.requestedTransfers = requestedTransfersWithSourceNames;
+        metrics.incomingTransfers = incomingTransfers;
+        metrics.requestedTransfers = requestedTransfers;
       }
     } catch (error) {
       logger.error("Failed to refresh incoming replenishment units", error);

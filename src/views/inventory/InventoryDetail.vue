@@ -152,7 +152,7 @@
           v-if="!isChannelScope && !scopeError && selectedFacilityId"
           :product-id="productId"
           :facility-id="selectedFacilityId"
-          :minimum-stock="productFacilityRecord?.minimumStock"
+          :reorder-point="productFacilityRecord?.reorderPoint"
           :maximum-stock="productFacilityRecord?.maximumStock ?? null"
           :reorder-quantity="productFacilityRecord?.reorderQuantity ?? null"
           :sales-velocity-breakdown="replenishmentMetrics.salesVelocityBreakdown"
@@ -161,7 +161,6 @@
           :requested-transfers="replenishmentMetrics.requestedTransfers"
           :incoming-units="replenishmentMetrics.incomingUnits"
           :incoming-unavailable="replenishmentMetrics.incomingUnavailable"
-          :facility-names="facilityMap"
           :trend-points="replenishmentMetrics.trendPoints"
           :is-loading="replenishmentMetrics.loading"
           :is-saving="isReplenishmentSaving"
@@ -927,6 +926,7 @@ import ReplenishmentCard from "@/components/ReplenishmentCard.vue";
 import { useChannelInventory } from "@/composables/useChannelInventory";
 import { useInventory } from "@/composables/useInventory";
 import { useInventoryChannelScope } from "@/composables/useInventoryChannelScope";
+import { useInventoryFacilities } from "@/composables/useInventoryFacilities";
 import { useProductFacility } from "@/composables/useProductFacility";
 import { useReplenishmentMetrics } from "@/composables/useReplenishmentMetrics";
 import { useSalesOrder } from "@/composables/useSalesOrder";
@@ -1004,7 +1004,8 @@ const product = computed(() => catalog.getProduct(productId.value))
 const selectedFacilityId = ref("");
 const selectedChannelId = ref(initialScope.type === "channel" ? initialScope.channelId : "");
 const channelDetailSegment = ref<"computation" | "reconciliation">("computation");
-const productStoreFacilities = computed(() => useProductStore().productStoreFacilities)
+const productStore = useProductStore();
+const { storeFacilities: productStoreFacilities, readStoreFacilities } = useInventoryFacilities(() => productStore.currentProductStore.productStoreId);
 const channelStore = useChannelStore();
 const { inventoryChannels, selectedChannel, selectedChannelConfigFacilityId, channelError, configureChannel } =
   useInventoryChannelScope(selectedChannelId);
@@ -1470,7 +1471,7 @@ function diffClass(value: any) {
   return num > 0 ? "diff-positive" : num < 0 ? "diff-negative" : ""
 }
 
-async function initializeDetailScope(forceScopeRefresh = false) {
+async function initializeDetailScope() {
   isInitializingScope.value = true;
   try {
     scopeError.value = "";
@@ -1485,13 +1486,10 @@ async function initializeDetailScope(forceScopeRefresh = false) {
       scopeError.value = inventoryScopeErrorMessage(routeScope);
     }
 
-    const scopeLoads: Promise<any>[] = [];
-    if(forceScopeRefresh || !productStoreFacilities.value.length) {scopeLoads.push(useProductStore().fetchProductStoreFacilities());}
-    if(routeScope.type === "channel") {scopeLoads.push(channelStore.fetchInventoryChannels());}
-    if(scopeLoads.length) {await Promise.all(scopeLoads);}
-
+    if(routeScope.type === "channel") {await channelStore.fetchInventoryChannels();}
     if(routeScope.type === "location") {
-      const isAvailableFacility = (facilityId: string) => productStoreFacilities.value.some((facility: any) => facility.facilityId === facilityId);
+      const locations = await readStoreFacilities();
+      const isAvailableFacility = (facilityId: string) => locations.some((facility: any) => facility.facilityId === facilityId);
       // An explicit but unavailable facility is a scope error, not a silent substitution — matches
       // the inventory list, and prevents showing/adjusting inventory for a facility the deep link
       // never asked for. Only an omitted facilityId falls back to the persisted/first facility.
@@ -1502,7 +1500,7 @@ async function initializeDetailScope(forceScopeRefresh = false) {
           ? routeScope.facilityId
           : isAvailableFacility(useProductStore().selectedInventoryFacilityId)
             ? useProductStore().selectedInventoryFacilityId
-            : productStoreFacilities.value[0]?.facilityId) || "";
+            : locations[0]?.facilityId) || "";
         useProductStore().setSelectedInventoryFacilityId(selectedFacilityId.value);
         await syncInventoryDetailScopeUrl();
       }
@@ -1526,13 +1524,17 @@ async function initializeDetailScope(forceScopeRefresh = false) {
     fetchVariantDetails();
     if(scopeType.value === "location") {loadReasonEnums();}
     await loadScopeData();
+  } catch (error) {
+    logger.error("Failed to load inventory scope", error);
+    scopeError.value = "Refresh the page to retry.";
+    isLoading.value = false;
   } finally {
     isInitializingScope.value = false;
   }
 }
 
 async function onProductStoreOrConfigChanged() {
-  await initializeDetailScope(true);
+  await initializeDetailScope();
 }
 
 onIonViewDidEnter(async () => {
@@ -1612,7 +1614,7 @@ async function fetchChannelInventory() {
     productStoreId,
     facilityGroupId: selectedChannelId.value,
     productId: productId.value,
-    allFacilities: productStoreFacilities.value,
+    allFacilities: await readStoreFacilities(),
     channelFacilities: selectedChannelFacilities.value,
   });
   await inventoryApi.resolveNames(channelJobRuns.value.map((run) => run.userId));
@@ -1669,7 +1671,7 @@ async function refreshCurrentReplenishmentMetrics() {
   });
 }
 
-async function saveReplenishmentConfig(payload: { minimumStock?: number; maximumStock?: number; reorderQuantity?: number }) {
+async function saveReplenishmentConfig(payload: { reorderPoint?: number; maximumStock?: number; reorderQuantity?: number }) {
   if(!selectedFacilityId.value || !Object.keys(payload).length) {return;}
   isReplenishmentSaving.value = true;
   try {

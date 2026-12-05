@@ -35,7 +35,7 @@
             <ion-item>
               <ion-icon slot="start" :icon="businessOutline" data-testid="assigned-detail-facility-icon" />
               <ion-label data-testid="assigned-detail-facility-name">
-                {{ productStore.getFacilityName(workEffort?.facilityId) }}
+                {{ seed.facilityName(workEffort?.facilityId) }}
               </ion-label>
             </ion-item>
             <!-- TODO: Need to Revisit the date-time-button css -->
@@ -171,6 +171,7 @@
 
 <script setup lang="ts">
 import { commonUtil, logger, translate } from "@common"
+import { useSeedData } from "@common/db";
 import { IonAlert, IonBackButton, IonButton, IonButtons, IonCard, IonContent, IonDatetime, IonDatetimeButton, IonFooter, IonHeader, IonIcon, IonItem, IonLabel, IonList, IonListHeader, IonModal, IonPage, IonPopover, IonProgressBar, IonTitle, IonToolbar, alertController } from "@ionic/vue";
 import { businessOutline, calendarClearOutline } from "ionicons/icons";
 import { DateTime } from "luxon";
@@ -182,14 +183,13 @@ import { useCountReviewFilters } from "@/composables/useCountReviewFilters";
 import { useCycleCountDetail } from "@/composables/useCycleCountDetail";
 import { useInventoryCountRun } from "@/composables/useInventoryCountRun";
 import router from "@/router";
-import { useProductStore } from "@/store/productStore";
 
 
-const productStore = useProductStore();
 import { loader } from "@/utils/uiUtils";
 
 
 
+const seed = useSeedData();
 const props = defineProps({
   workEffortId: { type: String, required: true }
 })
@@ -207,7 +207,7 @@ const selectedSession = ref<any | null>(null)
 const selectedProductCountReview = ref<any | null>(null)
 
 
-const facilityTimeZone = computed(() => productStore.facilitiesById.get(workEffort.value?.facilityId)?.facilityTimeZone)
+const facilityTimeZone = computed(() => seed.facility(workEffort.value?.facilityId)?.facilityTimeZone)
 
 function getInitialValue(field: string) {
   const value = workEffort.value?.[field];

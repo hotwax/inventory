@@ -232,7 +232,7 @@ const productStore = useProductStore();
 const maarg = useMaargStore();
 const { loadTimeZones } = useTimeZones();
 
-const { records: productStores } = useLiveEntity(inventoryDb.tables.productStores, { limit: 100 });
+const { records: productStores } = useLiveEntity(inventoryDb.tables.productStores);
 
 const userProfile = computed(() => userStore.current || {});
 const oms = computed(() => cookieHelper().get("oms") || userStore.oms || commonUtil.getOMSInstanceName() || translate("Not set"));

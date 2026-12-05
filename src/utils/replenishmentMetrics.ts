@@ -77,6 +77,22 @@ export function toNumber(value: unknown): number | null {
   return Number.isFinite(parsed) ? parsed : null;
 }
 
+const replenishmentFields = ["reorderPoint", "maximumStock", "reorderQuantity"] as const;
+type ReplenishmentField = typeof replenishmentFields[number];
+type ReplenishmentValues = Partial<Record<ReplenishmentField, string | number | null>>;
+
+export function replenishmentChanges(current: ReplenishmentValues, draft: ReplenishmentValues) {
+  const changes: Partial<Record<ReplenishmentField, number>> = {};
+  for(const field of replenishmentFields) {
+    const value = toNumber(draft[field]);
+    if(value === toNumber(current[field])) {continue;}
+    if(value === null || value < 0 || (field !== "reorderPoint" && !Number.isInteger(value))) {return null;}
+    changes[field] = value;
+  }
+
+  return Object.keys(changes).length ? changes : null;
+}
+
 export function formatUnitsPerDay(value: unknown): string {
   const units = toNumber(value) ?? 0;
 

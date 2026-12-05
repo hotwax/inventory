@@ -1,7 +1,6 @@
 import { commonUtil, logger, translate } from "@common";
 import { reactive, ref } from "vue";
 import { useOrderStore } from "@/store/order";
-import { useUtilStore } from "@/store/util";
 
 interface OrderProduct {
   productId: string;
@@ -10,7 +9,6 @@ interface OrderProduct {
 
 export function useOrderQueue() {
   const orders = useOrderStore();
-  const util = useUtilStore();
   const pendingProductIds = reactive(new Set<string>());
   const showBulkProgress = ref(false);
   // OMS assigns item sequence IDs. Submit one item at a time for this order.
@@ -29,7 +27,7 @@ export function useOrderQueue() {
 
     previous = previous.then(async () => {
       try {
-        const costs = await util.fetchProductsAverageCost([productId], facilityId);
+        const costs = await orders.fetchProductsAverageCost([productId], facilityId);
         const item = {
           orderId,
           productId,

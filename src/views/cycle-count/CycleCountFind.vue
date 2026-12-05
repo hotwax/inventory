@@ -37,7 +37,7 @@
         </ion-select>
         <FacilityFilterItem
           :data-testid="page.facilityTestId"
-          :facilities="productStore.facilities"
+          :facilities="facilities"
           :facility-ids="filters.facilityIds"
           @update:facility-ids="updateFilter('facilityIds', $event)"
         />
@@ -75,7 +75,7 @@
 
           <ion-chip v-if="count.facilityId || queue !== 'assigned'" outline :data-testid="prefix + '-item-facility-chip'">
             <ion-label :data-testid="prefix + '-item-facility-name'">
-              {{ productStore.getFacilityName(count.facilityId) }}
+              {{ seed.facilityName(count.facilityId) }}
             </ion-label>
           </ion-chip>
           <ion-button v-else fill="outline" size="small" data-testid="assigned-item-assign-facility-btn" @click.stop="assignFacility(count.workEffortId)">
@@ -146,15 +146,15 @@ import FacilityFilterItem from "@/components/FacilityFilterItem.vue";
 import FindFilterCard from "@/components/FindFilterCard.vue";
 import { useCycleCountFind } from "@/composables/useCycleCountFind";
 import { useInventoryCountRun } from "@/composables/useInventoryCountRun"
+import { useInventoryFacilities } from "@/composables/useInventoryFacilities";
 import router from "@/router";
-import { useProductStore } from "@/store/productStore";
 import type { CountQueue } from "@/types/cycleCount";
 import { selectFacilities } from "@/utils/selectFacilities";
 import { loader } from "@/utils/uiUtils";
 
 const { queue } = defineProps<{ queue: CountQueue }>();
 const seed = useSeedData();
-const productStore = useProductStore();
+const { facilities } = useInventoryFacilities();
 const pages = {
   assigned: {
     prefix: "assigned", title: "Assigned", facilityTestId: "assigned-facility-modal-btn", searchId: "assigned-search-input",
@@ -198,7 +198,7 @@ function openDateFilters() {
 }
 
 async function assignFacility(workEffortId: string) {
-  const [facilityId] = await selectFacilities({ facilities: () => productStore.facilities, currentFacilityIds: [], single: true }) || [];
+  const [facilityId] = await selectFacilities({ facilities: () => facilities.value, currentFacilityIds: [], single: true }) || [];
   if(!facilityId) {return;}
   await loader.present("Updating Cycle Count...");
   try {

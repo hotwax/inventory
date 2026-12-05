@@ -78,8 +78,8 @@
                   {{ order.orderName || order.orderId }}
                   <p>{{ translate(stageLabel(order.stageId)) }}</p>
                   <p>
-                    {{ facilityName(order.originFacilityId) }}<template v-if="order.destinationFacilityId">
-                      &rarr; {{ facilityName(order.destinationFacilityId) }}
+                    {{ seed.facilityName(order.originFacilityId) }}<template v-if="order.destinationFacilityId">
+                      &rarr; {{ seed.facilityName(order.destinationFacilityId) }}
                     </template>
                   </p>
                 </ion-label>
@@ -101,7 +101,7 @@
               </ion-item>
               <ion-item v-for="location in backlog.slice(0, 10)" :key="location.facilityId">
                 <ion-label>
-                  {{ facilityName(location.facilityId) }}
+                  {{ seed.facilityName(location.facilityId) }}
                   <p>{{ translate("Location backlog", { approval: location.approval, fulfillment: location.fulfillment, receipt: location.receipt }) }}</p>
                 </ion-label>
                 <ion-chip v-if="location.fulfillment" slot="end" outline @click="openLocation(location.facilityId, 'originFacilityId')">
@@ -123,37 +123,28 @@
 
 <script setup lang="ts">
 import { translate } from "@common";
+import { useLiveEntity, useSeedData } from "@common/db";
 import { IonButton, IonButtons, IonCard, IonCardHeader, IonCardSubtitle, IonCardTitle, IonChip, IonContent, IonHeader, IonIcon, IonItem, IonLabel, IonList, IonListHeader, IonMenuButton, IonNote, IonPage, IonSelect, IonSelectOption, IonSkeletonText, IonText, IonTitle, IonToolbar, onIonViewWillEnter } from "@ionic/vue";
 import { checkmarkCircleOutline, chevronForwardOutline, downloadOutline, refreshOutline, sendOutline } from "ionicons/icons";
 import { DateTime } from "luxon";
-import { computed, ref } from "vue";
+import { ref } from "vue";
 import { useTransferDashboard } from "@/composables/useTransferDashboard";
+import { inventoryDb } from "@/db/inventoryDb";
 import router from "@/router";
 import { useOrderStore } from "@/store/order";
-import { useProductStore } from "@/store/productStore";
 import { STAGES, StageDefinition, StageId } from "@/utils/transferDashboard";
 
+const { records: productStores } = useLiveEntity(inventoryDb.tables.productStores);
+const seed = useSeedData();
 const orderStore = useOrderStore();
-const productStore = useProductStore();
 const { attention, backlog, hasError, isLoading, refresh, refreshedAt, stages } = useTransferDashboard();
 
 const productStoreId = ref("");
-const productStores = computed(() => productStore.productStores);
-const facilities = computed(() => productStore.facilities);
 
-onIonViewWillEnter(async () => {
-  await Promise.allSettled([productStore.fetchAllFacilities(), productStore.fetchAllProductStores(), load()]);
-});
+onIonViewWillEnter(load);
 
 function load() {
   return refresh(productStoreId.value);
-}
-
-function facilityName(facilityId?: string) {
-  if(!facilityId) {return "";}
-  const facility = facilities.value?.find((facility: any) => facility.facilityId === facilityId);
-
-  return facility?.facilityName || facilityId;
 }
 
 function stageLabel(stageId: StageId) {

@@ -8,6 +8,7 @@ interface ProductFacility {
   allowBrokering?: string | null;
   allowPickup?: string | null;
   minimumStock?: string | number | null;
+  reorderPoint?: string | number | null;
   maximumStock?: string | number | null;
   reorderQuantity?: string | number | null;
   daysToShip?: string | number | null;

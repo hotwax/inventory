@@ -78,10 +78,10 @@
               {{ transfer.quantity }}<p>{{ translate('Quantity') }}</p>
             </ion-label>
             <ion-label class="source">
-              {{ facilityName(transfer.facilityId) || '—' }}<p>{{ translate('Source') }}</p>
+              {{ seed.facilityName(transfer.facilityId) || '—' }}<p>{{ translate('Source') }}</p>
             </ion-label>
             <ion-label class="destination">
-              {{ facilityName(transfer.facilityIdTo) || '—' }}<p>{{ translate('Destination') }}</p>
+              {{ seed.facilityName(transfer.facilityIdTo) || '—' }}<p>{{ translate('Destination') }}</p>
             </ion-label>
             <ion-label class="transfer-order">
               <template v-if="transfer.orderId">
@@ -122,6 +122,7 @@
 
 <script setup lang="ts">
 import { commonUtil, logger, translate } from "@common";
+import { useSeedData } from "@common/db";
 import {
   IonBadge, IonButton, IonButtons, IonContent, IonFab, IonFabButton, IonHeader, IonIcon,
   IonInfiniteScroll, IonInfiniteScrollContent, IonInput, IonItem, IonLabel, IonList,
@@ -137,14 +138,14 @@ import FindFilterCard from "@/components/FindFilterCard.vue";
 import InventoryTransferModal from "@/components/InventoryTransferModal.vue";
 import InventoryTransferOrderLookupModal from "@/components/InventoryTransferOrderLookupModal.vue";
 import ProductSearchModal from "@/components/ProductSearchModal.vue";
+import { useInventoryFacilities } from "@/composables/useInventoryFacilities";
 import type { ProductSummary } from "@/composables/useProductSearch";
 import { type InventoryTransferFilters, useInventoryTransferStore } from "@/store/inventoryTransfer";
 import { useProductCatalogStore } from "@/store/productCatalog";
-import { useProductStore } from "@/store/productStore";
 import { useUserStore } from "@/store/user";
 
+const seed = useSeedData();
 const transferStore = useInventoryTransferStore();
-const productStore = useProductStore();
 const productCache = useProductCatalogStore();
 const userStore = useUserStore();
 const transfers = computed(() => transferStore.transfers);
@@ -158,7 +159,7 @@ const productFilterLabel = computed(() => {
 
   return [name, product.sku || product.internalName || id].filter(Boolean).join(" · ");
 });
-const facilities = computed(() => productStore.facilities);
+const { facilities } = useInventoryFacilities();
 const canManage = computed(() => userStore.hasPermission(Actions.APP_INVENTORY_TRANSFER_MANAGE));
 const statuses = [
   { id: "IXF_REQUESTED", label: "Requested" },
@@ -167,7 +168,7 @@ const statuses = [
 ];
 
 onIonViewWillEnter(async () => {
-  await Promise.all([productStore.fetchAllFacilities(), loadTransfers()]);
+  await loadTransfers();
 });
 
 async function applyFilter(field: keyof InventoryTransferFilters, value: string) {
@@ -281,10 +282,6 @@ async function cancelInventoryTransfer(inventoryTransferId: string) {
   if(isCancelled) {
     await loadTransfers();
   }
-}
-
-function facilityName(facilityId: string) {
-  return facilities.value.find((facility: any) => facility.facilityId === facilityId)?.facilityName || facilityId;
 }
 
 function productName(productId: string) {

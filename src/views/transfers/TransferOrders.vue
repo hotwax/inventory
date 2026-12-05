@@ -52,11 +52,11 @@
             <div class="order-route">
               <ion-chip v-if="order.facilityId" outline>
                 <ion-icon :icon="sendOutline" />
-                <ion-label>{{ productStore.getStoreFacilityName(order.facilityId) }}</ion-label>
+                <ion-label>{{ seed.facilityName(order.facilityId) }}</ion-label>
               </ion-chip>
               <ion-chip v-if="order.orderFacilityId" class="destination" outline>
                 <ion-icon :icon="downloadOutline" />
-                <ion-label>{{ productStore.getStoreFacilityName(order.orderFacilityId) }}</ion-label>
+                <ion-label>{{ seed.facilityName(order.orderFacilityId) }}</ion-label>
               </ion-chip>
             </div>
             <div class="metadata">
@@ -82,6 +82,7 @@
 
 <script setup lang="ts">
 import { commonUtil, translate } from "@common";
+import { useSeedData } from "@common/db";
 import { IonBadge, IonButton, IonButtons, IonChip, IonContent, IonFab, IonFabButton, IonHeader, IonIcon, IonInfiniteScroll, IonInfiniteScrollContent, IonItem, IonLabel, IonList, IonListHeader, IonMenuButton, IonNote, IonPage, IonProgressBar, IonTitle, IonToolbar, onIonViewWillEnter } from "@ionic/vue";
 import type { InfiniteScrollCustomEvent } from "@ionic/vue";
 import { addOutline, arrowUpOutline, downloadOutline, sendOutline } from "ionicons/icons";
@@ -89,22 +90,14 @@ import FindFilterCard from "@/components/FindFilterCard.vue";
 import TransferFiltersContent from "@/components/TransferFiltersContent.vue";
 import router from "@/router";
 import { useOrderStore } from "@/store/order";
-import { useProductStore } from "@/store/productStore";
 
 import { useUserStore } from "@/store/user";
-import { useUtilStore } from "@/store/util";
 
+const seed = useSeedData();
 const orderStore = useOrderStore();
-const productStore = useProductStore();
-const utilStore = useUtilStore();
 const userStore = useUserStore();
 
-onIonViewWillEnter(() => Promise.allSettled([
-  orderStore.findTransferOrders(),
-  utilStore.fetchStatusDesc(),
-  utilStore.fetchCarriersDetail(),
-  utilStore.fetchShipmentMethodTypeDesc(),
-]));
+onIonViewWillEnter(() => orderStore.findTransferOrders());
 
 async function loadMoreOrders(event: InfiniteScrollCustomEvent) {
   await orderStore.findTransferOrders(true);

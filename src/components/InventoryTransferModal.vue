@@ -51,11 +51,10 @@ import {
 } from "@ionic/vue";
 import { closeOutline, sendOutline } from "ionicons/icons";
 import { computed, ref } from "vue";
+import { useInventoryFacilities } from "@/composables/useInventoryFacilities";
 import { useInventoryTransferStore } from "@/store/inventoryTransfer";
-import { useProductStore } from "@/store/productStore";
 
 const transferStore = useInventoryTransferStore();
-const productStore = useProductStore();
 const facilityId = ref("");
 const facilityIdTo = ref("");
 const productId = ref("");
@@ -66,7 +65,7 @@ const comments = ref("");
 const submitting = ref(false);
 const submitFailed = ref(false);
 const submitErrorMessage = ref("");
-const facilities = computed(() => productStore.facilities);
+const { facilities } = useInventoryFacilities();
 const sameFacility = computed(() => Boolean(facilityId.value && facilityId.value === facilityIdTo.value));
 const canSubmit = computed(() => Boolean(facilityId.value && facilityIdTo.value && productId.value.trim() && Number(quantity.value) > 0 && !sameFacility.value));
 const validationMessage = computed(() => {

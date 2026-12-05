@@ -3,7 +3,6 @@ import { modalController } from "@ionic/vue";
 import { type Ref, computed } from "vue";
 import LinkThresholdFacilitiesToGroupModal from "@/components/LinkThresholdFacilitiesToGroupModal.vue";
 import { useChannelStore } from "@/store/channel";
-import { useProductStore } from "@/store/productStore";
 
 function channelScopeError(channel: any) {
   if(!channel) {return "The selected channel is not available for this product store.";}
@@ -15,7 +14,6 @@ function channelScopeError(channel: any) {
 
 export function useInventoryChannelScope(channelId: Ref<string>) {
   const channels = useChannelStore();
-  const productStore = useProductStore();
   const inventoryChannels = computed(() => channels.inventoryChannels.filter(group => group.facilityGroupTypeId === "CHANNEL_FAC_GROUP"));
   const selectedChannel = computed(() => inventoryChannels.value.find(group => group.facilityGroupId === channelId.value));
   const selectedChannelConfigFacilityId = computed(() => selectedChannel.value?.selectedConfigFacility?.facilityId || "");
@@ -24,7 +22,6 @@ export function useInventoryChannelScope(channelId: Ref<string>) {
   async function configureChannel() {
     const group = selectedChannel.value;
     if(!group) {return false;}
-    await productStore.fetchConfigFacilities();
     const modal = await modalController.create({
       component: LinkThresholdFacilitiesToGroupModal,
       componentProps: { group, selectedConfigFacility: group.selectedConfigFacility, title: translate("Add Config") },

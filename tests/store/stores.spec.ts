@@ -45,7 +45,6 @@ import { useOrderStore } from "@/store/order";
 import { useProductCatalogStore } from "@/store/productCatalog";
 import { useProductStore } from "@/store/productStore";
 import { useUserStore } from "@/store/user";
-import { useUtilStore } from "@/store/util";
 
 describe("Inventory Pinia stores", () => {
   beforeEach(() => {
@@ -125,7 +124,7 @@ describe("Inventory Pinia stores", () => {
   it("queues each product once and keeps completed items on the order that requested them", async () => {
     const orders = useOrderStore();
     orders.current = { orderId: "A", facilityId: "WH", items: [] };
-    vi.spyOn(useUtilStore(), "fetchProductsAverageCost").mockResolvedValue({});
+    vi.spyOn(orders, "fetchProductsAverageCost").mockResolvedValue({});
     let finish!: (result: any) => void;
     const add = vi.spyOn(orders, "addOrderItem")
       .mockImplementationOnce(() => new Promise(resolve => { finish = resolve; }))
@@ -143,22 +142,28 @@ describe("Inventory Pinia stores", () => {
     expect(queue.pendingProductIds.size).toBe(0);
   });
 
-  it("keeps commerce-store selection in one place and ignores a late facility response", async () => {
+  it("keeps the selected store's identifiers when an earlier preference read finishes later", async () => {
     const stores = useProductStore();
-    const user = useUserStore();
-    let finishFirst!: (rows: any[]) => void;
-    vi.spyOn(stores, "fetchIdentifierPreference").mockResolvedValue(undefined);
-    vi.spyOn(stores, "fetchFacilitiesByProductStore")
-      .mockImplementationOnce(() => new Promise(resolve => { finishFirst = resolve; }))
-      .mockResolvedValueOnce([{ facilityId: "B1" }]);
+    let finish!: (response: any) => void;
+    const response = (primaryId: string) => ({ data: { entityValueList: [{ settingValue: JSON.stringify({ primaryId }) }] } });
+    mockApi.mockImplementationOnce(() => new Promise(resolve => { finish = resolve; }))
+      .mockResolvedValueOnce(response("sku-B"));
 
     const first = stores.setCurrentProductStore({ productStoreId: "A" });
     await stores.setCurrentProductStore({ productStoreId: "B" });
-    finishFirst([{ facilityId: "A1" }]);
+    finish(response("sku-A"));
     await first;
 
-    expect(stores.currentProductStore).toEqual({ productStoreId: "B", facilities: [{ facilityId: "B1" }] });
-    expect(user.$state).not.toHaveProperty("currentEComStore");
+    expect(stores.currentProductStore).toEqual({ productStoreId: "B" });
+    expect(stores.identifierSettings.productIdentificationPref.primaryId).toBe("sku-B");
+  });
+
+  it.each([["B", "B"], ["obsolete", "A"]])("resolves preferred store %s against the local directory", async (preferred, expected) => {
+    const stores = useProductStore();
+    mockApi.mockResolvedValueOnce({ data: [{ preferenceValue: preferred }] });
+    vi.spyOn(stores, "fetchIdentifierPreference").mockResolvedValue();
+    await stores.fetchProductStorePreference("user", ["A", "B"]);
+    expect(stores.currentProductStore.productStoreId).toBe(expected);
   });
 
   it("shares hydrated product records across count and transfer views", async () => {

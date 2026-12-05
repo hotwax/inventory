@@ -32,7 +32,7 @@
             <ion-item>
               <ion-icon slot="start" :icon="businessOutline" data-testid="closed-detail-facility-icon" />
               <ion-label data-testid="closed-detail-facility-name">
-                {{ productStore.getFacilityName(workEffort?.facilityId) }}
+                {{ seed.facilityName(workEffort?.facilityId) }}
               </ion-label>
             </ion-item>
             <ion-item class="due-date" data-testid="closed-detail-due-date-item">
@@ -101,6 +101,7 @@
 
 <script setup lang="ts">
 import { commonUtil, translate } from "@common"
+import { useSeedData } from "@common/db";
 import { IonBackButton, IonCard, IonContent, IonDatetime, IonDatetimeButton, IonHeader, IonIcon, IonItem, IonLabel, IonModal, IonNote, IonPage, IonProgressBar, IonTitle, IonToolbar } from "@ionic/vue";
 import { businessOutline, calendarClearOutline } from "ionicons/icons";
 import { DateTime } from "luxon";
@@ -111,11 +112,10 @@ import CountReviewSummary from "@/components/CountReviewSummary.vue";
 import SmartFilterSortBar from "@/components/SmartFilterSortBar.vue";
 import { useCountReviewFilters } from "@/composables/useCountReviewFilters";
 import { useCycleCountDetail } from "@/composables/useCycleCountDetail";
-import { useProductStore } from "@/store/productStore";
 
 
-const productStore = useProductStore();
 
+const seed = useSeedData();
 const props = defineProps({
   workEffortId: { type: String, required: true }
 })

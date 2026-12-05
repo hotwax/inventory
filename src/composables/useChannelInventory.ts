@@ -1,5 +1,6 @@
 import { api, commonUtil, logger, useSolrSearch } from "@common";
 import { computed, ref } from "vue";
+import { useInventoryFacilities } from "@/composables/useInventoryFacilities";
 
 export interface ChannelFacilityReference {
   facilityId: string;
@@ -230,6 +231,7 @@ function mergeOnlineAtpIntoRows<T extends { productId: string }>(rows: T[], onli
  * A failure in one source never blanks data that another source returned.
  */
 export function useChannelInventory() {
+  const { readAllFacilities } = useInventoryFacilities();
   const onlineAtp = ref<number | null>(null);
   const onlineAtpState = ref<"idle" | "loading" | "loaded" | "unavailable">("idle");
   const facilityInventoryState = ref<LoadState>("idle");
@@ -429,19 +431,12 @@ export function useChannelInventory() {
     virtualQueueDemandState.value = "loading";
     naFacilityName.value = "";
     try {
-      const facilitiesResponse = await api({
-        url: "oms/facilities",
-        method: "GET",
-        params: { parentFacilityTypeId: "VIRTUAL_FACILITY", pageSize: 100 },
-      });
-      if(!isSuccessfulResponse(facilitiesResponse)) {throw facilitiesResponse;}
-      // The endpoint does not honor the parentFacilityTypeId filter, so filter client-side.
-      const facilities = Array.isArray((facilitiesResponse as any)?.data) ? (facilitiesResponse as any).data : (facilitiesResponse as any)?.data?.facilities || [];
+      const facilities = await readAllFacilities();
       if(currentRequestId !== requestId) {return;}
       const naFacility = facilities.find((facility: any) => isNaFacility(facility.facilityId));
       naFacilityName.value = naFacility?.facilityName || "";
       const virtualFacilityIds = facilities
-        .filter((facility: any) => facility.parentTypeId === "VIRTUAL_FACILITY")
+        .filter((facility: any) => facility.parentTypeId === "VIRTUAL_FACILITY" || facility.facilityTypeId === "VIRTUAL_FACILITY")
         .map((facility: any) => facility.facilityId);
       if(!virtualFacilityIds.length) {
         virtualQueueDemand.value = 0;

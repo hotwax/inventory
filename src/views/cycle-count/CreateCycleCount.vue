@@ -37,7 +37,7 @@
               </p>
             </ion-label>
             <ion-chip slot="end" outline data-testid="create-count-facility-chip" @click="openFacilityModal()">
-              <ion-label>{{ selectedFacilityId ? productStore.getFacilityName(selectedFacilityId) : translate("Select Facility") }}</ion-label>
+              <ion-label>{{ selectedFacilityId ? seed.facilityName(selectedFacilityId) : translate("Select Facility") }}</ion-label>
             </ion-chip>
           </ion-item>
 
@@ -199,6 +199,7 @@
 
 <script setup lang="ts">
 import { commonUtil, logger, translate, useSolrSearch } from "@common";
+import { useSeedData } from "@common/db";
 import { IonButton, IonButtons, IonCard, IonCheckbox, IonChip, IonContent, IonDatetime, IonFooter, IonHeader, IonIcon, IonInfiniteScroll, IonInfiniteScrollContent, IonInput, IonItem, IonLabel, IonList, IonMenuButton, IonModal, IonNote, IonPage, IonSearchbar, IonSelect, IonSelectOption, IonSpinner, IonText, IonThumbnail, IonTitle, IonToggle, IonToolbar, alertController, onIonViewDidEnter, onIonViewWillLeave } from "@ionic/vue";
 import { businessOutline, calendarClearOutline, calendarNumberOutline, clipboardOutline } from "ionicons/icons";
 import { DateTime } from "luxon";
@@ -207,17 +208,18 @@ import FacetFilterModal from "@/components/FacetFilterModal.vue";
 import Image from "@/components/Image.vue";
 import { useInventoryCountImport } from "@/composables/useInventoryCountImport";
 import { useInventoryCountRun } from "@/composables/useInventoryCountRun";
+import { useInventoryFacilities } from "@/composables/useInventoryFacilities";
 import { FacetFilterConfig, FacetOption, PRODUCT_FACET_FILTERS, useProductFacets } from "@/composables/useProductFacets";
-import { useProductStore } from "@/store/productStore";
 import { selectFacilities } from "@/utils/selectFacilities";
 
+const seed = useSeedData();
+const { facilities } = useInventoryFacilities();
 const SELECT_ALL_PAGE_SIZE = 250;
 const DEFAULT_MAX_COUNT_ITEMS = 2000;
 
 const viewSize = Number(import.meta.env.VITE_VIEW_SIZE) || 20;
 const maxCountItems = Number(import.meta.env.VITE_MAX_COUNT_ITEMS) || DEFAULT_MAX_COUNT_ITEMS;
 
-const productStore = useProductStore();
 const { fetchFacetOptions, quoteFacetValue } = useProductFacets();
 
 const countName = ref("");
@@ -242,11 +244,11 @@ const isSelectingAll = ref(false);
 
 /* ---------- Facility ---------- */
 const selectedFacilityId = ref("");
-const facilityTimeZone = computed(() => productStore.facilitiesById.get(selectedFacilityId.value)?.facilityTimeZone);
+const facilityTimeZone = computed(() => seed.facility(selectedFacilityId.value)?.facilityTimeZone);
 
 async function openFacilityModal() {
   const [facilityId] = await selectFacilities({
-    facilities: () => productStore.facilities,
+    facilities: () => facilities.value,
     currentFacilityIds: selectedFacilityId.value ? [selectedFacilityId.value] : [],
     single: true,
   }) || [];
@@ -675,7 +677,7 @@ function clearCreateCycleCount() {
 
 onIonViewDidEnter(() => {
   clearCreateCycleCount();
-  selectedFacilityId.value = productStore.getCurrentFacility?.facilityId || "";
+  selectedFacilityId.value = "";
 });
 
 onIonViewWillLeave(() => {

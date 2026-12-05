@@ -14,9 +14,7 @@ function defaultIdentifiers(): { primaryId: string; secondaryId: string } {
 
 export const useProductStore = defineStore("productStore", {
   state: () => ({
-    currentProductStore: {
-      facilities: [] as any[],
-    } as any,
+    currentProductStore: { productStoreId: "" },
     settings: {
       productIdentifier: {
         productIdentificationPref: defaultIdentifiers(),
@@ -25,26 +23,11 @@ export const useProductStore = defineStore("productStore", {
         currentSampleProduct: null as any,
       },
     } as any,
-    facilities: [] as any[],
-    configFacilities: [] as any[],
-    productStores: [] as any[],
     facilityAddresses: {} as any,
-    currentFacility: {} as any,
     selectedInventoryFacilityId: "",
   }),
 
   getters: {
-    facilitiesById: state => new Map(state.facilities.map(facility => [facility.facilityId, facility])),
-    getFacilityName() {
-      return (id: string): string => this.facilitiesById.get(id)?.facilityName || id;
-    },
-    getStoreFacilityName() {
-      const names = new Map(this.productStoreFacilities.map((facility: any) => [facility.facilityId, facility.facilityName]));
-
-      return (id: string): string => String(names.get(id) || id || "");
-    },
-    productStoreFacilities: (state) => state.currentProductStore?.facilities || state.facilities || [],
-    getCurrentFacility: (state) => state.currentFacility || state.facilities?.[0] || {},
     identifierSettings: state => state.settings.productIdentifier,
   },
 
@@ -52,89 +35,14 @@ export const useProductStore = defineStore("productStore", {
     setSelectedInventoryFacilityId(facilityId: string) {
       this.selectedInventoryFacilityId = facilityId || "";
     },
-    async setCurrentProductStore(store: any) {
+    async setCurrentProductStore(store: { productStoreId: string }) {
       if(store?.productStoreId !== this.currentProductStore.productStoreId) {
         this.identifierSettings.productIdentificationPref = defaultIdentifiers();
       }
-      this.currentProductStore = { ...store, facilities: [] };
-      this.configFacilities = [];
+      this.currentProductStore = { productStoreId: store.productStoreId };
       if(store?.productStoreId) {
-        await Promise.all([this.fetchIdentifierPreference(store.productStoreId), this.fetchProductStoreFacilities(store.productStoreId)]);
+        await this.fetchIdentifierPreference(store.productStoreId);
       }
-    },
-
-    async fetchAllFacilities() {
-      let facilities: any[] = [];
-      try {
-        const resp = await api({
-          url: "/oms/facilities",
-          method: "GET",
-          params: {
-            parentTypeId: "VIRTUAL_FACILITY",
-            parentTypeId_op: "equals",
-            parentTypeId_not: "Y",
-            facilityTypeId: "VIRTUAL_FACILITY",
-            facilityTypeId_op: "equals",
-            facilityTypeId_not: "Y",
-            pageSize: 250,
-          },
-        });
-        if(!commonUtil.hasError(resp)) {
-          facilities = resp.data;
-        } else {
-          throw resp.data;
-        }
-      } catch (err) {
-        logger.error("Failed to fetch facilities", err);
-      }
-      this.facilities = facilities;
-    },
-
-
-    async fetchFacilitiesByProductStore(productStoreId: string): Promise<any[]> {
-      let facilities: any[] = [];
-      if(!productStoreId) {return facilities;}
-      try {
-        const resp = await api({
-          url: `/admin/productStores/${productStoreId}/facilities`,
-          method: "get",
-          params: {
-            productStoreId,
-            facilityTypeId: "VIRTUAL_FACILITY",
-            facilityTypeId_op: "equals",
-            facilityTypeId_not: "Y",
-            parentFacilityTypeId: "VIRTUAL_FACILITY",
-            parentFacilityTypeId_op: "equals",
-            parentFacilityTypeId_not: "Y",
-            fieldsToSelect: ["facilityId", "facilityName"],
-            pageSize: 200,
-          },
-        });
-        if(!commonUtil.hasError(resp)) {
-          facilities = resp.data;
-        } else {
-          throw resp.data;
-        }
-      } catch (error) {
-        logger.error(error);
-      }
-
-      return facilities;
-    },
-
-    async fetchProductStoreFacilities(productStoreId?: string) {
-      const storeId = productStoreId || this.currentProductStore?.productStoreId || "";
-      if(!this.currentProductStore) {this.currentProductStore = {};}
-      if(!storeId) {return;}
-      const facilities = await this.fetchFacilitiesByProductStore(storeId);
-      if(this.currentProductStore.productStoreId === storeId) {this.currentProductStore.facilities = facilities;}
-    },
-
-    fetchProductStoreDetails(payload: any): Promise<any> {
-      return api({
-        url: `/admin/productStores/${payload.productStoreId}`,
-        method: "GET",
-      });
     },
 
     async fetchFacilityAddresses(facilityIds: string[]) {
@@ -176,28 +84,8 @@ export const useProductStore = defineStore("productStore", {
       return addresses;
     },
 
-    async fetchAllProductStores() {
-      let stores: any[] = [];
-      try {
-        const resp = await api({
-          url: "/admin/productStores",
-          method: "GET",
-          params: { fieldsToSelect: ["productStoreId", "storeName"], pageSize: 250 },
-        });
-        if(!commonUtil.hasError(resp)) {
-          stores = resp.data;
-        } else {
-          throw resp.data;
-        }
-      } catch (err) {
-        logger.error("Failed to fetch product stores", err);
-      }
-      this.productStores = stores;
-
-    },
-
-    async fetchProductStorePreference(userId: string) {
-      let selectedStore = this.productStores[0];
+    async fetchProductStorePreference(userId: string, storeIds: string[]) {
+      let selectedId = storeIds[0];
       try {
         const preferredStoreResp: any = await api({
           url: "admin/user/preferences",
@@ -209,31 +97,12 @@ export const useProductStore = defineStore("productStore", {
           },
         });
         const preferredStoreId = preferredStoreResp.data?.[0]?.preferenceValue;
-        if(preferredStoreId) {
-          const store = this.productStores?.find((s: any) => s.productStoreId === preferredStoreId);
-          if(store) {selectedStore = store;}
-        }
+        if(storeIds.includes(preferredStoreId)) {selectedId = preferredStoreId;}
       } catch (err) {
         logger.error("Favourite product store not found", err);
       }
-      if(selectedStore?.productStoreId) {
-        await this.setCurrentProductStore(selectedStore);
-      }
-    },
-
-    async fetchConfigFacilities() {
-      const { productStoreId } = this.currentProductStore;
-      if(!productStoreId) {return;}
-      try {
-        const response = await api({
-          url: `admin/productStores/${productStoreId}/facilities`,
-          method: "GET",
-          params: { productStoreId, facilityTypeId: "CONFIGURATION" },
-        });
-        if(commonUtil.hasError(response)) {throw response.data;}
-        if(this.currentProductStore.productStoreId === productStoreId) {this.configFacilities = response.data;}
-      } catch (error) {
-        logger.error("Failed to fetch configuration facilities", error);
+      if(selectedId) {
+        await this.setCurrentProductStore({ productStoreId: selectedId });
       }
     },
 
@@ -342,5 +211,5 @@ export const useProductStore = defineStore("productStore", {
       }
     },
   },
-  persist: true,
+  persist: { pick: ["currentProductStore.productStoreId", "selectedInventoryFacilityId", "settings.productIdentifier.productIdentificationPref"] },
 });

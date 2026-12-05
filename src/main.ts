@@ -22,10 +22,12 @@ import "./theme/variables.css";
 import "@common/css/settings.css";
 import "@common/css/theme.css";
 
+import { getLoginProductStoreIds } from "@/db/appDbSync";
 import { inventoryDb } from "@/db/inventoryDb";
 import App from "./App.vue";
 import localeMessages from "./locales";
 import router from "./router";
+import { useProductStore } from "./store/productStore";
 import { useUserStore } from "./store/user";
 
 faroUtil.initialiseFaro();
@@ -50,7 +52,15 @@ const app = createApp(App)
 inventoryDb.setOmsInstanceResolver(() => commonUtil.getOMSInstanceName());
 
 initialiseConfig({
-  postLogin: useUserStore().postLogin,
+  async postLogin() {
+    const user = useUserStore();
+    await user.postLogin();
+    try {
+      await useProductStore().fetchProductStorePreference(user.current.userId, await getLoginProductStoreIds());
+    } catch (error) {
+      logger.error("Failed to load the selected product store", error);
+    }
+  },
   postLogout: useUserStore().postLogout,
   get oms() { return useUserStore().oms; },
   set oms(val: string) { useUserStore().oms = val; },

@@ -25,3 +25,10 @@ export const {
   syncDomainsError,
   syncNow,
 } = appDbSync;
+
+// Login runs outside a page. Resolve the preference against the directory the worker just seeded.
+export async function getLoginProductStoreIds(): Promise<string[]> {
+  const stores = await inventoryDb.entity<{ productStoreId: string }>(inventoryDb.tables.productStores).all();
+
+  return stores.map(store => store.productStoreId);
+}

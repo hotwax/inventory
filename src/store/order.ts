@@ -2,7 +2,6 @@ import { api, commonUtil, logger } from "@common";
 import { defineStore } from "pinia";
 import { useProductCatalogStore } from "@/store/productCatalog";
 import { useProductStore } from "@/store/productStore";
-import { useUtilStore } from "@/store/util";
 
 export const transferOrderImportId = "IMP_TRANS_ORD";
 
@@ -53,6 +52,69 @@ export const useOrderStore = defineStore("order", {
     },
   },
   actions: {
+    getInventoryAvailableByFacility(query: any): Promise<any> {
+      return api({
+        url: "/poorti/getInventoryAvailableByFacility",
+        method: "get",
+        params: query,
+      });
+    },
+    getDataManagerLogs(payload: any): Promise<any> {
+      return api({
+        url: "/admin/dataManager/details",
+        method: "GET",
+        params: payload,
+      });
+    },
+    downloadLogDataManagerFile(payload: any): Promise<any> {
+      return api({
+        url: "admin/dataManager/downloadDataManagerFile",
+        method: "GET",
+        params: payload,
+      });
+    },
+    cancelDataManagerFileProcessing(payload: any): Promise<any> {
+      return api({
+        url: `/admin/dataManager/logs/${payload.logId}`,
+        method: "PUT",
+        data: payload,
+      });
+    },
+    async fetchProductsAverageCost(productIds: any, facilityId: any): Promise<any> {
+      if(!productIds.length) {return {};}
+      const requests: any[] = [];
+      const productIdList = [...productIds];
+      const productAverageCostDetail = {} as any;
+
+      while(productIdList.length) {
+        const ids = productIdList.splice(0, 100);
+        requests.push({
+          customParametersMap: {
+            facilityId,
+            productId: ids,
+            productId_op: "in",
+            orderByField: "-fromDate",
+            pageIndex: 0,
+            pageSize: 100,
+          },
+          dataDocumentId: "ProductWeightedAverageCost",
+          filterByDate: true,
+        });
+      }
+
+      const responses = await Promise.allSettled(requests.map((data) => api({ url: "/oms/dataDocumentView", method: "POST", data })),);
+      if(responses.some((response: any) => response.status !== "fulfilled")) {return {};}
+
+      responses.forEach((response: any) => {
+        if(response.value.data?.entityValueList?.length) {
+          response.value.data.entityValueList.forEach((item: any) => {
+            if(!productAverageCostDetail[item.productId]) {productAverageCostDetail[item.productId] = item.averageCost;}
+          });
+        }
+      });
+
+      return productAverageCostDetail;
+    },
     fetchOrderStatusHistory(params: any): Promise<any> {
       return api({
         url: `oms/orders/${params.orderId}/status`,
@@ -235,7 +297,6 @@ export const useOrderStore = defineStore("order", {
       }
       const [addresses] = await Promise.all([
         useProductStore().fetchFacilityAddresses([order.facilityId, order.orderFacilityId]),
-        useUtilStore().fetchStoreCarrierAndMethods(order.productStoreId),
         useProductCatalogStore().fetchProducts(items.map((item: any) => item.productId)),
       ]);
       if(this.current !== current) {return;}

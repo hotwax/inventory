@@ -39,7 +39,8 @@ import { commonUtil, emitter, logger, translate } from "@common";
 import { IonButton, IonButtons, IonContent, IonFab, IonFabButton, IonHeader, IonIcon, IonItem, IonLabel, IonRadio, IonRadioGroup, IonTitle, IonToolbar, modalController } from "@ionic/vue";
 import { closeOutline, saveOutline } from "ionicons/icons";
 import { DateTime } from "luxon";
-import { computed, onMounted, ref } from "vue";
+import { onMounted, ref } from "vue";
+import { useInventoryFacilities } from "@/composables/useInventoryFacilities";
 import { useChannelStore } from "@/store/channel";
 import { useProductStore } from "@/store/productStore";
 
@@ -48,7 +49,7 @@ const channelStore = useChannelStore();
 const selectedFacilityId = ref("");
 const props = defineProps<{ group: Record<string, any>; selectedConfigFacility?: { facilityId: string; fromDate?: string }; title: string }>();
 
-const configFacilities = computed(() => productStore.configFacilities)
+const { configFacilities } = useInventoryFacilities(() => productStore.currentProductStore.productStoreId);
 
 onMounted(() => {
   selectedFacilityId.value = props.selectedConfigFacility?.facilityId || "";
@@ -97,7 +98,6 @@ async function saveFacility() {
     const serverError = commonUtil.getErrorMessage(err);
     commonUtil.showToast(`${translate("Failed to update threshold facility.")} ${serverError}`);
   }
-  await channelStore.fetchGroupFacilities(props.group.facilityGroupId);
   emitter.emit("dismissLoader");
 }
 

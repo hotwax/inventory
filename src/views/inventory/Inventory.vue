@@ -365,7 +365,7 @@
 </template>
 
 <script setup lang="ts">
-import { DxpShopifyImg, emitter, translate } from "@common";
+import { DxpShopifyImg, emitter, logger, translate } from "@common";
 import { IonButton, IonButtons, IonCard, IonCardContent, IonCheckbox, IonContent, IonFooter, IonHeader, IonIcon, IonInput, IonItem, IonLabel, IonList, IonMenuButton, IonNote, IonPage, IonSegment, IonSegmentButton, IonSelect, IonSelectOption, IonSkeletonText, IonThumbnail, IonTitle, IonToolbar, modalController, onIonViewDidEnter, onIonViewDidLeave } from "@ionic/vue";
 import { caretBackOutline, caretForwardOutline, closeCircleOutline } from "ionicons/icons";
 import { computed, nextTick, ref, watch } from "vue";
@@ -374,6 +374,7 @@ import ProductInventoryEdit from "@/components/ProductInventoryEdit.vue";
 import ProductSearchModal from "@/components/ProductSearchModal.vue";
 import { useChannelInventory } from "@/composables/useChannelInventory";
 import { useInventoryChannelScope } from "@/composables/useInventoryChannelScope";
+import { useInventoryFacilities } from "@/composables/useInventoryFacilities";
 import { useProductFacility } from "@/composables/useProductFacility";
 import router from "@/router";
 import { useChannelStore } from "@/store/channel";
@@ -455,7 +456,8 @@ const selectedChannelId = ref("");
 const selectMode = ref(false);
 const selectedProductIds = ref<string[]>([]);
 
-const productStoreFacilities = computed(() => useProductStore().productStoreFacilities)
+const productStore = useProductStore();
+const { storeFacilities: productStoreFacilities, readStoreFacilities } = useInventoryFacilities(() => productStore.currentProductStore.productStoreId);
 const channelStore = useChannelStore();
 const { inventoryChannels, selectedChannel, selectedChannelConfigFacilityId, channelError, configureChannel } =
   useInventoryChannelScope(selectedChannelId);
@@ -511,17 +513,17 @@ async function onProductStoreOrConfigChanged({ preservePage = false } = {}) {
   const routeScope = parseInventoryListScope(router.currentRoute.value.query);
   try {
     if(!preservePage) {pageIndex.value = 0;}
-    await Promise.all([
-      useProductStore().fetchProductStoreFacilities(),
+    const [locations] = await Promise.all([
+      readStoreFacilities(),
       channelStore.fetchInventoryChannels()
     ]);
     const routeFacilityExists = routeScope.type === "location" &&
       routeScope.facilityIds.length > 0 &&
       routeScope.facilityIds.every((facilityId: string) =>
-        productStoreFacilities.value?.some((facility: any) => facility.facilityId === facilityId));
-    const fallbackFacilityId = (productStoreFacilities.value?.some((facility: any) => facility.facilityId === useProductStore().selectedInventoryFacilityId)
+        locations?.some((facility: any) => facility.facilityId === facilityId));
+    const fallbackFacilityId = (locations?.some((facility: any) => facility.facilityId === useProductStore().selectedInventoryFacilityId)
       ? useProductStore().selectedInventoryFacilityId
-      : productStoreFacilities.value?.[0]?.facilityId) || "";
+      : locations?.[0]?.facilityId) || "";
 
     if(searchMode.value === "channel" && routeScope.type === "channel") {
       selectedChannelId.value = routeScope.channelId;
@@ -547,6 +549,11 @@ async function onProductStoreOrConfigChanged({ preservePage = false } = {}) {
       // URL to a default facility and silently discard the original scope error.
       await nextTick();
     }
+  } catch (error) {
+    logger.error("Failed to load inventory scope", error);
+    scopeError.value = "Refresh the page to retry.";
+
+    return;
   } finally {
     isApplyingRouteScope = false;
   }

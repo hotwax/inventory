@@ -30,8 +30,8 @@
                   min="0"
                   inputmode="decimal"
                   :label="translate('Reorder point')"
-                  :value="minimumStockValue"
-                  @ion-input="minimumStockValue = String($event.detail.value ?? '')"
+                  :value="reorderPointValue"
+                  @ion-input="reorderPointValue = String($event.detail.value ?? '')"
                 />
               </ion-item>
               <ion-item>
@@ -185,6 +185,7 @@
 
 <script setup lang="ts">
 import { buildAppUrl, translate } from "@common";
+import { useSeedData } from "@common/db";
 import {
   IonButton,
   IonButtons,
@@ -211,17 +212,17 @@ import {
 import { closeOutline } from "ionicons/icons";
 import { computed, ref, watch } from "vue";
 import { type IncomingTransfer, type RequestedTransfer } from "@/composables/useReplenishmentMetrics";
-import { type SalesVelocityBreakdown, type TrendPoint, formatUnitsPerDay, toNumber } from "@/utils/replenishmentMetrics";
+import { type SalesVelocityBreakdown, type TrendPoint, formatUnitsPerDay, replenishmentChanges, toNumber } from "@/utils/replenishmentMetrics";
 
 type ConfigValue = string | number | null | undefined;
 
+const { facilityName } = useSeedData();
 const props = defineProps<{
   productId: string;
   facilityId: string;
-  minimumStock: ConfigValue;
+  reorderPoint: ConfigValue;
   maximumStock?: ConfigValue;
   reorderQuantity?: ConfigValue;
-  facilityNames?: Record<string, string>;
   incomingTransfers?: IncomingTransfer[];
   requestedTransfers?: RequestedTransfer[];
   salesVelocityUnitsPerDay: number;
@@ -234,7 +235,7 @@ const props = defineProps<{
 }>();
 
 const emit = defineEmits<{
-  (event: "save", payload: { minimumStock?: number; maximumStock?: number; reorderQuantity?: number }): void;
+  (event: "save", payload: { reorderPoint?: number; maximumStock?: number; reorderQuantity?: number }): void;
 }>();
 
 const CHART_WIDTH = 360;
@@ -245,7 +246,7 @@ const PLOT_TOP = 20;
 const PLOT_BOTTOM = CHART_HEIGHT - 34;
 const MINIMUM_CHART_MAXIMUM = 5;
 
-const minimumStockValue = ref("");
+const reorderPointValue = ref("");
 const maximumStockValue = ref("");
 const reorderQuantityValue = ref("");
 const isIncomingTransfersModalOpen = ref(false);
@@ -262,13 +263,13 @@ function displayValue(value: ConfigValue): string {
 }
 
 function resetDraftValues() {
-  minimumStockValue.value = displayValue(props.minimumStock);
+  reorderPointValue.value = displayValue(props.reorderPoint);
   maximumStockValue.value = displayValue(props.maximumStock);
   reorderQuantityValue.value = displayValue(props.reorderQuantity);
 }
 
 function clearDraftValues() {
-  minimumStockValue.value = "";
+  reorderPointValue.value = "";
   maximumStockValue.value = "";
   reorderQuantityValue.value = "";
 }
@@ -281,19 +282,15 @@ watch([
 });
 
 watch([
-  () => props.minimumStock,
+  () => props.reorderPoint,
   () => props.maximumStock,
   () => props.reorderQuantity,
 ], () => {
   resetDraftValues();
 }, { immediate: true });
 
-const minimumStockNumber = computed(() => toNumber(props.minimumStock));
-const maximumStockNumber = computed(() => toNumber(props.maximumStock));
-const reorderQuantityNumber = computed(() => toNumber(props.reorderQuantity));
-const nextMinimumStock = computed(() => toNumber(minimumStockValue.value));
+const nextReorderPoint = computed(() => toNumber(reorderPointValue.value));
 const nextMaximumStock = computed(() => toNumber(maximumStockValue.value));
-const nextReorderQuantity = computed(() => toNumber(reorderQuantityValue.value));
 
 const salesVelocityDisplay = computed(() => formatUnitsPerDay(props.salesVelocityUnitsPerDay));
 const salesVelocityBreakdown = computed<SalesVelocityBreakdown>(() => props.salesVelocityBreakdown ?? {
@@ -309,33 +306,16 @@ const incomingLabel = computed(() => props.incomingUnavailable
   ? translate("Incoming unavailable")
   : translate("Incoming: {value} units", { value: props.incomingUnits }));
 
-function changed(current: number | null, next: number | null): boolean {
-  return current !== next;
-}
-
-function validNumber(value: number | null): value is number {
-  return value !== null && value >= 0;
-}
-
-function validInteger(value: number | null): value is number {
-  return validNumber(value) && Number.isInteger(value);
-}
-
-const minimumStockChanged = computed(() => changed(minimumStockNumber.value, nextMinimumStock.value));
-const maximumStockChanged = computed(() => changed(maximumStockNumber.value, nextMaximumStock.value));
-const reorderQuantityChanged = computed(() => changed(reorderQuantityNumber.value, nextReorderQuantity.value));
-const canSave = computed(() => {
-  if(props.isSaving || !minimumStockChanged.value && !maximumStockChanged.value && !reorderQuantityChanged.value) {return false;}
-  if(minimumStockChanged.value && !validNumber(nextMinimumStock.value)) {return false;}
-  if(maximumStockChanged.value && !validInteger(nextMaximumStock.value)) {return false;}
-  if(reorderQuantityChanged.value && !validInteger(nextReorderQuantity.value)) {return false;}
-
-  return true;
-});
+const changes = computed(() => replenishmentChanges(props, {
+  reorderPoint: reorderPointValue.value,
+  maximumStock: maximumStockValue.value,
+  reorderQuantity: reorderQuantityValue.value,
+}));
+const canSave = computed(() => !props.isSaving && changes.value !== null);
 
 const chartDomain = computed(() => {
   const values = props.trendPoints.map((point) => point.atp);
-  if(nextMinimumStock.value !== null) {values.push(nextMinimumStock.value);}
+  if(nextReorderPoint.value !== null) {values.push(nextReorderPoint.value);}
   if(nextMaximumStock.value !== null) {values.push(nextMaximumStock.value);}
   const min = 0;
   const max = Math.max(...values, min, MINIMUM_CHART_MAXIMUM);
@@ -378,10 +358,10 @@ const currentMarker = computed(() => {
 });
 const latestTrendPoint = computed(() => props.trendPoints.at(-1) ?? null);
 const chartGuides = computed(() => [
-  nextMinimumStock.value === null ? null : {
+  nextReorderPoint.value === null ? null : {
     id: "reorder-point",
-    label: translate("Reorder point: {value}", { value: formatQuantity(nextMinimumStock.value) }),
-    value: nextMinimumStock.value,
+    label: translate("Reorder point: {value}", { value: formatQuantity(nextReorderPoint.value) }),
+    value: nextReorderPoint.value,
   },
   nextMaximumStock.value === null ? null : {
     id: "maximum-stock",
@@ -418,10 +398,9 @@ function formatQuantity(value: number): string {
 }
 
 function transferSourceName(transfer: IncomingTransfer | RequestedTransfer): string {
-  if(transfer.sourceFacilityName) {return transfer.sourceFacilityName;}
   if(!transfer.sourceFacilityId) {return translate("Not available");}
 
-  return props.facilityNames?.[transfer.sourceFacilityId] || transfer.sourceFacilityId;
+  return facilityName(transfer.sourceFacilityId);
 }
 
 function transferOrderHref(orderId: string): string | null {
@@ -435,12 +414,7 @@ function formatTrendDate(timestamp: number): string {
 }
 
 function saveChanges() {
-  if(!canSave.value) {return;}
-  const payload: { minimumStock?: number; maximumStock?: number; reorderQuantity?: number } = {};
-  if(minimumStockChanged.value && validNumber(nextMinimumStock.value)) {payload.minimumStock = nextMinimumStock.value;}
-  if(maximumStockChanged.value && validInteger(nextMaximumStock.value)) {payload.maximumStock = nextMaximumStock.value;}
-  if(reorderQuantityChanged.value && validInteger(nextReorderQuantity.value)) {payload.reorderQuantity = nextReorderQuantity.value;}
-  emit("save", payload);
+  if(!props.isSaving && changes.value) {emit("save", changes.value);}
 }
 </script>
 

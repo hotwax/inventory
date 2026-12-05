@@ -74,11 +74,11 @@
               </ion-item>
               <ion-chip outline>
                 <ion-icon :icon="sendOutline" />
-                <ion-label>{{ item.originFacilityName || productStore.getStoreFacilityName(item.originFacilityId) }}</ion-label>
+                <ion-label>{{ item.originFacilityName || seed.facilityName(item.originFacilityId) }}</ion-label>
               </ion-chip>
               <ion-chip outline>
                 <ion-icon :icon="downloadOutline" />
-                <ion-label>{{ item.destinationFacilityName || productStore.getStoreFacilityName(item.destinationFacilityId || item.facilityId) }}</ion-label>
+                <ion-label>{{ item.destinationFacilityName || seed.facilityName(item.destinationFacilityId || item.facilityId) }}</ion-label>
               </ion-chip>
               <ion-label>
                 {{ formatDate(item.orderDate || item.datetimeReceived) }}
@@ -107,11 +107,13 @@
 
 <script setup lang="ts">
 import { commonUtil, logger, translate } from "@common";
+import { useSeedData } from "@common/db";
 import { IonBadge, IonButton, IonButtons, IonChip, IonContent, IonHeader, IonIcon, IonInfiniteScroll, IonInfiniteScrollContent, IonItem, IonLabel, IonMenu, IonMenuButton, IonPage, IonSpinner, IonThumbnail, IonTitle, IonToolbar, menuController, onIonViewWillEnter } from "@ionic/vue";
 import { checkmarkCircleOutline, downloadOutline, filterOutline, sendOutline } from "ionicons/icons";
-import { computed, ref, watch } from "vue";
+import { ref, watch } from "vue";
 import DiscrepancyFilters from "@/components/DiscrepancyFilters.vue";
 import Image from "@/components/Image.vue";
+import { useInventoryFacilities } from "@/composables/useInventoryFacilities";
 import router from "@/router";
 import { useOrderStore } from "@/store/order";
 import { useProductCatalogStore } from "@/store/productCatalog";
@@ -119,6 +121,7 @@ import { useProductStore } from "@/store/productStore";
 
 import { useUserStore } from "@/store/user";
 
+const seed = useSeedData();
 const productStore = useProductStore();
 
 const selectedTab = ref("TransferOrderOverReceived");
@@ -131,7 +134,7 @@ const orderStore = useOrderStore();
 const userStore = useUserStore();
 
 const catalog = useProductCatalogStore();
-const facilities = computed(() => productStore.productStoreFacilities);
+const { storeFacilities: facilities } = useInventoryFacilities(() => productStore.currentProductStore.productStoreId);
 
 const loadError = ref(false);
 let nextPage = 0;

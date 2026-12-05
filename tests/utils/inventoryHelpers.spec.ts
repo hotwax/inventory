@@ -1,7 +1,7 @@
 import { describe, expect, it } from "vitest";
 import { OrderActionValidator } from "@/utils/orderActionValidator";
 import { getPrimaryProductIdentifier, getSecondaryProductIdentifier } from "@/utils/productIdentifier";
-import { buildTrendPoints, calculateSalesVelocityBreakdown } from "@/utils/replenishmentMetrics";
+import { buildTrendPoints, calculateSalesVelocityBreakdown, replenishmentChanges } from "@/utils/replenishmentMetrics";
 import { ageInDays, facilityBacklog, rowsForStage, sumCount } from "@/utils/transferDashboard";
 import { receiptQuantity, remainingFulfillment } from "@/utils/transferQuantities";
 
@@ -98,5 +98,19 @@ describe("replenishmentMetrics & productIdentifier helpers", () => {
     expect(getPrimaryProductIdentifier({}, product)).toBe("GOLD-RING-6");
     expect(getSecondaryProductIdentifier({}, product)).toBe("P-1");
     expect(getSecondaryProductIdentifier({ secondaryId: "" }, product)).toBe("");
+  });
+});
+
+describe("replenishment configuration", () => {
+  const current = { reorderPoint: 0, minimumStock: 7, maximumStock: 10, reorderQuantity: 3 };
+
+  it("writes only the dedicated reorder point and preserves zero", () => {
+    expect(replenishmentChanges(current, { ...current, reorderPoint: "2.5" })).toEqual({ reorderPoint: 2.5 });
+    expect(replenishmentChanges({ ...current, reorderPoint: null }, current)).toEqual({ reorderPoint: 0 });
+    expect(replenishmentChanges(current, current)).toBeNull();
+  });
+
+  it("rejects an invalid draft as a whole", () => {
+    expect(replenishmentChanges(current, { ...current, reorderPoint: 2.5, maximumStock: 3.5 })).toBeNull();
   });
 });

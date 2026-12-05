@@ -33,7 +33,7 @@
             <ion-item data-testid="pending-review-detail-facility-item">
               <ion-icon slot="start" :icon="businessOutline" data-testid="pending-review-detail-facility-icon" />
               <ion-label data-testid="pending-review-detail-facility-name">
-                {{ productStore.getFacilityName(workEffort?.facilityId) }}
+                {{ seed.facilityName(workEffort?.facilityId) }}
               </ion-label>
             </ion-item>
 
@@ -391,6 +391,7 @@
 <script setup lang="ts">
 /* imports stay EXACTLY the same */
 import { commonUtil, translate } from "@common";
+import { useSeedData } from "@common/db";
 import {
   IonAlert, IonBackButton,
   IonButton, IonButtons, IonCard, IonCheckbox, IonContent,
@@ -414,13 +415,12 @@ import { useCycleCountDetail } from "@/composables/useCycleCountDetail";
 import { useInventoryCountImport } from "@/composables/useInventoryCountImport";
 import { useInventoryCountRun } from "@/composables/useInventoryCountRun";
 import router from "@/router";
-import { useProductStore } from "@/store/productStore";
 
 
-const productStore = useProductStore();
 import { loader } from "@/utils/uiUtils";
 
 /* props */
+const seed = useSeedData();
 const props = defineProps({
   workEffortId: { type: String, required: true },
 });

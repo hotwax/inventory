@@ -84,17 +84,17 @@
 
 <script setup>
 import { commonUtil, logger, translate } from "@common";
+import { useSeedData } from "@common/db";
 import { IonBackButton, IonButton, IonContent, IonHeader, IonIcon, IonItem, IonLabel, IonList, IonListHeader, IonNote, IonPage, IonPopover, IonTitle, IonToolbar, onIonViewDidEnter } from "@ionic/vue";
 import { cloudUploadOutline, downloadOutline, ellipsisVerticalOutline } from "ionicons/icons";
 import { DateTime } from "luxon";
-import { computed, ref } from "vue";
+import { ref } from "vue";
 import CsvFieldMapping from "@/components/CsvFieldMapping.vue";
 import { useCsvUpload } from "@/composables/useCsvUpload";
 import { transferOrderImportId, useOrderStore } from "@/store/order";
-import { useUtilStore } from "@/store/util";
 
+const seed = useSeedData();
 const dataManagerLogs = ref([]);
-const utilStore = useUtilStore();
 const orderStore = useOrderStore();
 const submitting = ref(false);
 const importAvailable = ref(null);
@@ -107,7 +107,6 @@ onIonViewDidEnter(async () => {
   importAvailable.value = null;
   await Promise.all([
     orderStore.hasTransferOrderImporter().then(available => { importAvailable.value = available; }),
-    utilStore.fetchDataManagerStatusDesc(),
     fetchDataManagerLogs(),
   ]);
 });
@@ -162,7 +161,6 @@ const templateRows = [
   }
 ];
 
-const getDataManagerStatusDesc = computed(() => utilStore.getDataManagerStatusDesc);
 
 /* ---------- Bulk Upload Logic ---------- */
 function extractFilename(log, fileType) {
@@ -224,7 +222,7 @@ function openUploadActionPopover(event, dataManagerLog) {
 function getFileProcessingStatus(dataManagerLog) {
   if(dataManagerLog.failedRecordCount > 0) {return "Error";}
 
-  return getDataManagerStatusDesc.value(dataManagerLog.statusId);
+  return seed.statusDescription(dataManagerLog.statusId);
 }
 
 async function downloadDataManagerFile(fileType) {
@@ -235,7 +233,7 @@ async function downloadDataManagerFile(fileType) {
     logContentId = selectedDataManagerLog.value?.logContentId;
   }
   try {
-    const resp = await utilStore.downloadLogDataManagerFile({ logContentId, configId: transferOrderImportId });
+    const resp = await orderStore.downloadLogDataManagerFile({ logContentId, configId: transferOrderImportId });
     if(commonUtil.hasError(resp) || typeof resp.data?.csvData !== "string") {throw new Error("Missing CSV content");}
     commonUtil.downloadCsv(resp.data.csvData, extractFilename(selectedDataManagerLog.value, fileType) || "TransferOrders.csv");
   } catch (error) {
@@ -250,7 +248,7 @@ async function downloadDataManagerFile(fileType) {
 
 async function cancelUpload() {
   try {
-    const resp = await utilStore.cancelDataManagerFileProcessing({ logId: selectedDataManagerLog.value?.logId, statusId: "DmlsCancelled" });
+    const resp = await orderStore.cancelDataManagerFileProcessing({ logId: selectedDataManagerLog.value?.logId, statusId: "DmlsCancelled" });
     if(!commonUtil.hasError(resp)) {
       commonUtil.showToast(translate("Transfer Order cancelled successfully."), { position: "top" });
       await fetchDataManagerLogs();
@@ -269,7 +267,7 @@ function closeUploadPopover() {
 
 async function fetchDataManagerLogs() {
   const twentyFourHoursEarlier = DateTime.now().minus({ hours: 24 });
-  const resp = await utilStore.getDataManagerLogs({
+  const resp = await orderStore.getDataManagerLogs({
     configId: transferOrderImportId,
     fromDate: twentyFourHoursEarlier.toMillis(),
     pageSize: 100

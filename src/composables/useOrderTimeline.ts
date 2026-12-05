@@ -1,14 +1,14 @@
 import { commonUtil, translate } from "@common";
+import { useSeedData } from "@common/db";
 import { DateTime } from "luxon";
 import { Ref, computed, ref } from "vue";
 import { useOrderStore } from "@/store/order";
 import { useProductCatalogStore } from "@/store/productCatalog";
-import { useUtilStore } from "@/store/util";
 
 export function useOrderTimeline(orderId: Ref<string>) {
   const orderStore = useOrderStore();
   const productStore = useProductCatalogStore();
-  const utilStore = useUtilStore();
+  const seed = useSeedData();
   const rawTimeline = ref<any[]>([]);
   let request = 0;
 
@@ -25,8 +25,8 @@ export function useOrderTimeline(orderId: Ref<string>) {
         statusDatetime: commonUtil.parseDateTimeValue(shipment.statusDate)?.toMillis(),
         eventType: "SHIPMENT",
         statusDesc: translate("Shipped"),
-        carrierDesc: utilStore.getCarrierDesc(shipment.routeSegCarrierPartyId),
-        shipmentMethodDesc: utilStore.getShipmentMethodDesc(shipment.routeSegShipmentMethodTypeId),
+        carrierDesc: seed.carrierName(shipment.routeSegCarrierPartyId),
+        shipmentMethodDesc: seed.shipmentMethodDescription(shipment.routeSegShipmentMethodTypeId),
       });
     });
 
@@ -46,7 +46,7 @@ export function useOrderTimeline(orderId: Ref<string>) {
     // Resolve labels and diffs reactively
     const eventsWithLabels = timeline.map((event: any) => {
       if(!event.statusDesc && event.statusId) {
-        event.statusDesc = utilStore.getStatusDesc(event.statusId);
+        event.statusDesc = seed.statusDescription(event.statusId);
       }
 
       return event;

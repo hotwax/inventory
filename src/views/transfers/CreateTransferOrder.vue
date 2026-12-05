@@ -28,7 +28,7 @@
             <ion-item>
               <ion-icon slot="start" :icon="storefrontOutline" />
               <ion-select v-model="currentOrder.productStoreId" data-testid="create-order-store-select" value="" :label="translate('Product Store')" :placeholder="translate('Select')" interface="popover" @ion-change="productStoreUpdated()">
-                <ion-select-option v-for="store in productStore.productStores" :key="store.productStoreId" :value="store.productStoreId">
+                <ion-select-option v-for="store in productStores" :key="store.productStoreId" :value="store.productStoreId">
                   {{ store.storeName ? store.storeName : store.productStoreId }}
                 </ion-select-option>
               </ion-select>
@@ -38,7 +38,7 @@
               <ion-label>{{ translate("Origin") }}</ion-label>
               <template v-if="currentOrder.originFacilityId" slot="end">
                 <ion-chip data-testid="create-order-origin-chip" outline @click="openSelectFacilityModal('originFacilityId')">
-                  {{ getFacilityName(currentOrder.originFacilityId) ? getFacilityName(currentOrder.originFacilityId) : currentOrder.originFacilityId }}
+                  {{ seed.facilityName(currentOrder.originFacilityId) }}
                 </ion-chip>
               </template>
               <ion-button v-else slot="end" data-testid="create-order-origin-assign-btn" fill="outline" @click="openSelectFacilityModal('originFacilityId')">
@@ -51,7 +51,7 @@
               <ion-label>{{ translate("Destination") }}</ion-label>
               <template v-if="currentOrder.destinationFacilityId" slot="end">
                 <ion-chip data-testid="create-order-destination-chip" outline @click="openSelectFacilityModal('destinationFacilityId')">
-                  {{ getFacilityName(currentOrder.destinationFacilityId) ? getFacilityName(currentOrder.destinationFacilityId) : currentOrder.destinationFacilityId }}
+                  {{ seed.facilityName(currentOrder.destinationFacilityId) }}
                 </ion-chip>
               </template>
               <ion-button v-else slot="end" data-testid="create-order-destination-assign-btn" fill="outline" @click="openSelectFacilityModal('destinationFacilityId')">
@@ -67,14 +67,14 @@
             </ion-card-header>
             <ion-item>
               <ion-select v-model="currentOrder.carrierPartyId" data-testid="create-order-carrier-select" :label="translate('Carrier')" :placeholder="translate('Select')" interface="popover" @ion-change="selectUpdatedMethod()">
-                <ion-select-option v-for="(carrierPartyId, index) in Object.keys(utilStore.shipmentMethodsByCarrier)" :key="index" :value="carrierPartyId">
-                  {{ utilStore.getCarrierDesc(carrierPartyId) }}
+                <ion-select-option v-for="(carrierPartyId, index) in Object.keys(methodsByCarrier)" :key="index" :value="carrierPartyId">
+                  {{ seed.carrierName(carrierPartyId) }}
                 </ion-select-option>
               </ion-select>
             </ion-item>
             <ion-item lines="none">
-              <ion-select v-if="getCarrierShipmentMethods()?.length" v-model="currentOrder.shipmentMethodTypeId" data-testid="create-order-method-select" :label="translate('Method')" :placeholder="translate('Select')" interface="popover">
-                <ion-select-option v-for="(shipmentMethod, index) in getCarrierShipmentMethods()" :key="index" :value="shipmentMethod.shipmentMethodTypeId">
+              <ion-select v-if="carrierMethods.length" v-model="currentOrder.shipmentMethodTypeId" data-testid="create-order-method-select" :label="translate('Method')" :placeholder="translate('Select')" interface="popover">
+                <ion-select-option v-for="(shipmentMethod, index) in carrierMethods" :key="index" :value="shipmentMethod.shipmentMethodTypeId">
                   {{ shipmentMethod.description ? shipmentMethod.description : shipmentMethod.shipmentMethodTypeId }}
                 </ion-select-option>
               </ion-select>
@@ -221,35 +221,40 @@
 
 <script setup lang="ts">
 import { commonUtil, emitter, logger, translate } from "@common";
+import { useLiveEntity, useSeedData } from "@common/db";
 import { IonBackButton, IonButton, IonButtons, IonCard, IonCardHeader, IonCardTitle, IonCheckbox, IonChip, IonContent, IonDatetime, IonFab, IonFabButton, IonHeader, IonIcon, IonInput, IonItem, IonLabel, IonList, IonModal, IonPage, IonSelect, IonSelectOption, IonSpinner, IonThumbnail, IonTitle, IonToolbar, alertController, modalController, onIonViewDidEnter, popoverController } from "@ionic/vue";
 import { addCircleOutline, checkmarkCircle, checkmarkDoneOutline, downloadOutline, ellipsisVerticalOutline, informationCircleOutline, listOutline, sendOutline, storefrontOutline } from "ionicons/icons";
 import { DateTime } from "luxon";
-import { computed, reactive, ref } from "vue";
+import { computed, reactive, ref, watch } from "vue";
 import Actions from "@/authorization/actions";
 import AddProductModal from "@/components/AddProductModal.vue";
 import Image from "@/components/Image.vue";
 import OrderItemActionsPopover from "@/components/OrderItemActionsPopover.vue";
+import { useInventoryFacilities } from "@/composables/useInventoryFacilities";
 import { useOrderProductSearch } from "@/composables/useOrderProductSearch";
+import { useTransferShippingMethods } from "@/composables/useTransferShippingMethods";
+import { inventoryDb } from "@/db/inventoryDb";
 import router from "@/router";
 import { statusFlows, useOrderStore } from "@/store/order";
 import { useProductCatalogStore } from "@/store/productCatalog";
 import { useProductStore } from "@/store/productStore";
 import { useUserStore as useAppUserStore } from "@/store/user";
-import { useUtilStore } from "@/store/util";
 import { selectFacilities } from "@/utils/selectFacilities";
 
+const { records: productStores } = useLiveEntity(inventoryDb.tables.productStores);
+const seed = useSeedData();
 const orderStore = useOrderStore();
 const catalog = useProductCatalogStore();
 const productStore = useProductStore();
 const userStore = useAppUserStore();
-const utilStore = useUtilStore();
+
 
 const { keyword: queryString, products, total: productSearchCount, loading: isSearchingProduct } = useOrderProductSearch("", 1);
 const searchedProduct = computed(() => products.value[0]);
 const submitting = ref(false);
 const dateTimeModalOpen = ref(false);
 const selectedDateFilter = ref("");
-const currencyUom = ref("");
+
 const currentOrder = ref<{
   name: string;
   productStoreId: string;
@@ -275,45 +280,20 @@ const currentOrder = ref<{
   deliveryDate: ""
 });
 const selectedItems = computed(() => currentOrder.value.items.filter(item => item.isChecked));
-const facilities = ref<any[]>([])
-onIonViewDidEnter(async () => {
-  emitter.emit("presentLoader")
-  const currentProductStoreId = productStore.currentProductStore?.productStoreId || "";
-  currentOrder.value.productStoreId = currentProductStoreId
+const { storeFacilities: facilities } = useInventoryFacilities(() => currentOrder.value.productStoreId);
+const currencyUom = computed(() => productStores.value.find(store => store.productStoreId === currentOrder.value.productStoreId)?.defaultCurrencyUomId);
+const { methodsByCarrier, carrierMethods } = useTransferShippingMethods(() => currentOrder.value.productStoreId, () => currentOrder.value.carrierPartyId,);
 
-  const facilityPromise = productStore.productStoreFacilities?.length
-    ? Promise.resolve([...productStore.productStoreFacilities])
-    : productStore.fetchFacilitiesByProductStore(currentProductStoreId)
+onIonViewDidEnter(() => {
+  currentOrder.value.productStoreId = productStore.currentProductStore.productStoreId;
+});
 
-  const [facilitiesResp] = await Promise.allSettled([
-    facilityPromise,
-    utilStore.fetchStoreCarrierAndMethods(currentProductStoreId),
-    utilStore.fetchCarriersDetail()
-  ])
-  if(facilitiesResp.status === "fulfilled") {
-    facilities.value = facilitiesResp.value || []
+watch(methodsByCarrier, methods => {
+  if(!methods[currentOrder.value.carrierPartyId]) {
+    currentOrder.value.carrierPartyId = Object.keys(methods)[0] || "";
+    selectUpdatedMethod();
   }
-
-  await fetchProductStoreDetails(currentProductStoreId);
-  if(Object.keys(utilStore.shipmentMethodsByCarrier)?.length) {
-    currentOrder.value.carrierPartyId = Object.keys(utilStore.shipmentMethodsByCarrier)[0]
-    selectUpdatedMethod()
-  }
-  emitter.emit("dismissLoader")
-})
-
-async function fetchProductStoreDetails(productStoreId: string) {
-  try {
-    const resp = await productStore.fetchProductStoreDetails({ productStoreId });
-    if(!commonUtil.hasError(resp)) {
-      currencyUom.value = resp.data.defaultCurrencyUomId;
-    } else {
-      throw resp.data;
-    }
-  } catch (err) {
-    logger.error(err);
-  }
-}
+});
 
 function addProductToOrder(product: any) {
   if(!product?.productId || isProductAvailableInOrder(product.productId)) {return;}
@@ -322,57 +302,25 @@ function addProductToOrder(product: any) {
   void refreshStock(item);
 }
 
-async function productStoreUpdated() {
+function productStoreUpdated() {
   currentOrder.value.originFacilityId = "";
   currentOrder.value.destinationFacilityId = "";
-  facilities.value = [];
 
   currentOrder.value.items.forEach((item: any) => {
     delete item.qoh;
     delete item.atp;
   });
 
-  const selectedStoreId = currentOrder.value.productStoreId;
-
-  emitter.emit("presentLoader");
-  try {
-    const [facilitiesResp] = await Promise.all([
-      productStore.fetchFacilitiesByProductStore(selectedStoreId),
-      utilStore.fetchStoreCarrierAndMethods(selectedStoreId)
-    ]);
-
-    // Guard against race condition if user changed store again while request was in-flight
-    if(selectedStoreId !== currentOrder.value.productStoreId) {return;}
-
-    facilities.value = facilitiesResp || [];
-
-    if(Object.keys(utilStore.shipmentMethodsByCarrier)?.length) {
-      currentOrder.value.carrierPartyId = Object.keys(utilStore.shipmentMethodsByCarrier)[0];
-      selectUpdatedMethod();
-    } else {
-      currentOrder.value.carrierPartyId = "";
-      currentOrder.value.shipmentMethodTypeId = "";
-    }
-  } finally {
-    emitter.emit("dismissLoader");
-  }
+  currentOrder.value.carrierPartyId = "";
+  currentOrder.value.shipmentMethodTypeId = "";
 }
 
 function selectUpdatedMethod() {
-  const shipmentMethods = getCarrierShipmentMethods()
-  if(shipmentMethods?.length) {currentOrder.value.shipmentMethodTypeId = shipmentMethods[0]?.shipmentMethodTypeId}
+  currentOrder.value.shipmentMethodTypeId = carrierMethods.value[0]?.shipmentMethodTypeId || "";
 }
 
 function isQOHAvailable(item: any) {
   return item.qoh != null && Number(item.qoh) >= Number(item.quantity)
-}
-
-function getCarrierShipmentMethods() {
-  return currentOrder.value.carrierPartyId && utilStore.shipmentMethodsByCarrier[currentOrder.value.carrierPartyId]
-}
-
-function getFacilityName(facilityId: any) {
-  return facilities.value?.find((facility: any) => facility.facilityId === facilityId)?.facilityName
 }
 
 async function updateQuantities(action: "bookQOH" | "bookATP" | "customQty", items = selectedItems.value) {
@@ -449,7 +397,7 @@ async function createOrder() {
 
   try {
     const productIds = currentOrder.value.items?.map((item: any) => item.productId);
-    const productAverageCostDetail = await utilStore.fetchProductsAverageCost(productIds, currentOrder.value.originFacilityId)
+    const productAverageCostDetail = await orderStore.fetchProductsAverageCost(productIds, currentOrder.value.originFacilityId)
 
     const order = {
       orderName: currentOrder.value.name.trim(),
@@ -594,7 +542,7 @@ async function refreshStock(item: any) {
   delete item.atp;
   if(!facilityId) {return;}
   try {
-    const response = await utilStore.getInventoryAvailableByFacility({ productId: item.productId, facilityId });
+    const response = await orderStore.getInventoryAvailableByFacility({ productId: item.productId, facilityId });
     if(commonUtil.hasError(response)) {throw response;}
     if(facilityId === currentOrder.value.originFacilityId) {
       item.qoh = response.data.qoh;

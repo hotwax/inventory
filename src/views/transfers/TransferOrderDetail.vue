@@ -21,7 +21,7 @@
               <ion-icon slot="start" :icon="ticketOutline" />
               <ion-label>
                 <p class="overline">
-                  {{ utilStore.getStatusDesc(currentOrder.statusId) }}
+                  {{ seed.statusDescription(currentOrder.statusId) }}
                 </p>
                 <h1>{{ currentOrder.orderName || currentOrder.orderId }}</h1>
                 <p>{{ statusFlowDesc }}</p>
@@ -54,8 +54,8 @@
               <template v-if="stop.role === 'origin'">
                 <ion-item>
                   <ion-select data-testid="order-carrier-select" :label="translate('Carrier')" :value="currentOrder.carrierPartyId" interface="popover" :placeholder="translate('Select')" :disabled="isOrderFinished()" @ion-change="updateCarrierAndShipmentMethod($event, $event.detail.value, '')">
-                    <ion-select-option v-for="(carrierPartyId, index) in Object.keys(utilStore.shipmentMethodsByCarrier)" :key="index" :value="carrierPartyId">
-                      {{ utilStore.getCarrierDesc(carrierPartyId) }}
+                    <ion-select-option v-for="(carrierPartyId, index) in Object.keys(methodsByCarrier)" :key="index" :value="carrierPartyId">
+                      {{ seed.carrierName(carrierPartyId) }}
                     </ion-select-option>
                   </ion-select>
                 </ion-item>
@@ -89,7 +89,7 @@
                   <p v-if="event.timeDiff" class="overline">
                     {{ event.timeDiff }}
                   </p>
-                  {{ event.statusDesc || (event.statusId ? utilStore.getStatusDesc(event.statusId) : '') }}
+                  {{ event.statusDesc || (event.statusId ? seed.statusDescription(event.statusId) : '') }}
                 </ion-label>
                 <ion-note slot="end">
                   {{ event.statusDatetime ? formatDateTime(event.statusDatetime) : '-' }}
@@ -237,7 +237,7 @@
                   </div>
                   <div class="outcome">
                     <ion-badge :color="commonUtil.getStatusColor(item.statusId)">
-                      {{ utilStore.getStatusDesc(item.statusId) }}
+                      {{ seed.statusDescription(item.statusId) }}
                     </ion-badge>
                     <ion-badge v-if="isUnderShipped(item)" color="warning" :title="translate('Under shipped')">
                       {{ translate("Under shipped") }}
@@ -290,6 +290,7 @@
 
 <script setup lang="ts">
 import { commonUtil, logger, translate } from "@common";
+import { useSeedData } from "@common/db";
 import { IonBackButton, IonBadge, IonButton, IonButtons, IonCard, IonCardContent, IonCardHeader, IonCardTitle, IonCheckbox, IonChip, IonContent, IonFooter, IonHeader, IonIcon, IonItem, IonLabel, IonList, IonNote, IonPage, IonSelect, IonSelectOption, IonThumbnail, IonTitle, IonToast, IonToolbar, actionSheetController, alertController, modalController, onIonViewWillEnter, onIonViewWillLeave, popoverController } from "@ionic/vue";
 import { checkmarkDoneOutline, closeCircleOutline, downloadOutline, ellipsisVerticalOutline, informationCircleOutline, openOutline, playOutline, sendOutline, shirtOutline, ticketOutline, warningOutline } from "ionicons/icons";
 import { computed, ref, } from "vue";
@@ -305,19 +306,17 @@ import { useOrderQueue } from "@/composables/useOrderQueue";
 import { useOrderTimeline } from "@/composables/useOrderTimeline";
 import { useTransferItemBatch } from "@/composables/useTransferItemBatch";
 // Merged emitter into @common import above
+import { useTransferShippingMethods } from "@/composables/useTransferShippingMethods";
 import router from "@/router";
 import { useOrderStore } from "@/store/order";
 import { useProductCatalogStore } from "@/store/productCatalog";
-import { useProductStore } from "@/store/productStore";
 
-import { useUtilStore } from "@/store/util";
 import { formatTransferDateTime as formatDateTime } from "@/utils/dateTime";
 
-const productStore = useProductStore();
 import { OrderActionValidator, OrderFooterAction } from "@/utils/orderActionValidator";
 
+const seed = useSeedData();
 const orderStore = useOrderStore();
-const utilStore = useUtilStore();
 const isLoading = ref(false);
 
 interface Task {
@@ -329,10 +328,7 @@ interface Task {
 
 const tasks = ref<Record<string, Task>>({
   order: { label: "Order details", status: "pending", errorMessage: translate("Failed to fetch order details"), fullError: null },
-  metadata: { label: "Status metadata", status: "pending", errorMessage: translate("Failed to load status metadata"), fullError: null },
-  carriers: { label: "Carrier information", status: "pending", errorMessage: translate("Failed to retrieve carrier information"), fullError: null },
   timeline: { label: "Order timeline", status: "pending", errorMessage: translate("Failed to load order timeline"), fullError: null },
-  methods: { label: "Shipment methods", status: "pending", errorMessage: translate("Failed to fetch shipment methods"), fullError: null }
 });
 
 async function openMobileActions() {
@@ -376,7 +372,7 @@ const facilityStops = computed(() => {
     { role: "destination", id: orderFacilityId, address: destinationFacility, icon: downloadOutline },
   ].map(stop => ({
     ...stop,
-    name: stop.address?.facilityName || productStore.getStoreFacilityName(stop.id),
+    name: stop.address?.facilityName || seed.facilityName(stop.id),
     city: [stop.address?.city, stop.address?.postalCode].filter(Boolean).join(", "),
     region: [stop.address?.stateGeoName, stop.address?.countryGeoName].filter(Boolean).join(", "),
   }));
@@ -545,7 +541,7 @@ const flattenedScrollerItems = computed(() => {
 });
 
 const { orderTimeline, fetchOrderTimeline } = useOrderTimeline(computed(() => props.orderId));
-const carrierMethods = ref([]) as any;
+const { methodsByCarrier, carrierMethods } = useTransferShippingMethods(() => currentOrder.value.productStoreId, () => currentOrder.value.carrierPartyId,);
 const isUpdatingOrderStatus = ref(false);
 
 async function closeSelectedItems() {
@@ -685,10 +681,7 @@ async function fetchOrderDetails() {
   const id = props.orderId;
   const operations: Record<string, () => Promise<unknown>> = {
     order: () => orderStore.fetchOrderDetails(id),
-    metadata: () => utilStore.fetchStatusDesc(),
-    carriers: () => utilStore.fetchCarriersDetail(),
     timeline: fetchOrderTimeline,
-    methods: () => utilStore.fetchShipmentMethodTypeDesc(),
   };
   tasks.value = Object.fromEntries(Object.entries(tasks.value).map(([key, task]) =>
     [key, { ...task, status: "pending", fullError: null }]));
@@ -704,7 +697,6 @@ async function fetchOrderDetails() {
     }
   }));
   if(tasks.value !== active) {return;}
-  carrierMethods.value = utilStore.shipmentMethodsByCarrier[currentOrder.value.carrierPartyId];
   isLoading.value = Object.values(active).some(task => task.status === "error");
 }
 
@@ -788,9 +780,8 @@ function isOrderFinished(item?: any) {
 
 
 async function updateCarrierAndShipmentMethod(event: any, carrierPartyId: any, shipmentMethodTypeId: any) {
-  carrierMethods.value = utilStore.shipmentMethodsByCarrier[carrierPartyId]
   const isShipmentMethodUpdated = !!shipmentMethodTypeId
-  shipmentMethodTypeId = shipmentMethodTypeId || carrierMethods.value?.[0]?.shipmentMethodTypeId
+  shipmentMethodTypeId = shipmentMethodTypeId || methodsByCarrier.value[carrierPartyId]?.[0]?.shipmentMethodTypeId
   try {
     const resp = await orderStore.updateOrderItemShipGroup({
       orderId: currentOrder.value.orderId,
@@ -809,7 +800,6 @@ async function updateCarrierAndShipmentMethod(event: any, carrierPartyId: any, s
     }
   } catch (error: any) {
     logger.error(error);
-    carrierMethods.value = utilStore.shipmentMethodsByCarrier[currentOrder.value.carrierPartyId];
     event.target.value = isShipmentMethodUpdated ? currentOrder.value.shipmentMethodTypeId : currentOrder.value.carrierPartyId
   }
 }

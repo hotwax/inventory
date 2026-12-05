@@ -9,7 +9,6 @@ import { useMaargStore } from "@/store/maarg";
 import { useOrderStore } from "@/store/order";
 import { useProductCatalogStore } from "@/store/productCatalog";
 import { useProductStore } from "@/store/productStore";
-import { useUtilStore } from "@/store/util";
 
 function resetInventorySession() {
   useProductCatalogStore().$reset();
@@ -17,7 +16,6 @@ function resetInventorySession() {
   useOrderStore().$reset();
   useInventoryTransferStore().$reset();
   useChannelStore().$reset();
-  useUtilStore().$reset();
   useMaargStore().clear();
 }
 
@@ -183,20 +181,7 @@ export const useUserStore = defineStore("user", {
         await this.fetchPermissions();
       }
 
-      try {
-        void startAppDbSync();
-      } catch (error) {
-        logger.error("Failed to start sync after login", error);
-      }
-
-      try {
-        const pStore = useProductStore();
-        await pStore.fetchAllProductStores();
-        await pStore.fetchAllFacilities();
-        await pStore.fetchProductStorePreference(this.current.userId);
-      } catch (error) {
-        logger.error("Failed to hydrate product store preferences on login", error);
-      }
+      await startAppDbSync();
     },
 
     async postLogout() {
