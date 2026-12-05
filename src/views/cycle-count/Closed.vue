@@ -45,9 +45,12 @@
           <ion-icon slot="end" :icon="filterOutline" />
         </ion-button>
       </FindFilterCard>
+      <p v-if="syncError" role="status" class="empty-state">
+        {{ translate("Could not refresh cycle counts.") }}
+      </p>
       <ion-progress-bar v-if="loading" type="indeterminate" />
       <ion-list class="find-results count-results" data-testid="closed-list">
-        <p v-if="!loading && !cycleCounts?.length" class="empty-state" data-testid="closed-empty-state">
+        <p v-if="!syncError && !loading && !cycleCounts?.length" class="empty-state" data-testid="closed-empty-state">
           {{ translate("No cycle counts found") }}
         </p>
         <ion-list-header v-if="cycleCounts.length">
@@ -157,7 +160,7 @@ import router from "@/router";
 import { useProductStore } from "@/store/productStore";
 import { loader } from "@/utils/uiUtils";
 
-const { filters, searchQuery, cycleCounts, total, loading, search, updateFilter, clearFilters, loadMoreCycleCounts, refreshList, buildFilterParams } = useCycleCountFind("closed");
+const { filters, searchQuery, cycleCounts, total, loading, syncError, search, updateFilter, clearFilters, loadMoreCycleCounts, refreshList, buildFilterParams } = useCycleCountFind("closed");
 
 const isFilterModalOpen = ref(false);
 

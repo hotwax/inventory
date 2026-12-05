@@ -32,7 +32,7 @@ export const INVENTORY_SEED_TABLES = [
 
 export const inventoryDb = defineAppDb({
   suffix: "InventoryDB",
-  version: 1,
+  version: 2,
   schema: mergeSchemas(
     commonSchema.pick(INVENTORY_SEED_TABLES),
     inventorySchema,

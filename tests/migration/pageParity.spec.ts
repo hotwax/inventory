@@ -102,13 +102,13 @@ const PORTED_VIEW_SPECS = [
     sourceApp: "inventory-count",
     sourcePath: "src/views/AssignedDetail.vue",
     targetPath: "src/views/cycle-count/AssignedDetail.vue",
-    requiredTokens: ["<SmartFilterSortBar", "<DynamicScroller", "<ProgressBar", "class=\"list-item count-item-rollup\""],
+    requiredTokens: ["<SmartFilterSortBar", "<DynamicScroller", "<ion-progress-bar", "class=\"list-item count-item-rollup\""],
   },
   {
     sourceApp: "inventory-count",
     sourcePath: "src/views/PendingReviewDetail.vue",
     targetPath: "src/views/cycle-count/PendingReviewDetail.vue",
-    requiredTokens: ["<SmartFilterSortBar", "<DynamicScroller", "<ProgressBar", "class=\"list-item count-item-rollup\"", "submitProductReview"],
+    requiredTokens: ["<SmartFilterSortBar", "<DynamicScroller", "<ion-progress-bar", "class=\"list-item count-item-rollup\"", "submitProductReview"],
   },
   {
     sourceApp: "inventory-count",

@@ -35,8 +35,11 @@
           @update:facility-ids="updateFilter('facilityIds', $event)"
         />
       </FindFilterCard>
+      <p v-if="syncError" role="status" class="empty-state">
+        {{ translate("Could not refresh cycle counts.") }}
+      </p>
       <ion-progress-bar v-if="loading" type="indeterminate" />
-      <p v-if="!loading && !cycleCounts?.length" class="empty-state" data-testid="assigned-empty-state">
+      <p v-if="!syncError && !loading && !cycleCounts?.length" class="empty-state" data-testid="assigned-empty-state">
         {{ translate("No cycle counts found") }}
       </p>
       <ion-list v-else class="find-results count-results" data-testid="assigned-list">
@@ -168,7 +171,7 @@ import { loader } from "@/utils/uiUtils";
 
 
 const seed = useSeedData();
-const { filters, searchQuery, cycleCounts, total, loading, search, updateFilter, clearFilters, loadMoreCycleCounts } = useCycleCountFind("assigned");
+const { filters, searchQuery, cycleCounts, total, loading, syncError, search, updateFilter, clearFilters, loadMoreCycleCounts } = useCycleCountFind("assigned");
 
 const productStore = useProductStore();
 

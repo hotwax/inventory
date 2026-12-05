@@ -30,8 +30,11 @@
           @update:facility-ids="updateFilter('facilityIds', $event)"
         />
       </FindFilterCard>
+      <p v-if="syncError" role="status" class="empty-state">
+        {{ translate("Could not refresh cycle counts.") }}
+      </p>
       <ion-progress-bar v-if="loading" type="indeterminate" />
-      <p v-if="!loading && !cycleCounts.length" class="empty-state" data-testid="pending-review-empty-state">
+      <p v-if="!syncError && !loading && !cycleCounts.length" class="empty-state" data-testid="pending-review-empty-state">
         {{ translate("No cycle counts found") }}
       </p>
       <ion-list class="find-results count-results" data-testid="pending-review-list">
@@ -88,7 +91,7 @@ import { useCycleCountFind } from "@/composables/useCycleCountFind";
 import router from "@/router"
 import { useProductStore } from "@/store/productStore";
 
-const { filters, searchQuery, cycleCounts, total, loading, search, updateFilter, clearFilters, loadMoreCycleCounts } = useCycleCountFind("pendingReview");
+const { filters, searchQuery, cycleCounts, total, loading, syncError, search, updateFilter, clearFilters, loadMoreCycleCounts } = useCycleCountFind("pendingReview");
 
 const productStore = useProductStore();
 const facilities = computed(() => productStore.facilities || []);

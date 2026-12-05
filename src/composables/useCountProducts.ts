@@ -1,4 +1,3 @@
-import { useProductCatalogStore } from "@/store/productCatalog";
 import { useProductStore } from "@/store/productStore";
 
 function resolveIdent(product: any, pref: string): string {
@@ -42,12 +41,5 @@ const secondaryId = (product?: any) => {
 };
 
 export function useCountProducts() {
-  const catalog = useProductCatalogStore();
-  async function getByIds(ids: string[]) {
-    await catalog.fetchProducts(ids);
-
-    return new Map(ids.filter(id => catalog.products[id]).map(id => [id, catalog.products[id]]));
-  }
-
-  return { getByIds, primaryId, secondaryId };
+  return { primaryId, secondaryId };
 }

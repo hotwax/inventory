@@ -1,26 +1,49 @@
-import { commonUtil } from "@common";
-import { onIonViewDidEnter } from "@ionic/vue";
+import { commonUtil, serviceState, useLiveEntity } from "@common";
+import { onIonViewDidLeave, onIonViewWillEnter } from "@ionic/vue";
+import { DateTime } from "luxon";
 import { computed, ref } from "vue";
-import { useInventoryCountRun } from "@/composables/useInventoryCountRun";
+import { activateSyncDomains, createSyncDomainOwner, deactivateSyncDomains } from "@/db/appDbSync";
+import { inventoryDb } from "@/db/inventoryDb";
 import { useUserStore } from "@/store/user";
+import type { CountQueue } from "@/types/cycleCount";
 
-const queueStatuses = {
-  assigned: "CYCLE_CNT_CREATED,CYCLE_CNT_IN_PRGS",
-  pendingReview: "CYCLE_CNT_CMPLTD",
-  closed: "CYCLE_CNT_CLOSED,CYCLE_CNT_CNCL",
-};
-
-export function useCycleCountFind(queue: keyof typeof queueStatuses) {
+export function useCycleCountFind(queue: CountQueue) {
   const profile = useUserStore();
-  const { getCycleCounts } = useInventoryCountRun();
   const filters = computed(() => profile.getListPageFilters(queue));
   const searchQuery = ref("");
-  const cycleCounts = ref<any[]>([]);
-  const total = ref(0);
-  const loading = ref(false);
   const pageSize = Number(import.meta.env.VITE_VIEW_SIZE) || 20;
-  let nextPage = 0;
-  let generation = 0;
+  const limit = ref(pageSize);
+  const owner = createSyncDomainOwner(queue);
+  onIonViewWillEnter(() => {
+    limit.value = pageSize;
+    void activateSyncDomains([{ name: "cycleCounts", args: { queue } }], owner);
+  });
+  onIonViewDidLeave(() => deactivateSyncDomains(owner));
+
+  const { records, hydrated } = useLiveEntity<any>(inventoryDb.tables.cycleCounts, { equals: { queue } });
+  const syncError = computed(() => serviceState.errors.cycleCounts || serviceState.errors.__start);
+  const loading = computed(() => !syncError.value && (!hydrated.value || (!records.value.length && !serviceState.syncedAt.cycleCounts)));
+  const matches = computed(() => {
+    const { status, countType, facilityIds, createdDateFrom, createdDateTo, closedDate, closedDateTo } = filters.value;
+    const term = searchQuery.value.trim().toLowerCase();
+    const start = (day: string) => DateTime.fromISO(day).startOf("day").toMillis();
+    const end = (day: string) => DateTime.fromISO(day).endOf("day").toMillis();
+    const createdFrom = createdDateFrom && start(createdDateFrom);
+    const createdTo = createdDateTo && end(createdDateTo);
+    const closedFrom = closedDate && start(closedDate);
+    const closedTo = closedDateTo && end(closedDateTo);
+
+    return records.value.filter(count =>
+      (!status || count.statusId === status) &&
+      (!countType || count.workEffortPurposeTypeId === countType) &&
+      (!facilityIds?.length || facilityIds.includes(count.facilityId)) &&
+      (!createdFrom || count.createdDate >= createdFrom) && (!createdTo || count.createdDate <= createdTo) &&
+      (!closedFrom || count.actualCompletionDate >= closedFrom) &&
+      (!closedTo || !count.actualCompletionDate || count.actualCompletionDate <= closedTo) &&
+      (!term || [count.workEffortName, count.workEffortId].some(value => value?.toLowerCase().includes(term)))).sort((a, b) => a.createdDate - b.createdDate || a.workEffortId.localeCompare(b.workEffortId));
+  });
+  const total = computed(() => matches.value.length);
+  const cycleCounts = computed(() => matches.value.slice(0, limit.value));
 
   function buildFilterParams() {
     const { status, countType, facilityIds, createdDateFrom, createdDateTo, closedDate, closedDateTo } = filters.value;
@@ -37,32 +60,13 @@ export function useCycleCountFind(queue: keyof typeof queueStatuses) {
     return params;
   }
 
-  async function fetchPage(pageIndex: number) {
-    const request = ++generation;
-    loading.value = true;
-    try {
-      const result = await getCycleCounts({
-        pageIndex, pageSize, statusId: queueStatuses[queue], statusId_op: "in", ...buildFilterParams(),
-      });
-      if(request !== generation) {return;}
-      cycleCounts.value = pageIndex ? cycleCounts.value.concat(result.cycleCounts) : result.cycleCounts;
-      total.value = Math.max(cycleCounts.value.length, Number(result.total) || 0);
-      nextPage = pageIndex + 1;
-    } finally {
-      if(request === generation) {loading.value = false;}
-    }
-  }
-
   function refreshList() {
-    return fetchPage(0);
+    limit.value = pageSize;
   }
 
   async function loadMoreCycleCounts(event: CustomEvent<void>) {
-    try {
-      if(!loading.value && cycleCounts.value.length < total.value) {await fetchPage(nextPage);}
-    } finally {
-      await (event.target as (HTMLElement & { complete(): Promise<void> })).complete();
-    }
+    limit.value += pageSize;
+    await (event.target as HTMLElement & { complete(): Promise<void> }).complete();
   }
 
   function search(value: string) {
@@ -86,7 +90,5 @@ export function useCycleCountFind(queue: keyof typeof queueStatuses) {
     return refreshList();
   }
 
-  onIonViewDidEnter(refreshList);
-
-  return { filters, searchQuery, cycleCounts, total, loading, search, updateFilter, clearFilters, refreshList, loadMoreCycleCounts, buildFilterParams };
+  return { filters, searchQuery, cycleCounts, total, loading, syncError, search, updateFilter, clearFilters, refreshList, loadMoreCycleCounts, buildFilterParams };
 }

@@ -7,4 +7,8 @@ for(const domain of appSyncDomains) {
   registerSyncDomain(domain);
 }
 
-exposeWorkerHarness((omsInstance) => inventoryDb.get(omsInstance));
+exposeWorkerHarness((omsInstance) => {
+  inventoryDb.setOmsInstanceResolver(() => omsInstance);
+
+  return inventoryDb.get(omsInstance);
+});

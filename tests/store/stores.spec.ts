@@ -40,7 +40,6 @@ vi.mock("@/db/appDbSync", () => ({
   syncNow: vi.fn(),
 }));
 
-import { useCountProducts } from "@/composables/useCountProducts";
 import { useOrderStore } from "@/store/order";
 import { useProductCatalogStore } from "@/store/productCatalog";
 import { useProductStore } from "@/store/productStore";
@@ -122,9 +121,9 @@ describe("Inventory Pinia stores", () => {
     const catalog = useProductCatalogStore();
     catalog.rememberProducts([{ productId: "A", sku: "sku-A" }]);
     mockQuery.mockResolvedValueOnce({ data: { response: { docs: [{ productId: "B", sku: "sku-B" }] } } });
-    const products = await useCountProducts().getByIds(["A", "B", "B"]);
+    await catalog.fetchProducts(["A", "B", "B"]);
     await catalog.fetchProducts(["B"]);
-    expect(products.get("B")).toBe(catalog.getProduct("B"));
+    expect(catalog.getProduct("B").sku).toBe("sku-B");
     expect(mockQuery).toHaveBeenCalledTimes(1);
     expect(mockQuery.mock.calls[0][0].json.params.rows).toBe(1);
   });

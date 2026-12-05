@@ -4,6 +4,7 @@
  */
 import type { SyncDomain } from "@common/db/types";
 import {
+  cycleCountProductSessionsDomain,
   cycleCountReviewDomain,
   cycleCountSessionsDomain,
   cycleCountsDomain,
@@ -64,6 +65,7 @@ export const DOMAIN = {
   cycleCounts: "cycleCounts",
   cycleCountSessions: "cycleCountSessions",
   cycleCountReview: "cycleCountReview",
+  cycleCountProductSessions: "cycleCountProductSessions",
   transferOrders: "transferOrders",
   transferOrderDetail: "transferOrderDetail",
   inventoryTransfers: "inventoryTransfers",
@@ -87,6 +89,7 @@ export const appSyncDomains: SyncDomain[] = [
   cycleCountsDomain,
   cycleCountSessionsDomain,
   cycleCountReviewDomain,
+  cycleCountProductSessionsDomain,
   transferOrderDomain,
   transferOrderDetailDomain,
   inventoryTransferDomain,

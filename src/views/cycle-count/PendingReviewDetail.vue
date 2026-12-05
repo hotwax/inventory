@@ -10,8 +10,11 @@
     </ion-header>
 
     <ion-content>
+      <p v-if="syncError" role="status" class="ion-padding">
+        {{ translate("Could not refresh cycle counts.") }}
+      </p>
       <template v-if="isLoading">
-        <ProgressBar :total-items="totalItems" :loaded-items="loadedItems" />
+        <ion-progress-bar type="indeterminate" />
       </template>
       <template v-else-if="workEffort">
         <div class="header">
@@ -83,14 +86,14 @@
             <ion-card data-testid="pending-review-detail-progress-card">
               <ion-item lines="none" data-testid="pending-review-detail-progress-item">
                 <ion-label data-testid="pending-review-detail-progress-label">
-                  {{ translate("Review progress", { progressRate: Math.floor((submittedItemsCount / totalItems) * 100)}) }}
+                  {{ translate("Review progress", { progressRate: Math.floor((submittedItemsCount / (totalItems || 1)) * 100)}) }}
                   <p data-testid="pending-review-detail-progress-subtitle">
                     {{ translate("submitted counts", { submittedItemsCount: submittedItemsCount, totalItems: totalItems }) }}
                   </p>
                 </ion-label>
               </ion-item>
               <ion-card-content data-testid="pending-review-detail-progress-content">
-                <ion-progress-bar :value="submittedItemsCount / totalItems" data-testid="pending-review-detail-progress-bar" />
+                <ion-progress-bar :value="submittedItemsCount / (totalItems || 1)" data-testid="pending-review-detail-progress-bar" />
               </ion-card-content>
             </ion-card>
             <ion-card data-testid="pending-review-detail-variance-card">
@@ -192,8 +195,7 @@
                               item.proposedVarianceQuantity,
                               'APPLIED',
                               item.quantityOnHand,
-                              item.quantity,
-                              item
+                              item.quantity
                             )
                           "
                         >
@@ -212,8 +214,7 @@
                               item.proposedVarianceQuantity,
                               'SKIPPED',
                               item.quantityOnHand,
-                              item.quantity,
-                              item
+                              item.quantity
                             )
                           "
                         >
@@ -553,14 +554,14 @@
 
 <script setup lang="ts">
 /* imports stay EXACTLY the same */
-import { commonUtil, logger, translate } from "@common";
+import { commonUtil, translate } from "@common";
 import {
   IonAccordion, IonAccordionGroup, IonAlert, IonAvatar, IonBackButton, IonBadge,
   IonButton, IonButtons, IonCard, IonCardContent, IonCheckbox, IonContent,
   IonFab, IonFabButton, IonFooter, IonHeader, IonIcon, IonInput, IonItem,
   IonLabel, IonList, IonListHeader, IonModal, IonPage, IonPopover, IonProgressBar,
   IonRadio, IonRadioGroup, IonSkeletonText, IonThumbnail,
-  IonTitle, IonToolbar, onIonViewDidEnter
+  IonTitle, IonToolbar
 } from "@ionic/vue";
 import {
   addCircleOutline, businessOutline, calendarClearOutline, checkmarkDoneOutline, closeOutline,
@@ -570,9 +571,8 @@ import { DateTime } from "luxon";
 import { computed, defineProps, ref } from "vue";
 import { DynamicScroller, DynamicScrollerItem } from "vue-virtual-scroller";
 import Image from "@/components/Image.vue";
-import ProgressBar from "@/components/ProgressBar.vue";
 import SmartFilterSortBar from "@/components/SmartFilterSortBar.vue";
-import { useCountProducts } from "@/composables/useCountProducts";
+import { useCycleCountDetail } from "@/composables/useCycleCountDetail";
 import { useInventoryCountImport } from "@/composables/useInventoryCountImport";
 import { useInventoryCountRun } from "@/composables/useInventoryCountRun";
 import router from "@/router";
@@ -586,12 +586,11 @@ const props = defineProps({
 });
 
 /* state */
-const aggregatedSessionItems = ref<any[]>([]);
+const { workEffort, countProducts, aggregatedSessionItems, sessions, getCountSessions, isLoading, syncError, firstCountedAt, lastCountedAt, totalItems, submittedItemsCount } = useCycleCountDetail(() => props.workEffortId);
 const filteredSessionItems = ref<any[]>([]);
-const selectedProductsReview = ref<any[]>([]);
-const sessions = ref();
+const selectedProductIds = ref<string[]>([]);
+const selectedProductsReview = computed(() => aggregatedSessionItems.value.filter(row => !row.decisionOutcomeEnumId && selectedProductIds.value.includes(row.productId),));
 
-const isLoading = ref(false);
 const isEditImportItemModalOpen = ref(false);
 const isSessionPopoverOpen = ref(false);
 const sessionPopoverEvent = ref<Event | null>(null);
@@ -602,19 +601,11 @@ const isBulkCloseModalOpen = ref(false);
 const isCloseAlertOpen = ref(false);
 const bulkAction = ref(null);
 
-const workEffort = ref<any>(null);
-const totalItems = ref(0);
-const loadedItems = ref(0);
-const submittedItemsCount = ref(0);
 
-const firstCountedAt = ref();
-const lastCountedAt = ref();
 const isRemoveSessionAlertOpen = ref(false);
 
 const userProfile = useUserStore();
-const countProducts = useCountProducts();
 
-const hydratedProductIds = new Set<string>();
 
 /* computed */
 const openItems = computed(() =>
@@ -641,26 +632,6 @@ function adjustEdit(delta: number) {
   editAdjustment.value = Math.max(0, result);
 }
 /* lifecycle */
-onIonViewDidEnter(async () => {
-  isLoading.value = true;
-  loadedItems.value = 0;
-
-  try {
-    const resp = await useInventoryCountRun().getProductReviewDetailCount({
-      workEffortId: props.workEffortId,
-    });
-    totalItems.value = resp?.data?.count || 0;
-  } catch {
-    totalItems.value = 0;
-  }
-
-  await getWorkEffortDetails();
-  if(workEffort.value) {
-    await getInventoryCycleCount();
-  }
-
-  isLoading.value = false;
-});
 
 /* PRODUCT SELECTION */
 function isSelected(product: any) {
@@ -668,15 +639,14 @@ function isSelected(product: any) {
 }
 
 function toggleSelectedForReview(product: any) {
-  const index = selectedProductsReview.value.findIndex((productReview) => productReview.productId === product.productId);
-  if(index === -1) {selectedProductsReview.value.push(product);} else {selectedProductsReview.value.splice(index, 1);}
+  if(isSelected(product)) {selectedProductIds.value = selectedProductIds.value.filter(id => id !== product.productId);} else {selectedProductIds.value.push(product.productId);}
 }
 
 function toggleSelectAll(isChecked: any) {
   if(isChecked) {
-    selectedProductsReview.value = filteredSessionItems.value.filter((item) => !item.decisionOutcomeEnumId);
+    selectedProductIds.value = filteredSessionItems.value.filter(item => !item.decisionOutcomeEnumId).map(item => item.productId);
   } else {
-    selectedProductsReview.value = [];
+    selectedProductIds.value = [];
   }
 }
 
@@ -722,7 +692,7 @@ async function saveEditImportItems() {
   try {
     const newTotal = newSessionTotal.value;
 
-    await useInventoryCountImport().updateSessionItem({
+    await useInventoryCountImport().updateSessionItem(props.workEffortId, selectedSession.value.productId, {
       inventoryCountImportId: selectedSession.value.inventoryCountImportId,
       items: [{
         ...selectedSession.value.importItems[0],
@@ -730,50 +700,10 @@ async function saveEditImportItems() {
       }],
     });
 
-    selectedSession.value.counted = newTotal;
-
-    const index = sessions.value.findIndex((session: any) => session.inventoryCountImportId === selectedSession.value.inventoryCountImportId);
-    if(index !== -1) {
-      sessions.value[index] = {
-        ...sessions.value[index],
-        counted: newTotal
-      };
-    }
-
-    const parent = selectedProductCountReview.value;
-
-    // recompute total counted from all sessions for this product
-    const headerTotal = sessions.value.reduce(
-      (sum: number, session: any) => sum + Number(session.counted || 0),
-      0
-    );
-
-    parent.quantity = headerTotal;
-    parent.proposedVarianceQuantity = headerTotal - parent.quantityOnHand;
-
-    const listIndex = filteredSessionItems.value.findIndex(sessionItem => sessionItem.productId === parent.productId);
-    if(listIndex !== -1) {
-      filteredSessionItems.value[listIndex] = {
-        ...filteredSessionItems.value[listIndex],
-        quantity: parent.quantity,
-        proposedVarianceQuantity: parent.proposedVarianceQuantity
-      };
-    }
-
-    const aggIndex = aggregatedSessionItems.value.findIndex(aggregatedItem => aggregatedItem.productId === parent.productId);
-    if(aggIndex !== -1) {
-      aggregatedSessionItems.value[aggIndex] = {
-        ...aggregatedSessionItems.value[aggIndex],
-        quantity: parent.quantity,
-        proposedVarianceQuantity: parent.proposedVarianceQuantity
-      };
-    }
-
     closeEditImportItemModal();
   } catch {
     commonUtil.showToast("Failed to update count");
   }
-  aggregatedSessionItems.value = [...aggregatedSessionItems.value];
   loader.dismiss();
 }
 
@@ -787,152 +717,19 @@ async function removeProductFromSession() {
       facilityId: workEffort.value.facilityId,
     });
 
-    await useInventoryCountImport().deleteSessionItem({
+    await useInventoryCountImport().deleteSessionItem(props.workEffortId, selectedSession.value.productId, {
       inventoryCountImportId: selectedSession.value.inventoryCountImportId,
       data: resp.data,
     });
-
-    const parent = selectedProductCountReview.value;
-    const removedSessionId = selectedSession.value.inventoryCountImportId;
-
-    sessions.value = sessions.value.filter((session: any) => session.inventoryCountImportId !== removedSessionId);
-
-    if(sessions.value.length > 0) {
-      const newTotal = sessions.value.reduce(
-        (sum: number, session: any) => sum + Number(session.counted || 0),
-        0
-      );
-
-      parent.quantity = newTotal;
-      parent.proposedVarianceQuantity = newTotal - parent.quantityOnHand;
-
-      const aggregatedIndex = aggregatedSessionItems.value.findIndex((item) => item.productId === parent.productId);
-      if(aggregatedIndex !== -1) {
-        aggregatedSessionItems.value[aggregatedIndex] = {
-          ...aggregatedSessionItems.value[aggregatedIndex],
-          quantity: parent.quantity,
-          proposedVarianceQuantity: parent.proposedVarianceQuantity,
-        };
-      }
-
-      const filterIndex = filteredSessionItems.value.findIndex((item) => item.productId === parent.productId);
-      if(filterIndex !== -1) {
-        filteredSessionItems.value[filterIndex] = {
-          ...filteredSessionItems.value[filterIndex],
-          quantity: parent.quantity,
-          proposedVarianceQuantity: parent.proposedVarianceQuantity,
-        };
-      }
-
-    } else {
-      aggregatedSessionItems.value = aggregatedSessionItems.value.filter((item) => item.productId !== parent.productId);
-      filteredSessionItems.value = filteredSessionItems.value.filter((item) => item.productId !== parent.productId);
-    }
 
     closeSessionPopover();
   } catch {
     commonUtil.showToast("Failed to remove item");
   }
-  aggregatedSessionItems.value = [...aggregatedSessionItems.value];
   loader.dismiss();
 }
 
 /* API CALLS */
-async function getWorkEffortDetails() {
-  const resp = await useInventoryCountRun().getWorkEffort({
-    workEffortId: props.workEffortId,
-  });
-  workEffort.value = resp?.data;
-}
-
-async function getInventoryCycleCount() {
-  let pageIndex = 0;
-  const pageSize = totalItems.value > 5000 ? 500 : 250;
-  let hasMore = true;
-
-  try {
-    while(hasMore) {
-      const resp = await useInventoryCountRun().getCycleCount({
-        workEffortId: props.workEffortId,
-        pageSize,
-        pageIndex,
-      });
-
-      if(!resp?.data?.length) {break;}
-
-      aggregatedSessionItems.value.push(...resp.data);
-
-      loadedItems.value = aggregatedSessionItems.value.length;
-
-      if(resp.data.length < pageSize) {
-        hasMore = false;
-        break;
-      }
-      pageIndex++;
-    }
-
-    if(aggregatedSessionItems.value.length) {
-      const minTimes = aggregatedSessionItems.value.map((item) => item.minLastUpdatedAt);
-      const maxTimes = aggregatedSessionItems.value.map((item) => item.maxLastUpdatedAt);
-
-      firstCountedAt.value = Math.min(...minTimes);
-      lastCountedAt.value = Math.max(...maxTimes);
-    }
-
-    submittedItemsCount.value = aggregatedSessionItems.value.filter((item) => item.decisionOutcomeEnumId).length;
-    filteredSessionItems.value = [...aggregatedSessionItems.value].sort((predecessor, successor) =>
-      (predecessor.internalName || "").localeCompare(successor.internalName || ""));
-    scheduleProductHydration(aggregatedSessionItems.value);
-  } catch {
-    aggregatedSessionItems.value = [];
-    filteredSessionItems.value = [];
-  }
-}
-
-function scheduleProductHydration(items: any[]) {
-  if(!items?.length) {return;}
-  hydrateProductsForItems(items);
-}
-
-async function hydrateProductsForItems(items: any[]) {
-  const productIds = [...new Set(items
-    .filter((item: any) => item.productId && !item.product)
-    .map((item: any) => item.productId))].filter((id) => !hydratedProductIds.has(id));
-
-  if(!productIds.length) {return;}
-
-  productIds.forEach((id) => hydratedProductIds.add(id));
-  try {
-    const productsById = await countProducts.getByIds(productIds);
-    items.forEach((item: any) => {
-      const product = productsById.get(item.productId);
-      if(product) {
-        item.product = product;
-        item.primaryId = countProducts.primaryId(product);
-        item.secondaryId = countProducts.secondaryId(product);
-      }
-    });
-    productIds.forEach((id) => {
-      if(!productsById.has(id)) {hydratedProductIds.delete(id);}
-    });
-  } catch (error) {
-    logger.warn("Failed to hydrate products in PendingReviewDetail", error);
-    productIds.forEach((id) => hydratedProductIds.delete(id));
-  }
-}
-
-async function getCountSessions(productId: any) {
-  sessions.value = null;
-  try {
-    const resp = await useInventoryCountRun().getSessionsCount({
-      workEffortId: props.workEffortId,
-      productId,
-    });
-    sessions.value = resp?.data || [];
-  } catch {
-    sessions.value = [];
-  }
-}
 
 /* REVIEW SUBMISSION */
 async function submitSingleProductReview(
@@ -940,8 +737,7 @@ async function submitSingleProductReview(
   variance: any,
   outcome: any,
   systemQ: any,
-  countedQ: any,
-  item: any
+  countedQ: any
 ) {
   await loader.present("Submitting...");
   try {
@@ -962,12 +758,10 @@ async function submitSingleProductReview(
       inventoryCountProductsList: body,
     });
 
-    item.decisionOutcomeEnumId = outcome;
-    submittedItemsCount.value++;
+
   } catch {
     commonUtil.showToast("Error submitting review");
   }
-  aggregatedSessionItems.value = [...aggregatedSessionItems.value];
   loader.dismiss();
 }
 
@@ -995,24 +789,15 @@ async function submitSelectedProductReviews(outcome: any) {
         inventoryCountProductsList: batch,
       });
 
-      const processedIds = batch.map((batch) => batch.productId);
 
-      filteredSessionItems.value.forEach((item) => {
-        if(processedIds.includes(item.productId)) {
-          item.decisionOutcomeEnumId = outcome;
-        }
-      });
-
-      submittedItemsCount.value += batch.length;
     }
 
-    selectedProductsReview.value = [];
+    selectedProductIds.value = [];
 
     commonUtil.showToast("Submitted successfully");
   } catch {
     commonUtil.showToast("Some items failed");
   }
-  aggregatedSessionItems.value = [...aggregatedSessionItems.value];
 
   loader.dismiss();
 }
@@ -1077,20 +862,13 @@ async function performBulkCloseAction() {
         inventoryCountProductsList: batch,
       });
 
-      const ids = batch.map((batch) => batch.productId);
 
-      aggregatedSessionItems.value.forEach((item) => {
-        if(ids.includes(item.productId)) {item.decisionOutcomeEnumId = bulkAction.value;}
-      });
-
-      submittedItemsCount.value += batch.length;
     }
 
     await closeCycleCount();
   } catch {
     commonUtil.showToast("Bulk action failed");
   }
-  aggregatedSessionItems.value = [...aggregatedSessionItems.value];
   loader.dismiss();
 }
 

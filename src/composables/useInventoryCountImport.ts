@@ -1,5 +1,6 @@
-import { api } from "@common";
+import { api, commonUtil } from "@common";
 import Papa from "papaparse";
+import { refreshAfterMutation } from "@/db/appDbSync";
 import { getUploadFileParamName } from "@/utils/uiUtils";
 
 const bulkUploadInventoryCounts = (payload: any): Promise<any> => {
@@ -49,20 +50,35 @@ const getSessionItemsByImportId = (params: any): Promise<any> => {
   });
 };
 
-const updateSessionItem = (params: any): Promise<any> => {
-  return api({
+async function refreshCountSession(workEffortId: string, productId: string) {
+  await Promise.all([
+    refreshAfterMutation("cycleCountReview", { workEffortId }),
+    refreshAfterMutation("cycleCountProductSessions", { workEffortId, productId }),
+  ]).catch(() => commonUtil.showToast("Saved. Could not refresh cycle counts."));
+}
+
+const updateSessionItem = async (workEffortId: string, productId: string, params: any): Promise<any> => {
+  const response = await api({
     url: `inventory-cycle-count/cycleCounts/sessions/${params.inventoryCountImportId}/items`,
     method: "PUT",
     data: params,
   });
+  if(commonUtil.hasError(response)) {throw response.data;}
+  await refreshCountSession(workEffortId, productId);
+
+  return response;
 };
 
-const deleteSessionItem = (params: any): Promise<any> => {
-  return api({
+const deleteSessionItem = async (workEffortId: string, productId: string, params: any): Promise<any> => {
+  const response = await api({
     url: `inventory-cycle-count/cycleCounts/sessions/${params.inventoryCountImportId}/items`,
     method: "DELETE",
     data: params.data,
   });
+  if(commonUtil.hasError(response)) {throw response.data;}
+  await refreshCountSession(workEffortId, productId);
+
+  return response;
 };
 
 const getServiceJobDetail = (jobName: string) => {

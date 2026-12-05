@@ -4,11 +4,11 @@ import { INVENTORY_SEED_TABLES, inventoryDb } from "@/db/inventoryDb";
 import { inventorySchema } from "@/db/inventorySchema";
 
 describe("inventory database schema and declaration", () => {
-  it("picks 20 seed tables and declares 19 app-own tables for 39 total stores", () => {
+  it("picks 20 seed tables and declares 20 app-own tables for 40 total stores", () => {
     expect(INVENTORY_SEED_TABLES.length).toBe(20);
     expect(inventoryDb.frameworkTables.size).toBe(20);
-    expect(Object.keys(inventorySchema.entities).length).toBe(19);
-    expect(inventoryDb.tableNames.length).toBe(39);
+    expect(Object.keys(inventorySchema.entities).length).toBe(20);
+    expect(inventoryDb.tableNames.length).toBe(40);
   });
 
   it("names the database per OMS instance and rejects blank OMS ids", () => {

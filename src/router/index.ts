@@ -1,6 +1,6 @@
 import { Login, commonUtil, translate, useAuth } from "@common";
 import { createRouter, createWebHistory } from "@ionic/vue-router";
-import type { RouteRecordRaw } from "vue-router";
+import type { RouteLocationNormalized, RouteRecordRaw } from "vue-router";
 import { Actions } from "@/authorization/actions";
 import { useUserStore } from "@/store/user";
 
@@ -32,8 +32,10 @@ const TransferDiscrepancies = () => import("@/views/transfers/TransferDiscrepanc
 const Inventory = () => import("@/views/inventory/Inventory.vue");
 const InventoryDetail = () => import("@/views/inventory/InventoryDetail.vue");
 
-const authGuard = () => {
+const authGuard = (to: RouteLocationNormalized) => {
   if(!useAuth().isAuthenticated.value) {
+    localStorage.setItem("requestedPagePath", to.path);
+
     return { path: "/login" };
   }
 };
@@ -44,10 +46,9 @@ const loginGuard = () => {
   }
 };
 
-const requirePermission = (permissionId: string) => () => {
-  if(!useAuth().isAuthenticated.value) {
-    return { path: "/login" };
-  }
+const requirePermission = (permissionId: string) => (to: RouteLocationNormalized) => {
+  const login = authGuard(to);
+  if(login) {return login;}
   if(!useUserStore().hasPermission(permissionId)) {
     commonUtil.showToast(translate("You do not have permission to view this page."));
 

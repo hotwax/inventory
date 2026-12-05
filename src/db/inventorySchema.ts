@@ -13,6 +13,8 @@ export const inventorySchema = defineSchema({
       workEffortId: "text",
       workEffortName: "text",
       workEffortPurposeTypeId: "text",
+      queue: "text",
+      createdByUserLogin: "text",
       statusId: "text",
       currentStatusId: "text",
       facilityId: "text",
@@ -27,7 +29,7 @@ export const inventorySchema = defineSchema({
       totalItems: "count",
       sessionsCount: "count",
     },
-    indexes: ["statusId", "facilityId", "createdDate", "lastUpdatedStamp"],
+    indexes: ["queue", "statusId", "facilityId", "createdDate", "lastUpdatedStamp"],
   }),
 
   // 2. Cycle Count sessions per work effort (InventoryCountImport)
@@ -84,6 +86,14 @@ export const inventorySchema = defineSchema({
       decisionStatusId: "text",
       quantityOnHand: "count",
       proposedVarianceQuantity: "count",
+      detailImageUrl: "text",
+      quantity: "count",
+      price: "count",
+      varianceQuantity: "count",
+      systemQuantity: "count",
+      countedQuantity: "count",
+      systemQuantityOnHand: "count",
+      minLastUpdatedAt: "date",
       absProposedVarianceQuantity: "count",
       extendedUnitCost: "count",
       extendedPrice: "count",
@@ -92,6 +102,16 @@ export const inventorySchema = defineSchema({
       dueDate: "date",
     },
     indexes: ["workEffortId", "facilityId", "decisionStatusId", "maxLastUpdatedAt"],
+  }),
+
+  cycleCountProductSessions: defineEntity({
+    primaryKey: "workEffortId, productId, inventoryCountImportId",
+    fields: {
+      workEffortId: "text", productId: "text", inventoryCountImportId: "text",
+      countImportName: "text", counted: "count", createdDate: "date", lastUpdatedAt: "date",
+      uploadedByUserLogin: "text", statusId: "text",
+    },
+    indexes: ["[workEffortId+productId]"],
   }),
 
   // 5. Transfer Orders header list

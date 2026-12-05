@@ -9,8 +9,11 @@
 
     <ion-content>
       <template v-if="isLoading">
+        <p v-if="syncError" role="status" class="ion-padding">
+          {{ translate("Could not refresh cycle counts.") }}
+        </p>
         <div v-if="isLoading" class="loading-overlay">
-          <ProgressBar :total-items="totalItems" :loaded-items="loadedItems" />
+          <ion-progress-bar type="indeterminate" />
         </div>
       </template>
       <template v-else-if="workEffort">
@@ -70,14 +73,14 @@
             <ion-card data-testid="closed-detail-review-progress-card">
               <ion-item lines="none" data-testid="closed-detail-review-progress-item">
                 <ion-label data-testid="closed-detail-review-progress-label">
-                  {{ translate("Review progress", { progressRate: Math.floor((submittedItemsCount / totalItems) * 100)}) }}
+                  {{ translate("Review progress", { progressRate: Math.floor((submittedItemsCount / (totalItems || 1)) * 100)}) }}
                   <p data-testid="closed-detail-review-progress-stats">
                     {{ translate("submitted counts", { submittedItemsCount: submittedItemsCount, totalItems: totalItems }) }}
                   </p>
                 </ion-label>
               </ion-item>
               <ion-card-content data-testid="closed-detail-review-progress-content">
-                <ion-progress-bar :value="submittedItemsCount / totalItems" data-testid="closed-detail-review-progress-bar" />
+                <ion-progress-bar :value="submittedItemsCount / (totalItems || 1)" data-testid="closed-detail-review-progress-bar" />
               </ion-card-content>
             </ion-card>
             <ion-card data-testid="closed-detail-overall-variance-card">
@@ -227,17 +230,16 @@
 </template>
 
 <script setup lang="ts">
-import { commonUtil, logger, translate } from "@common"
-import { IonAccordion, IonAccordionGroup, IonAvatar, IonBackButton, IonBadge, IonCard, IonCardContent, IonContent, IonDatetime, IonDatetimeButton, IonHeader, IonIcon, IonItem, IonLabel, IonList, IonModal, IonNote, IonPage, IonProgressBar, IonSkeletonText, IonThumbnail, IonTitle, IonToolbar, onIonViewDidEnter } from "@ionic/vue";
+import { commonUtil, translate } from "@common"
+import { IonAccordion, IonAccordionGroup, IonAvatar, IonBackButton, IonBadge, IonCard, IonCardContent, IonContent, IonDatetime, IonDatetimeButton, IonHeader, IonIcon, IonItem, IonLabel, IonList, IonModal, IonNote, IonPage, IonProgressBar, IonSkeletonText, IonThumbnail, IonTitle, IonToolbar } from "@ionic/vue";
 import { businessOutline, calendarClearOutline, personCircleOutline } from "ionicons/icons";
 import { DateTime } from "luxon";
 import { computed, defineProps, ref } from "vue";
 import { DynamicScroller, DynamicScrollerItem } from "vue-virtual-scroller";
 import Image from "@/components/Image.vue";
-import ProgressBar from "@/components/ProgressBar.vue"
+
 import SmartFilterSortBar from "@/components/SmartFilterSortBar.vue";
-import { useCountProducts } from "@/composables/useCountProducts";
-import { useInventoryCountRun } from "@/composables/useInventoryCountRun";
+import { useCycleCountDetail } from "@/composables/useCycleCountDetail";
 import { useProductStore } from "@/store/productStore";
 import { useUserStore } from "@/store/user";
 
@@ -245,153 +247,11 @@ const props = defineProps({
   workEffortId: { type: String, required: true }
 })
 
-const totalItems = ref(0)
-const loadedItems = ref(0)
-const aggregatedSessionItems = ref<any[]>([]);
+const { workEffort, countProducts, aggregatedSessionItems, sessions, getCountSessions, isLoading, syncError, firstCountedAt, lastCountedAt, totalItems, submittedItemsCount } = useCycleCountDetail(() => props.workEffortId);
 const filteredSessionItems = ref<any[]>([]);
-const submittedItemsCount = ref(0);
 const overallFilteredVarianceQtyProposed = computed(() => filteredSessionItems.value.reduce((sum, item) => sum + item.proposedVarianceQuantity, 0));
 
-onIonViewDidEnter(async () => {
-  isLoading.value = true;
-  loadedItems.value = 0
-  try {
-    const resp = await useInventoryCountRun().getProductReviewDetailCount({ workEffortId: props.workEffortId })
-    if(resp?.status === 200) {
-      totalItems.value = resp.data.count || 0
-    } else {
-      logger.error("Error fetching total items:", resp)
-    }
-  } catch (error) {
-    logger.error("Error fetching total items:", error)
-  }
-
-  await getWorkEffortDetails();
-  if(workEffort.value) {
-    await getInventoryCycleCount()
-  }
-  isLoading.value = false;
-})
-
-const isLoading = ref(false);
-const workEffort = ref();
-
-const firstCountedAt = ref();
-const lastCountedAt = ref();
-
 const userProfile = useUserStore();
-const countProducts = useCountProducts();
-
-const hydratedProductIds = new Set<string>();
-
-async function getWorkEffortDetails() {
-  const workEffortResp = await useInventoryCountRun().getWorkEffort({ workEffortId: props.workEffortId });
-  if(workEffortResp && workEffortResp.status === 200 && workEffortResp) {
-    workEffort.value = workEffortResp.data;
-  } else {
-    commonUtil.showToast(translate("Something Went Wrong"));
-    logger.error("Error getting the Cycle Count Details", workEffortResp);
-  }
-}
-
-const sessions = ref();
-
-async function getCountSessions(productId: any) {
-  sessions.value = null;
-  try {
-    const resp = await useInventoryCountRun().getSessionsCount({
-      workEffortId: props.workEffortId,
-      productId
-    });
-
-    if(resp && resp.status && resp.data && resp.data.length) {
-      sessions.value = resp.data;
-    } else {
-      throw resp.data;
-    }
-  } catch (error) {
-    sessions.value = [];
-    logger.error("Error getting sessions for this product: ", error);
-    commonUtil.showToast(translate("Something Went Wrong"));
-  }
-}
-
-async function getInventoryCycleCount() {
-  let pageIndex = 0;
-  let pageSize = 250;
-  if(totalItems.value > 5000) {
-    pageSize = 500;
-  }
-  let hasMore = true;
-  try {
-    while(hasMore) {
-      const resp = await useInventoryCountRun().getCycleCount({
-        workEffortId: props.workEffortId,
-        pageSize,
-        pageIndex,
-      });
-      if(resp && resp.status === 200 && resp.data?.length) {
-        aggregatedSessionItems.value.push(...resp.data);
-        if(resp.data.length < pageSize) {
-          hasMore = false;
-        } else {
-          pageIndex++;
-        }
-      } else {
-        hasMore = false;
-      }
-      loadedItems.value = aggregatedSessionItems.value.length;
-
-    }
-    if(aggregatedSessionItems.value.length > 0) {
-      const minTimes = aggregatedSessionItems.value.map(i => i.minLastUpdatedAt);
-      const maxTimes = aggregatedSessionItems.value.map(i => i.maxLastUpdatedAt);
-
-      firstCountedAt.value = Math.min(...minTimes);
-      lastCountedAt.value = Math.max(...maxTimes);
-    }
-    submittedItemsCount.value = aggregatedSessionItems.value.filter(item => item.decisionOutcomeEnumId).length;
-    filteredSessionItems.value = [...aggregatedSessionItems.value].sort((a, b) =>
-      (a.internalName || "").localeCompare(b.internalName || ""));
-    scheduleProductHydration(aggregatedSessionItems.value);
-  } catch (error) {
-    logger.error("Error fetching all cycle count records:", error);
-    commonUtil.showToast(translate("Something Went Wrong"));
-    aggregatedSessionItems.value = [];
-  }
-}
-
-function scheduleProductHydration(items: any[]) {
-  if(!items?.length) {return;}
-  hydrateProductsForItems(items);
-}
-
-async function hydrateProductsForItems(items: any[]) {
-  const productIds = [...new Set(items
-    .filter((item: any) => item.productId && !item.product)
-    .map((item: any) => item.productId))].filter((id) => !hydratedProductIds.has(id));
-
-  if(!productIds.length) {return;}
-
-  productIds.forEach((id) => hydratedProductIds.add(id));
-  try {
-    const productsById = await countProducts.getByIds(productIds);
-    items.forEach((item: any) => {
-      const product = productsById.get(item.productId);
-      if(product) {
-        item.product = product;
-        item.primaryId = countProducts.primaryId(product);
-        item.secondaryId = countProducts.secondaryId(product);
-      }
-    });
-    productIds.forEach((id) => {
-      if(!productsById.has(id)) {hydratedProductIds.delete(id);}
-    });
-  } catch (error) {
-    logger.warn("Failed to hydrate products in ClosedDetail", error);
-    productIds.forEach((id) => hydratedProductIds.delete(id));
-  }
-}
 
 function stopAccordianEventProp(event: Event) {
   event.stopPropagation();

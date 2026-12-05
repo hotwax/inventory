@@ -156,7 +156,7 @@ import {
 } from "@ionic/vue";
 
 import { checkmarkDoneOutline, closeOutline } from "ionicons/icons";
-import { computed, defineEmits, defineProps, onMounted, reactive, ref } from "vue";
+import { computed, defineEmits, defineProps, reactive, ref, watch } from "vue";
 import { useCountProducts } from "@/composables/useCountProducts";
 import { useUserStore } from "@/store/user";
 
@@ -323,9 +323,7 @@ function updateFilter(key, value) {
   applyFilters();
 }
 
-onMounted(() => {
-  applyFilters();
-});
+watch(() => props.items, applyFilters, { immediate: true });
 
 function handleComplianceChange(value) {
   if(value === "configure") {

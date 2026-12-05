@@ -1,4 +1,6 @@
 {
+  "Could not refresh cycle counts.": "Could not refresh cycle counts.",
+  "Saved. Could not refresh cycle counts.": "Saved. Could not refresh cycle counts.",
   "{shown} of {count} matching counts": "{shown} of {count} matching counts",
   "Search by transfer ID": "Search by transfer ID",
   "Search by count name or ID": "Search by count name or ID",
