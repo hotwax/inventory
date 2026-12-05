@@ -23,8 +23,8 @@
             <p>{{ catalog.secondaryIdentifier(product) }}</p>
           </ion-label>
           <ion-icon v-if="isProductInOrder(product.productId)" color="success" :icon="checkmarkCircle" :data-testid="`add-product-in-order-${product.productId}`" />
-          <ion-button v-else :data-testid="`add-product-btn-${product.productId}`" fill="outline" :disabled="pendingProductIds.has(product.productId)" @click="addProduct(product)">
-            {{ pendingProductIds.has(product.productId) ? translate("Adding...") : translate("Add to order") }}
+          <ion-button v-else :data-testid="`add-product-btn-${product.productId}`" fill="outline" :disabled="pendingProductIds?.has(product.productId)" @click="addProduct(product)">
+            {{ pendingProductIds?.has(product.productId) ? translate("Adding...") : translate("Add to order") }}
           </ion-button>
         </ion-item>
       </ion-list>
@@ -59,7 +59,7 @@ import { useProductCatalogStore } from "@/store/productCatalog";
 const props = defineProps<{
   query?: string;
   addProduct: (product: any) => void;
-  pendingProductIds: Set<string>;
+  pendingProductIds?: Set<string>;
   isProductInOrder: (productId: string) => boolean;
 }>();
 const catalog = useProductCatalogStore();

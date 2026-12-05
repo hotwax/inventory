@@ -61,7 +61,7 @@ test("a transfer order opens its facility cards and product lines", async ({ pag
   await expect(detail.getByTestId(/^order-item-row-/).first()).toBeVisible();
 });
 
-test("a draft transfer searches existing products without saving the order", async ({ page }) => {
+test("a draft transfer books stock from its selected origin without saving the order", async ({ page, isMobile }) => {
   await page.goto("/transfers/inventory");
   const productLabel = page.locator(".inventory-transfer ion-item ion-label").first();
   await expect(productLabel).toBeVisible();
@@ -70,6 +70,37 @@ test("a draft transfer searches existing products without saving the order", asy
   const search = page.getByTestId("create-order-add-product-input").locator("input");
   await search.fill(productId);
   await expect(page.getByTestId("create-order-add-product-btn")).toBeVisible();
+  await page.getByTestId("create-order-add-product-btn").click();
   await search.fill("");
   await expect(page.getByTestId("create-order-add-product-btn")).toBeHidden();
+  const line = page.locator(".list-item").filter({ has: page.locator("input[type=number]") });
+  const quantity = line.locator("input[type=number]");
+  await expect(line).toHaveCount(1);
+  await page.getByTestId("create-order-origin-assign-btn").click();
+  const facility = page.getByTestId(/^facility-filter-radio-/).first();
+  await facility.click();
+  const stock = page.waitForResponse(response => {
+    const url = new URL(response.url());
+
+    return url.pathname.endsWith("/getInventoryAvailableByFacility") && url.searchParams.get("productId") === productId;
+  });
+  await page.getByTestId("multi-facility-apply").click();
+  const { qoh, atp } = await (await stock).json();
+  for(const [action, available] of [["qoh", qoh], ["atp", atp]]) {
+    await quantity.fill("17");
+    await line.locator("ion-button").click();
+    await page.getByTestId(`order-item-action-book-${action}`).click();
+    await expect(quantity).toHaveValue(String(Math.max(0, Number(available))));
+  }
+  if(!isMobile) {
+    await line.locator("ion-checkbox").click();
+    await page.getByRole("button", { name: "Custom Qty" }).click();
+    const alert = page.locator("ion-alert");
+    await alert.locator("input").fill("3");
+    await alert.getByRole("button", { name: "Save" }).click();
+    await expect(quantity).toHaveValue("3");
+  }
+  await line.locator("ion-button").click();
+  await page.getByTestId("order-item-action-remove").click();
+  await expect(page.getByTestId("create-order-empty")).toBeVisible();
 });

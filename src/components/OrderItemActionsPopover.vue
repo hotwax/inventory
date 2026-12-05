@@ -23,7 +23,7 @@ import { IonContent, IonItem, IonList, IonListHeader, popoverController } from "
 import { defineProps } from "vue";
 import { useProductCatalogStore } from "@/store/productCatalog";
 
-defineProps<{ item: Record<string, any> }>();
+defineProps<{ item?: Record<string, any> }>();
 const catalog = useProductCatalogStore();
 
 function handleItemAction(action: string) {

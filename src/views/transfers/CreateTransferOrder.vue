@@ -28,7 +28,7 @@
             <ion-item>
               <ion-icon slot="start" :icon="storefrontOutline" />
               <ion-select v-model="currentOrder.productStoreId" data-testid="create-order-store-select" value="" :label="translate('Product Store')" :placeholder="translate('Select')" interface="popover" @ion-change="productStoreUpdated()">
-                <ion-select-option v-for="store in stores" :key="store.productStoreId" :value="store.productStoreId">
+                <ion-select-option v-for="store in productStore.productStores" :key="store.productStoreId" :value="store.productStoreId">
                   {{ store.storeName ? store.storeName : store.productStoreId }}
                 </ion-select-option>
               </ion-select>
@@ -145,7 +145,7 @@
                   </p>
                   {{ searchedProduct.internalName || searchedProduct.sku || searchedProduct.productId }}
                 </ion-label>
-                <ion-button slot="end" data-testid="create-order-add-product-btn" :disabled="pendingProductIds.has(searchedProduct.productId)" size="default" fill="clear" :color="isProductAvailableInOrder(searchedProduct.productId) ? 'success' : 'primary'" @click="addProductToOrder(searchedProduct)">
+                <ion-button slot="end" data-testid="create-order-add-product-btn" :disabled="isProductAvailableInOrder(searchedProduct.productId)" size="default" fill="clear" :color="isProductAvailableInOrder(searchedProduct.productId) ? 'success' : 'primary'" @click="addProductToOrder(searchedProduct)">
                   <ion-icon slot="icon-only" :icon="isProductAvailableInOrder(searchedProduct.productId) ? checkmarkCircle : addCircleOutline" />
                 </ion-button>
               </ion-item>
@@ -163,26 +163,26 @@
           <template v-if="currentOrder.items?.length">
             <div class="list-item ion-padding-vertical">
               <ion-item lines="none" class="item-qty-actions" style="grid-column: span 2;">
-                <ion-button fill="outline" color="medium" @click="updateBulkOrderItemQuantity('bookQOH')">
+                <ion-button fill="outline" color="medium" @click="updateQuantities('bookQOH')">
                   {{ translate("Book QoH") }}
                 </ion-button>
-                <ion-button fill="outline" color="medium" @click="updateBulkOrderItemQuantity('bookATP')">
+                <ion-button fill="outline" color="medium" @click="updateQuantities('bookATP')">
                   {{ translate("Book ATP") }}
                 </ion-button>
-                <ion-button fill="outline" color="medium" @click="updateBulkOrderItemQuantity('customQty')">
+                <ion-button fill="outline" color="medium" @click="updateQuantities('customQty')">
                   {{ translate("Custom Qty") }}
                 </ion-button>
               </ion-item>
               <div />
               <div class="tablet">
-                <ion-checkbox :model-value="isEligibleForBulkAction()" @ion-change="toggleBulkSelection($event.detail.checked)" />
+                <ion-checkbox :checked="selectedItems.length === currentOrder.items.length" :indeterminate="selectedItems.length > 0 && selectedItems.length < currentOrder.items.length" @ion-change="toggleBulkSelection($event.detail.checked)" />
               </div>
-              <ion-button slot="end" fill="clear" color="medium" :disabled="!isEligibleForBulkAction()" @click="openOrderItemActionsPopover($event, null, true)">
+              <ion-button slot="end" fill="clear" color="medium" :disabled="!selectedItems.length" @click="openOrderItemActionsPopover($event)">
                 <ion-icon slot="icon-only" :icon="ellipsisVerticalOutline" />
               </ion-button>
             </div>
 
-            <div v-for="(item, index) in currentOrder.items" :key="index" class="list-item">
+            <div v-for="item in currentOrder.items" :key="item.productId" class="list-item">
               <ion-item lines="none">
                 <ion-thumbnail slot="start">
                   <Image :src="catalog.getProduct(item.productId)?.mainImageUrl" />
@@ -216,7 +216,7 @@
       </div>
 
       <ion-fab slot="fixed" vertical="bottom" horizontal="end">
-        <ion-fab-button data-testid="create-order-submit-btn" @click="createOrder()">
+        <ion-fab-button data-testid="create-order-submit-btn" :disabled="submitting" @click="createOrder()">
           <ion-icon :icon="checkmarkDoneOutline" />
         </ion-fab-button>
       </ion-fab>
@@ -229,14 +229,13 @@ import { commonUtil, emitter, logger, translate } from "@common";
 import { IonBackButton, IonButton, IonButtons, IonCard, IonCardHeader, IonCardTitle, IonCheckbox, IonChip, IonContent, IonDatetime, IonFab, IonFabButton, IonHeader, IonIcon, IonInput, IonItem, IonLabel, IonList, IonModal, IonPage, IonSelect, IonSelectOption, IonSpinner, IonThumbnail, IonTitle, IonToolbar, alertController, modalController, onIonViewDidEnter, popoverController } from "@ionic/vue";
 import { addCircleOutline, checkmarkCircle, checkmarkDoneOutline, downloadOutline, ellipsisVerticalOutline, informationCircleOutline, listOutline, sendOutline, storefrontOutline } from "ionicons/icons";
 import { DateTime } from "luxon";
-import { computed, ref } from "vue";
+import { computed, reactive, ref } from "vue";
 import Actions from "@/authorization/actions";
 import AddProductModal from "@/components/AddProductModal.vue";
 import Image from "@/components/Image.vue";
 import OrderItemActionsPopover from "@/components/OrderItemActionsPopover.vue";
 import { useOrderProductSearch } from "@/composables/useOrderProductSearch";
 import router from "@/router";
-// Merged emitter into @common import above
 import { statusFlows, useOrderStore } from "@/store/order";
 import { useProductCatalogStore } from "@/store/productCatalog";
 import { useProductStore } from "@/store/productStore";
@@ -252,8 +251,7 @@ const utilStore = useUtilStore();
 
 const { keyword: queryString, products, total: productSearchCount, loading: isSearchingProduct } = useOrderProductSearch("", 1);
 const searchedProduct = computed(() => products.value[0]);
-const pendingProductIds = ref(new Set<string>());
-const stores = ref([]) as any;
+const submitting = ref(false);
 const dateTimeModalOpen = ref(false);
 const selectedDateFilter = ref("");
 const currencyUom = ref("");
@@ -281,11 +279,11 @@ const currentOrder = ref<{
   shipDate: "",
   deliveryDate: ""
 });
+const selectedItems = computed(() => currentOrder.value.items.filter(item => item.isChecked));
 const facilities = ref<any[]>([])
 onIonViewDidEnter(async () => {
   emitter.emit("presentLoader")
-  stores.value = useProductStore().productStores
-  const currentProductStoreId = (useProductStore().currentProductStore as any)?.productStoreId || "";
+  const currentProductStoreId = productStore.currentProductStore?.productStoreId || "";
   currentOrder.value.productStoreId = currentProductStoreId
 
   const facilityPromise = productStore.productStoreFacilities?.length
@@ -322,31 +320,11 @@ async function fetchProductStoreDetails(productStoreId: string) {
   }
 }
 
-async function addProductToOrder(prod: any) {
-  if(!prod?.productId) {return;}
-  if(pendingProductIds.value.has(prod.productId)) {return;}
-  if(isProductAvailableInOrder(prod.productId)) {return;}
-
-  pendingProductIds.value.add(prod.productId);
-
-  let newProduct = {
-    productId: prod.productId,
-    sku: prod.sku,
-    quantity: 0,
-    isChecked: false,
-  } as any;
-
-  try {
-    const stock = await fetchStock(newProduct.productId);
-    if(stock?.qoh || stock?.qoh === 0) {
-      newProduct = { ...newProduct, qoh: stock.qoh, atp: stock.atp };
-    }
-    currentOrder.value.items.push(newProduct);
-  } catch (err) {
-    logger.error("Failed to add product to order", err);
-  } finally {
-    pendingProductIds.value.delete(prod.productId);
-  }
+function addProductToOrder(product: any) {
+  if(!product?.productId || isProductAvailableInOrder(product.productId)) {return;}
+  const item = reactive({ productId: product.productId, sku: product.sku, quantity: 0, isChecked: false });
+  currentOrder.value.items.push(item);
+  void refreshStock(item);
 }
 
 async function productStoreUpdated() {
@@ -402,49 +380,37 @@ function getFacilityName(facilityId: any) {
   return facilities.value?.find((facility: any) => facility.facilityId === facilityId)?.facilityName
 }
 
-async function updateBulkOrderItemQuantity(action: any) {
-  if(!isEligibleForBulkAction()) {
-    commonUtil.showToast(translate("No order item is selected for bulk action."), { position: "top" })
+async function updateQuantities(action: "bookQOH" | "bookATP" | "customQty", items = selectedItems.value) {
+  if(!items.length) {
+    commonUtil.showToast(translate("No order item is selected for bulk action."), { position: "top" });
 
     return;
   }
+  if(action !== "customQty") {
+    const field = action === "bookQOH" ? "qoh" : "atp";
+    for(const item of items) {
+      if(item[field] != null) {item.quantity = Math.max(0, Number(item[field]));}
+    }
 
-  if(action === "bookQOH" || action === "bookATP") {
-    currentOrder.value.items.map((item: any) => {
-      if(item.isChecked) {
-        item.quantity = (action === "bookQOH") ? item.qoh : item.atp
-      }
-    })
-  } else if(action === "customQty") {
-    const alert = await alertController.create({
-      header: translate("Custom Qty"),
-      buttons: [{
-        text: translate("Cancel"),
-        role: "cancel"
-      }, {
-        text: translate("Save"),
-        handler: (data: any) => {
-          if(!data?.quantity) {return false;}
-          const customQty = Number(data.quantity);
-          currentOrder.value.items.map((item: any) => {
-            if(item.isChecked) {
-              item.quantity = customQty
-            }
-          })
-        }
-      }],
-      inputs: [{
-        name: "quantity",
-        placeholder: translate("Order quantity"),
-        min: 0,
-        type: "number"
-      }]
-    })
-    alert.present()
+    return;
   }
+  const alert = await alertController.create({
+    header: translate("Custom Qty"),
+    inputs: [{ name: "quantity", placeholder: translate("Order quantity"), min: 0, type: "number" }],
+    buttons: [
+      { text: translate("Cancel"), role: "cancel" },
+      { text: translate("Save"), handler: ({ quantity }) => {
+        const value = Number(quantity);
+        if(quantity === "" || !Number.isFinite(value) || value < 0) {return false;}
+        for(const item of items) {item.quantity = value;}
+      } }
+    ]
+  });
+  await alert.present();
 }
 
 async function createOrder() {
+  if(submitting.value) {return;}
   if(!currentOrder.value.items?.length) {
     commonUtil.showToast(translate("Please add atleast one item in the order."), { position: "top" });
 
@@ -470,7 +436,7 @@ async function createOrder() {
   }
 
 
-  const isItemQuantityInvalid = currentOrder.value.items.some((item: any) => !Number(item.quantity) || Number(item.quantity) < 0)
+  const isItemQuantityInvalid = currentOrder.value.items.some((item: any) => !Number.isFinite(Number(item.quantity)) || Number(item.quantity) <= 0)
   if(isItemQuantityInvalid) {
     commonUtil.showToast(translate("Order items must have a valid ordered quantity."), { position: "top" })
 
@@ -483,6 +449,7 @@ async function createOrder() {
     return;
   }
 
+  submitting.value = true;
   emitter.emit("presentLoader", { message: translate("Creating transfer order..."), backdropDismiss: false });
 
   try {
@@ -563,6 +530,7 @@ async function createOrder() {
     logger.error(error);
     commonUtil.showToast(`${translate("Failed to create order.")} ${serverError}`, { position: "top" });
   } finally {
+    submitting.value = false;
     emitter.emit("dismissLoader");
   }
 }
@@ -571,33 +539,21 @@ function toggleBulkSelection(isChecked: any) {
   currentOrder.value.items.forEach((item: any) => { item.isChecked = isChecked; })
 }
 
-function isEligibleForBulkAction() {
-  return currentOrder.value.items?.some((item: any) => item.isChecked)
-}
-
-async function openOrderItemActionsPopover(event: any, selectedItem: any, isBulkOperation = false) {
+async function openOrderItemActionsPopover(event: Event, selectedItem?: any) {
+  const items = selectedItem ? [selectedItem] : selectedItems.value;
   const popover = await popoverController.create({
     component: OrderItemActionsPopover,
     componentProps: { item: selectedItem },
     event,
     showBackdrop: false,
   });
-
-  popover.onDidDismiss().then(async (result: any) => {
-    const action = result.data?.action
-
-    if(action === "bookQOH" || action === "bookATP") {
-      if(isBulkOperation) {
-        await updateBulkOrderItemQuantity(action);
-      } else {
-        selectedItem.quantity = (action === "bookQOH") ? selectedItem.qoh : selectedItem.atp
-      }
-    } else if(action === "remove") {
-      currentOrder.value.items = isBulkOperation ? currentOrder.value.items.filter((item: any) => !item.isChecked) : currentOrder.value.items.filter((item: any) => selectedItem.productId !== item.productId)
-    }
-  })
-
   await popover.present();
+  const { data } = await popover.onDidDismiss();
+  if(data?.action === "remove") {
+    currentOrder.value.items = currentOrder.value.items.filter(item => !items.includes(item));
+  } else if(data?.action === "bookQOH" || data?.action === "bookATP") {
+    await updateQuantities(data.action, items);
+  }
 }
 
 async function openSelectFacilityModal(facilityType: any) {
@@ -616,13 +572,7 @@ async function openSelectFacilityModal(facilityType: any) {
 
 async function refetchAllItemsStock() {
   emitter.emit("presentLoader", { message: translate("Fetching inventory for the selected origin facility..."), backdropDismiss: false });
-  const responses = await Promise.allSettled(currentOrder.value.items.map((item: any) => fetchStock(item.productId)))
-  currentOrder.value.items.map((item: any, index: any) => {
-    if(responses[index].status === "fulfilled") {
-      item.qoh = responses[index]?.value?.qoh
-      item.atp = responses[index]?.value?.atp
-    }
-  })
+  await Promise.all(currentOrder.value.items.map(refreshStock));
   emitter.emit("dismissLoader")
 }
 
@@ -637,29 +587,26 @@ async function openAddProductModal() {
       query: queryString.value,
       addProduct: addProductToOrder,
       isProductInOrder: isProductAvailableInOrder,
-      pendingProductIds: pendingProductIds.value
     }
   });
 
   await addProductModal.present();
 }
 
-async function fetchStock(productId: string) {
+async function refreshStock(item: any) {
+  const facilityId = currentOrder.value.originFacilityId;
+  delete item.qoh;
+  delete item.atp;
+  if(!facilityId) {return;}
   try {
-    const resp: any = await utilStore.getInventoryAvailableByFacility({
-      productId,
-      facilityId: currentOrder.value.originFacilityId
-    });
-
-    if(!commonUtil.hasError(resp)) {
-      return resp.data;
-    } else {
-      throw resp.data;
+    const response = await utilStore.getInventoryAvailableByFacility({ productId: item.productId, facilityId });
+    if(commonUtil.hasError(response)) {throw response;}
+    if(facilityId === currentOrder.value.originFacilityId) {
+      item.qoh = response.data.qoh;
+      item.atp = response.data.atp;
     }
   } catch (err) {
-    logger.error(err)
-
-    return null;
+    logger.error(err);
   }
 }
 
