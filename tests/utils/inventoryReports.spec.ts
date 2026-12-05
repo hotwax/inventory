@@ -1,46 +1,16 @@
 import { describe, expect, it } from "vitest";
 import {
-  INVENTORY_REPORT_CATALOG,
   axisCeiling,
-  buildDataDocumentPayload,
+  buildDashboardPayload,
   buildInventoryDiagnosticsSummary,
-  formatReportCsv,
   weekOverWeek,
 } from "@/utils/inventoryReports";
 
 describe("inventoryReports pure helpers", () => {
-  it("defines all 6 Tathya-derived customer inventory reports mapped to Moqui DataDocuments", () => {
-    const ids = INVENTORY_REPORT_CATALOG.map((r) => r.dataDocumentId);
-    expect(ids).toEqual([
-      "InvReportCycleCountVariance",
-      "InvReportRecordedVariances",
-      "InvReportOpenTransferShipments",
-      "InvReportReceivingDiscrepancy",
-      "InvReportInventoryLevels",
-      "InvReportInventoryMovements",
-    ]);
-  });
-
-  it("builds oms/dataDocumentView query payload with facility, search, and pagination filters", () => {
-    const payload = buildDataDocumentPayload({
-      dataDocumentId: "InvReportInventoryLevels",
-      facilityId: "43",
-      searchQuery: "051-0221",
-      pageIndex: 1,
-      pageSize: 50,
-    });
-    expect(payload.dataDocumentId).toBe("InvReportInventoryLevels");
-    expect(payload.pageIndex).toBe(1);
-    expect(payload.pageSize).toBe(50);
-    expect(payload.customParametersMap).toEqual({
-      facilityId: "43",
-      sku: "051-0221",
-    });
-  });
-
-  it("scopes inbound transfer shipments by their destination facility", () => {
-    const payload = buildDataDocumentPayload({ dataDocumentId: "InvReportOpenTransferShipments", facilityId: "83" });
-    expect(payload.customParametersMap).toEqual({ destinationFacilityId: "83" });
+  it("scopes dashboard requests to the selected facility or inbound destination", () => {
+    expect(buildDashboardPayload("InvReportInventoryLevels", "").customParametersMap).toEqual({});
+    expect(buildDashboardPayload("InvReportInventoryLevels", "43").customParametersMap).toEqual({ facilityId: "43" });
+    expect(buildDashboardPayload("InvReportOpenTransferShipments", "83").customParametersMap).toEqual({ destinationFacilityId: "83" });
   });
 
   it("aggregates weekly inventory, transfer and count metrics", () => {
@@ -62,19 +32,5 @@ describe("inventoryReports pure helpers", () => {
     expect(diag.totals.totalCountVar).toBe(2);
     expect(axisCeiling(14)).toBe(20);
     expect(weekOverWeek([10, 15])).toBeCloseTo(0.5);
-  });
-
-  it("escapes commas and quotes accurately when exporting report rows to CSV", () => {
-    const csv = formatReportCsv("InvReportRecordedVariances", [
-      {
-        facilityId: "43",
-        sku: "SKU-\"001\", GOLD",
-        quantityOnHandVar: -3,
-        comments: "Damaged, broken clasp",
-      },
-    ]);
-    expect(csv).toContain("\"SKU-\"\"001\"\", GOLD\"");
-    expect(csv).toContain("\"Damaged, broken clasp\"");
-    expect(csv.split("\n").length).toBeGreaterThanOrEqual(2);
   });
 });

@@ -5,10 +5,7 @@
         <ion-menu-button slot="start" />
         <ion-title>{{ translate("Inventory Reports") }}</ion-title>
         <ion-buttons slot="end">
-          <ion-button data-testid="report-open-details-btn" @click="detailsOpen = true">
-            {{ translate("View reports") }}
-          </ion-button>
-          <ion-button data-testid="report-refresh-btn" :aria-label="translate('Refresh')" @click="reloadAll">
+          <ion-button data-testid="report-refresh-btn" :aria-label="translate('Refresh')" @click="loadDashboard(selectedFacilityId)">
             <ion-icon slot="icon-only" :icon="refreshOutline" />
           </ion-button>
         </ion-buttons>
@@ -108,8 +105,8 @@
                   />
                 </ion-card-content>
                 <ion-list lines="full">
-                  <ion-item v-for="item in diag.reasonSeries" :key="item.key" button @click="openReport('InvReportInventoryMovements')">
-                    <ion-button slot="start" fill="clear" @click.stop="toggleFocus(item.key)">
+                  <ion-item v-for="item in diag.reasonSeries" :key="item.key">
+                    <ion-button slot="start" fill="clear" @click="toggleFocus(item.key)">
                       <ion-icon slot="icon-only" :icon="focusedReason && focusedReason !== item.key ? ellipseOutline : ellipse" :color="item.tone" />
                     </ion-button>
                     <ion-label class="ion-text-wrap">
@@ -246,7 +243,7 @@
           </ion-card-header>
           <SectionState :status="dashboardStatus.transfers" :empty="!diag.openTransfersByFacility.length" :empty-message="translate('No open transfer shipments right now')">
             <ion-list lines="full">
-              <ion-item v-for="fac in visible(diag.openTransfersByFacility, 'transfers')" :key="fac.facilityId" button @click="openReport('InvReportOpenTransferShipments')">
+              <ion-item v-for="fac in visible(diag.openTransfersByFacility, 'transfers')" :key="fac.facilityId">
                 <ion-label class="ion-text-wrap">
                   {{ fac.facilityName }}
                   <p>{{ translate("{count} shipment lines", { count: formatNumber(fac.lines) }) }}</p>
@@ -318,91 +315,11 @@
         </ion-card>
       </main>
     </ion-content>
-    <ion-modal class="report-details" :aria-label="translate(activeDefinition.title)" :is-open="detailsOpen" @did-dismiss="detailsOpen = false">
-      <ion-header>
-        <ion-toolbar>
-          <ion-buttons slot="start">
-            <ion-button :aria-label="translate('Close')" @click="detailsOpen = false">
-              <ion-icon slot="icon-only" :icon="closeOutline" />
-            </ion-button>
-          </ion-buttons>
-          <ion-title>{{ translate(activeDefinition.title) }}</ion-title>
-          <ion-buttons slot="end">
-            <ion-button data-testid="report-export-csv-btn" :aria-label="translate('Export CSV')" :disabled="rows.length === 0" @click="exportCsv">
-              <ion-icon slot="icon-only" :icon="downloadOutline" />
-            </ion-button>
-          </ion-buttons>
-        </ion-toolbar>
-      </ion-header>
-      <ion-content class="ion-padding">
-        <div class="report-tabs ion-margin-bottom">
-          <ion-chip
-            v-for="rep in catalog"
-            :key="rep.dataDocumentId"
-            :color="activeReportId === rep.dataDocumentId ? 'primary' : undefined"
-            :outline="activeReportId !== rep.dataDocumentId"
-            :data-testid="`report-tab-${rep.dataDocumentId}`"
-            @click="selectReport(rep.dataDocumentId)"
-          >
-            <ion-label>{{ translate(rep.title) }}</ion-label>
-          </ion-chip>
-        </div>
-
-        <div class="explorer-filter">
-          <ion-searchbar
-            v-model="searchQuery"
-            :placeholder="translate('Filter by SKU...')"
-            data-testid="report-search-input"
-            @keyup.enter="reloadTable"
-          />
-          <ion-button @click="reloadTable">
-            {{ translate("Apply") }}
-          </ion-button>
-        </div>
-
-        <div v-if="!current || current.status === 'loading'" class="ion-text-center ion-padding">
-          <ion-spinner name="crescent" />
-          <p>{{ translate("Querying DataDocument...") }}</p>
-        </div>
-        <div v-else-if="current.status === 'error'" class="ion-text-center ion-padding">
-          <ion-text color="danger">
-            {{ translate("This report could not be loaded. Refresh or filter by SKU and try again.") }}
-          </ion-text>
-        </div>
-        <div v-else-if="rows.length === 0" class="ion-text-center ion-padding">
-          <p data-testid="report-total-rows">
-            {{ translate("Showing {count} rows", { count: rows.length }) }}
-          </p>
-          <p>{{ translate("No matching rows returned for this DataDocument.") }}</p>
-        </div>
-        <div v-else class="table-scroll">
-          <p class="ion-margin-bottom" data-testid="report-total-rows">
-            {{ translate("Showing {count} rows", { count: rows.length }) }}
-          </p>
-          <table class="report-table">
-            <thead>
-              <tr>
-                <th v-for="col in activeDefinition.columns" :key="col.key" :class="col.align === 'right' ? 'ion-text-end' : 'ion-text-start'">
-                  {{ translate(col.label) }}
-                </th>
-              </tr>
-            </thead>
-            <tbody>
-              <tr v-for="(row, idx) in rows" :key="idx">
-                <td v-for="col in activeDefinition.columns" :key="col.key" :class="col.align === 'right' ? 'ion-text-end' : 'ion-text-start'">
-                  {{ formatCell(row, col.key) }}
-                </td>
-              </tr>
-            </tbody>
-          </table>
-        </div>
-      </ion-content>
-    </ion-modal>
   </ion-page>
 </template>
 
 <script setup lang="ts">
-import { Sparkline, StatCard, commonUtil, translate, useSeedData } from "@common";
+import { Sparkline, StatCard, translate, useSeedData } from "@common";
 import {
   IonButton,
   IonButtons,
@@ -420,19 +337,15 @@ import {
   IonList,
   IonListHeader,
   IonMenuButton,
-  IonModal,
   IonNote,
   IonPage,
   IonProgressBar,
-  IonSearchbar,
-  IonSpinner,
   IonText,
   IonTitle,
   IonToolbar,
   onIonViewWillEnter,
 } from "@ionic/vue";
-import { saveAs } from "file-saver";
-import { analyticsOutline, closeOutline, downloadOutline, ellipse, ellipseOutline, gridOutline, refreshOutline } from "ionicons/icons";
+import { analyticsOutline, ellipse, ellipseOutline, gridOutline, refreshOutline } from "ionicons/icons";
 import { computed, reactive, ref, watch } from "vue";
 import DeltaNote from "@/components/diagnostics/DeltaNote.vue";
 import SectionState from "@/components/diagnostics/SectionState.vue";
@@ -440,35 +353,22 @@ import StackedBarList from "@/components/diagnostics/StackedBarList.vue";
 import WeeklyBarChart from "@/components/diagnostics/WeeklyBarChart.vue";
 import WeeklyLineChart from "@/components/diagnostics/WeeklyLineChart.vue";
 import FacilityFilterItem from "@/components/FacilityFilterItem.vue";
-import { DASHBOARD_SIZE, useInventoryReports } from "@/composables/useInventoryReports";
+import { useInventoryReports } from "@/composables/useInventoryReports";
 import router from "@/router";
-import type { InventoryReportId } from "@/utils/inventoryReports";
+import { DASHBOARD_SIZE } from "@/utils/inventoryReports";
 
 const WEEK_OPTIONS = [4, 6, 12];
 const TOP_COUNT = 5;
 
 const { facilities, facilityName } = useSeedData();
 const reportFacilities = computed(() => facilities().map(({ facilityId, facilityName }) => ({ facilityId, facilityName })));
-const {
-  catalog,
-  activeReportId,
-  activeDefinition,
-  rows,
-  current,
-  dashboardStatus,
-  selectReport: showReport,
-  loadDashboard,
-  getDiagnostics,
-  buildCsv,
-} = useInventoryReports();
+const { dashboardStatus, loadDashboard, getDiagnostics } = useInventoryReports();
 
 const weekCount = ref(6);
 const selected = ref(5);
-const detailsOpen = ref(false);
 const reasonView = ref<"chart" | "table">("chart");
 const focusedReason = ref<string | null>(null);
 const selectedFacilityId = ref("");
-const searchQuery = ref("");
 const expanded = reactive({ variance: false, health: false, transfers: false, discrepancies: false, exceptions: false });
 
 const diag = computed(() => getDiagnostics(weekCount.value, (id) => facilityName(id) || id));
@@ -516,44 +416,7 @@ function toggleFocus(key: string) {
 
 function filterByFacility(facilityId: string) {
   selectedFacilityId.value = facilityId;
-  void reloadAll();
-}
-
-function selectReport(reportId: InventoryReportId) {
-  showReport(reportId, selectedFacilityId.value, searchQuery.value);
-}
-
-function openReport(reportId: InventoryReportId) {
-  selectReport(reportId);
-  detailsOpen.value = true;
-}
-
-function reloadTable() {
-  selectReport(activeReportId.value);
-}
-
-function reloadAll() {
-  loadDashboard(selectedFacilityId.value);
-  reloadTable();
-}
-
-function formatCell(row: Record<string, any>, key: string): string {
-  const val = row[key];
-  if(val === null || val === undefined || val === "") {return "-";}
-  if(key === "facilityId" || key === "originFacilityId" || key === "destinationFacilityId") {
-    return facilityName(String(val)) || String(val);
-  }
-  if(key.toLowerCase().includes("stamp") || key.toLowerCase().includes("date")) {
-    return commonUtil.formatUtcDate(val, "UTC", "dd MMM yyyy HH:mm") || String(val);
-  }
-
-  return String(val);
-}
-
-function exportCsv() {
-  const csv = buildCsv();
-  const blob = new Blob([csv], { type: "text/csv;charset=utf-8;" });
-  saveAs(blob, `${activeReportId.value}.csv`);
+  loadDashboard(facilityId);
 }
 
 function formatNumber(value: number) {
@@ -566,9 +429,7 @@ function formatPercent(value: number | null | undefined) {
   return `${(value * 100).toFixed(1)}%`;
 }
 
-onIonViewWillEnter(() => {
-  void reloadAll();
-});
+onIonViewWillEnter(() => loadDashboard(selectedFacilityId.value));
 </script>
 
 <style scoped>
@@ -635,8 +496,7 @@ ion-card {
 }
 
 .head-chips,
-.legend-chips,
-.report-tabs {
+.legend-chips {
   display: flex;
   flex-wrap: wrap;
   gap: var(--spacer-xs);
@@ -645,23 +505,6 @@ ion-card {
 .trend {
   width: 80px;
   height: 24px;
-}
-
-.explorer-filter {
-  display: flex;
-  align-items: center;
-  gap: var(--spacer-sm);
-  margin-bottom: var(--spacer-sm);
-}
-
-.explorer-filter ion-searchbar {
-  flex: 1;
-}
-
-@media (min-width: 768px) {
-  .report-details {
-    --width: min(92vw, 1100px);
-  }
 }
 
 .table-scroll {
@@ -685,21 +528,4 @@ ion-card {
   cursor: pointer;
 }
 
-.report-table {
-  width: 100%;
-  border-collapse: collapse;
-  font-size: 0.875rem;
-}
-
-.report-table th,
-.report-table td {
-  padding: 8px 10px;
-  border-bottom: 1px solid var(--ion-color-light-shade);
-  white-space: nowrap;
-}
-
-.report-table th {
-  color: var(--ion-color-medium);
-  font-weight: 600;
-}
 </style>

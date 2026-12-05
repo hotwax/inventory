@@ -1,6 +1,4 @@
-import { readFile } from "node:fs/promises";
 import { expect } from "@playwright/test";
-import Papa from "papaparse";
 import { test } from "./fixtures";
 
 for(const queue of ["assigned", "closed"]) {
@@ -93,46 +91,6 @@ test("inventory transfer product search selects a real SKU and clears it", async
   const form = page.locator("ion-modal").last();
   await expect(form.locator("ion-fab-button")).toHaveJSProperty("disabled", true);
   await form.getByRole("button", { name: "Close" }).click();
-});
-
-test("each report loads its own rows and exports the active report", async ({ page }) => {
-  test.setTimeout(240_000);
-  await page.goto("/reports");
-  await expect(page.getByText("Dashboard totals use up to 200 rows per report.")).toBeVisible();
-  const tabs = page.getByTestId(/^report-tab-/);
-  await expect(page.locator("main.diagnostics table.report-table")).toHaveCount(0);
-  await page.getByTestId("report-open-details-btn").click();
-  await expect(tabs.first()).toBeVisible();
-  const ids = await tabs.evaluateAll(elements => elements.map(element => element.getAttribute("data-testid")!));
-  expect(ids.length).toBeGreaterThan(1);
-  const explorer = page.locator("ion-modal").filter({ has: tabs.first() });
-  const exportButton = page.getByTestId("report-export-csv-btn");
-  let exports = 0;
-  for(const id of ids) {
-    const report = id.slice("report-tab-".length);
-    await page.getByTestId(id).click();
-    await expect(explorer.locator("ion-title")).toHaveText((await page.getByTestId(id).innerText()).trim());
-    await expect(page.getByTestId("report-total-rows")).toBeVisible({ timeout: 60_000 });
-    const rowCount = await explorer.locator("tbody tr").count();
-    await expect(page.getByTestId("report-total-rows")).toHaveText(`Showing ${rowCount} rows`);
-    if(!rowCount) {
-      await expect(exportButton).toHaveJSProperty("disabled", true);
-      continue;
-    }
-    const downloading = page.waitForEvent("download");
-    await exportButton.click();
-    const download = await downloading;
-    expect(download.suggestedFilename()).toBe(`${report}.csv`);
-    const file = await download.path();
-    const csv = Papa.parse<string[]>(await readFile(file!, "utf8"), { skipEmptyLines: true });
-    expect(csv.errors).toEqual([]);
-    expect(csv.data[0]).toEqual(await explorer.locator("thead th").allInnerTexts());
-    expect(csv.data.length - 1).toBe(rowCount);
-    exports++;
-  }
-  expect(exports).toBeGreaterThan(0);
-  await explorer.getByRole("button", { name: "Close", exact: true }).click();
-  await expect(page.getByTestId("report-open-details-btn")).toBeVisible();
 });
 
 test("mis-shipped receipts open the order reported by the OMS", async ({ page, isMobile }) => {

@@ -1,6 +1,5 @@
 import { beforeEach, describe, expect, it, vi } from "vitest";
 import { useInventoryCountRun } from "@/composables/useInventoryCountRun";
-import { useInventoryReports } from "@/composables/useInventoryReports";
 import { useTransferDashboard } from "@/composables/useTransferDashboard";
 import { useTransferItemBatch } from "@/composables/useTransferItemBatch";
 import { refreshAfterMutation } from "@/db/appDbSync";
@@ -17,32 +16,6 @@ vi.mock("@common", () => ({
   translate: (k: string) => k,
   logger: { info: vi.fn(), warn: vi.fn(), error: vi.fn() },
 }));
-
-describe("useInventoryReports composable", () => {
-  beforeEach(() => {
-    mockApi.mockReset();
-  });
-
-  it("shares dashboard rows with the unfiltered report and exports only the current selection", async () => {
-    const response = (sku: string) => ({ status: 200, data: { entityValueList: [{ sku }] } });
-    mockApi.mockResolvedValue(response("WAREHOUSE"));
-    const reports = useInventoryReports();
-    reports.loadDashboard("43");
-    await vi.waitFor(() => expect(reports.rows.value).toHaveLength(1));
-    reports.selectReport("InvReportRecordedVariances", "43", "");
-    expect(mockApi).toHaveBeenCalledTimes(reports.catalog.length);
-    expect(reports.buildCsv()).toContain("WAREHOUSE");
-    let finish!: (value: ReturnType<typeof response>) => void;
-    mockApi.mockImplementationOnce(() => new Promise(resolve => { finish = resolve; }));
-    reports.selectReport("InvReportRecordedVariances", "43", "OLD");
-    mockApi.mockResolvedValueOnce(response("CURRENT"));
-    reports.selectReport("InvReportInventoryLevels", "43", "CURRENT");
-    await vi.waitFor(() => expect(reports.buildCsv()).toContain("CURRENT"));
-    finish(response("OLD"));
-    await Promise.resolve();
-    expect(reports.rows.value).toEqual([{ sku: "CURRENT" }]);
-  });
-});
 
 describe("useTransferDashboard composable", () => {
   beforeEach(() => {

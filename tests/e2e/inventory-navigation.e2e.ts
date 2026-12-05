@@ -3,7 +3,7 @@ import { test } from "./fixtures";
 
 test("the menu switches count queues and opens cache settings", async ({ page, isMobile }) => {
   await page.goto("/reports");
-  await expect(page.getByTestId("report-open-details-btn")).toBeVisible();
+  await expect(page.getByText("Open Transfer Units", { exact: true })).toBeVisible();
   for(const [link, path, marker] of [
     ["Assigned Counts", "/assigned", "assigned-list"],
     ["Pending Review", "/pending-review", "pending-review-list"],

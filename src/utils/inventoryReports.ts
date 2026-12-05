@@ -1,165 +1,23 @@
-/**
- * Pure report definitions, filter payload builders, KPI aggregators, and CSV formatter
- * for the 6 Tathya-derived customer Inventory DataDocument reports.
- */
-export type InventoryReportId =
-  | "InvReportCycleCountVariance" |
-  "InvReportRecordedVariances" |
-  "InvReportOpenTransferShipments" |
-  "InvReportReceivingDiscrepancy" |
-  "InvReportInventoryLevels" |
-  "InvReportInventoryMovements";
+export const DASHBOARD_SIZE = 200;
+export const INVENTORY_REPORT_IDS = [
+  "InvReportCycleCountVariance",
+  "InvReportRecordedVariances",
+  "InvReportOpenTransferShipments",
+  "InvReportReceivingDiscrepancy",
+  "InvReportInventoryLevels",
+  "InvReportInventoryMovements",
+] as const;
+export type InventoryReportId = typeof INVENTORY_REPORT_IDS[number];
 
-export interface ReportColumn {
-  key: string;
-  label: string;
-  align?: "left" | "right";
-}
-
-export interface InventoryReportDefinition {
-  dataDocumentId: InventoryReportId;
-  title: string;
-  columns: ReportColumn[];
-}
-
-export const INVENTORY_REPORT_CATALOG: InventoryReportDefinition[] = [
-  {
-    dataDocumentId: "InvReportCycleCountVariance",
-    title: "Cycle Count Variance",
-    columns: [
-      { key: "inventoryCountImportId", label: "Session ID" },
-      { key: "countImportName", label: "Count Name" },
-      { key: "facilityId", label: "Facility" },
-      { key: "sku", label: "SKU" },
-      { key: "systemQuantityOnHand", label: "System QOH", align: "right" },
-      { key: "countedQuantity", label: "Counted Qty", align: "right" },
-      { key: "countStatusId", label: "Status" },
-      { key: "lastUpdatedStamp", label: "Updated" },
-    ],
-  },
-  {
-    dataDocumentId: "InvReportRecordedVariances",
-    title: "Recorded Variances",
-    columns: [
-      { key: "physicalInventoryId", label: "Physical Inv ID" },
-      { key: "facilityId", label: "Facility" },
-      { key: "sku", label: "SKU" },
-      { key: "quantityOnHandVar", label: "QOH Var", align: "right" },
-      { key: "availableToPromiseVar", label: "ATP Var", align: "right" },
-      { key: "varianceReasonId", label: "Variance Reason" },
-      { key: "reasonEnumId", label: "Enum Reason" },
-      { key: "changeByUserLoginId", label: "Changed By" },
-      { key: "comments", label: "Comments" },
-      { key: "createdStamp", label: "Recorded At" },
-    ],
-  },
-  {
-    dataDocumentId: "InvReportOpenTransferShipments",
-    title: "Open Transfer Shipments",
-    columns: [
-      { key: "shipmentId", label: "Shipment ID" },
-      { key: "externalId", label: "External ID" },
-      { key: "orderId", label: "Order ID" },
-      { key: "shipmentTypeId", label: "Type" },
-      { key: "statusId", label: "Status" },
-      { key: "originFacilityId", label: "Origin" },
-      { key: "destinationFacilityId", label: "Destination" },
-      { key: "sku", label: "SKU" },
-      { key: "quantity", label: "Qty", align: "right" },
-    ],
-  },
-  {
-    dataDocumentId: "InvReportReceivingDiscrepancy",
-    title: "Receiving Discrepancies",
-    columns: [
-      { key: "receiptId", label: "Receipt ID" },
-      { key: "orderName", label: "Order Name" },
-      { key: "orderId", label: "Order ID" },
-      { key: "shipmentId", label: "Shipment" },
-      { key: "facilityId", label: "Facility" },
-      { key: "sku", label: "SKU" },
-      { key: "orderedQuantity", label: "Ordered", align: "right" },
-      { key: "quantityAccepted", label: "Accepted", align: "right" },
-      { key: "quantityRejected", label: "Rejected", align: "right" },
-      { key: "receivedByUserLoginId", label: "Received By" },
-    ],
-  },
-  {
-    dataDocumentId: "InvReportInventoryLevels",
-    title: "Inventory Levels & Negative Stock",
-    columns: [
-      { key: "inventoryItemId", label: "Item ID" },
-      { key: "facilityId", label: "Facility ID" },
-      { key: "facilityName", label: "Facility" },
-      { key: "facilityTypeId", label: "Type" },
-      { key: "sku", label: "SKU" },
-      { key: "productName", label: "Product Name" },
-      { key: "quantityOnHand", label: "QOH", align: "right" },
-      { key: "availableToPromise", label: "ATP", align: "right" },
-      { key: "unitCost", label: "Unit Cost", align: "right" },
-    ],
-  },
-  {
-    dataDocumentId: "InvReportInventoryMovements",
-    title: "Inventory Movement Log",
-    columns: [
-      { key: "inventoryItemId", label: "Item ID" },
-      { key: "facilityId", label: "Facility" },
-      { key: "sku", label: "SKU" },
-      { key: "quantityOnHandDiff", label: "QOH Diff", align: "right" },
-      { key: "availableToPromiseDiff", label: "ATP Diff", align: "right" },
-      { key: "reasonEnumId", label: "Reason" },
-      { key: "orderId", label: "Order ID" },
-      { key: "shipmentId", label: "Shipment" },
-      { key: "workEffortId", label: "Count ID" },
-      { key: "effectiveDate", label: "Effective Date" },
-    ],
-  },
-];
-
-export interface ReportFilterOptions {
-  dataDocumentId: InventoryReportId;
-  facilityId?: string;
-  searchQuery?: string;
-  pageIndex?: number;
-  pageSize?: number;
-}
-
-export function buildDataDocumentPayload(options: ReportFilterOptions) {
-  const customParametersMap: Record<string, string> = {};
-  if(options.facilityId && options.facilityId.trim()) {
-    const field = options.dataDocumentId === "InvReportOpenTransferShipments" ? "destinationFacilityId" : "facilityId";
-    customParametersMap[field] = options.facilityId.trim();
-  }
-  if(options.searchQuery && options.searchQuery.trim()) {
-    customParametersMap.sku = options.searchQuery.trim();
-  }
+export function buildDashboardPayload(dataDocumentId: InventoryReportId, facilityId: string) {
+  const facilityField = dataDocumentId === "InvReportOpenTransferShipments" ? "destinationFacilityId" : "facilityId";
 
   return {
-    dataDocumentId: options.dataDocumentId,
-    pageIndex: options.pageIndex ?? 0,
-    pageSize: options.pageSize ?? 50,
-    customParametersMap,
+    dataDocumentId,
+    pageIndex: 0,
+    pageSize: DASHBOARD_SIZE,
+    customParametersMap: facilityId ? { [facilityField]: facilityId } : {},
   };
-}
-
-function escapeCsvCell(value: unknown): string {
-  const text = value === null || value === undefined ? "" : String(value);
-  if(/[",\n\r]/.test(text)) {
-    return `"${text.replace(/"/g, "\"\"")}"`;
-  }
-
-  return text;
-}
-
-export function formatReportCsv(reportId: InventoryReportId, rows: Record<string, any>[]): string {
-  const def = INVENTORY_REPORT_CATALOG.find((r) => r.dataDocumentId === reportId);
-  const columns = def?.columns ?? Object.keys(rows[0] || {}).map((key) => ({ key, label: key }));
-  const headerLine = columns.map((c) => escapeCsvCell(c.label)).join(",");
-  const dataLines = rows.map((row) =>
-    columns.map((c) => escapeCsvCell(row[c.key])).join(","),);
-
-  return [headerLine, ...dataLines].join("\n");
 }
 
 const DAY_MS = 24 * 60 * 60 * 1000;
