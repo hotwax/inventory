@@ -5,7 +5,7 @@
         <ion-menu-button slot="start" />
         <ion-title>{{ translate("Inventory Reports") }}</ion-title>
         <ion-buttons slot="end">
-          <ion-button data-testid="report-export-csv-btn" :disabled="loading || rows.length === 0" @click="exportCsv">
+          <ion-button data-testid="report-export-csv-btn" :disabled="rows.length === 0" @click="exportCsv">
             <ion-icon slot="start" :icon="downloadOutline" />
             {{ translate("Export CSV") }}
           </ion-button>
@@ -39,36 +39,36 @@
           </div>
         </section>
 
-        <!-- Headline KPI StatCards with Sparkline & Week-over-Week DeltaNote -->
+        <ion-note>{{ translate("Dashboard totals use up to {count} rows per report.", { count: DASHBOARD_SIZE }) }}</ion-note>
         <section class="kpis">
-          <StatCard :title="translate('Stocked Units (QOH)')" :stat="formatNumber(diag.totals.totalQoh)">
+          <StatCard v-if="dashboardStatus.inventory === 'ready'" :title="translate('Stocked Units (QOH)')" :stat="formatNumber(diag.totals.totalQoh)">
             <template #subtitle>
               <ion-note>{{ translate("{atp} ATP ({share})", { atp: formatNumber(diag.totals.totalAtp), share: formatPercent(diag.totals.atpShare) }) }}</ion-note>
             </template>
           </StatCard>
-          <StatCard :title="translate('Cycle Count Accuracy')" :stat="formatPercent(diag.totals.countAccuracyShare)">
+          <StatCard v-if="dashboardStatus.accuracy === 'ready'" :title="translate('Cycle Count Accuracy')" :stat="formatPercent(diag.totals.countAccuracyShare)">
             <template #subtitle>
               <ion-note>{{ translate("{units} variance units across counts", { units: formatNumber(diag.totals.totalCountVar) }) }}</ion-note>
             </template>
             <Sparkline :points="diag.countVarianceByWeek" color="secondary" :label="translate('Cycle count variance by week')" />
           </StatCard>
-          <StatCard :title="translate('Posted Adjustments')" :stat="formatNumber(diag.varianceByWeek[selected] ?? 0)">
+          <StatCard v-if="dashboardStatus.adjustments === 'ready'" :title="translate('Posted Adjustments')" :stat="formatNumber(diag.varianceByWeek[selected] ?? 0)">
             <template #subtitle>
               <DeltaNote :values="diag.varianceByWeek" :index="selected" />
             </template>
             <Sparkline :points="diag.varianceByWeek" :label="translate('Recorded variances by week')" />
           </StatCard>
-          <StatCard :title="translate('Open Transfer Units')" :stat="formatNumber(diag.totals.openTransferUnits)">
+          <StatCard v-if="dashboardStatus.transfers === 'ready'" :title="translate('Open Transfer Units')" :stat="formatNumber(diag.totals.openTransferUnits)">
             <template #subtitle>
               <ion-note>{{ translate("{lines} active shipment lines", { lines: formatNumber(diag.totals.openTransferLines) }) }}</ion-note>
             </template>
           </StatCard>
-          <StatCard :title="translate('Receiving Discrepancies')" :stat="formatNumber(diag.totals.totalDiscrepancyUnits)">
+          <StatCard v-if="dashboardStatus.discrepancies === 'ready'" :title="translate('Receiving Discrepancies')" :stat="formatNumber(diag.totals.totalDiscrepancyUnits)">
             <template #subtitle>
               <ion-note>{{ translate("Short: {short} · Over: {over}", { short: formatNumber(diag.totals.underReceivedUnits), over: formatNumber(diag.totals.overReceivedUnits) }) }}</ion-note>
             </template>
           </StatCard>
-          <StatCard :title="translate('Weekly Movements')" :stat="formatNumber(diag.movementByWeek[selected] ?? 0)">
+          <StatCard v-if="dashboardStatus.weeklyMovements === 'ready'" :title="translate('Weekly Movements')" :stat="formatNumber(diag.movementByWeek[selected] ?? 0)">
             <template #subtitle>
               <DeltaNote :values="diag.movementByWeek" :index="selected" />
             </template>
@@ -326,7 +326,7 @@
                 <ion-card-title>{{ translate(activeDefinition.title) }}</ion-card-title>
                 <ion-card-subtitle>{{ translate(activeDefinition.subtitle) }} · {{ activeDefinition.dataDocumentId }}</ion-card-subtitle>
               </div>
-              <ion-button size="small" fill="outline" :disabled="loading || rows.length === 0" @click="exportCsv">
+              <ion-button size="small" fill="outline" :disabled="rows.length === 0" @click="exportCsv">
                 <ion-icon slot="start" :icon="downloadOutline" />
                 {{ translate("Export CSV") }}
               </ion-button>
@@ -358,24 +358,24 @@
               </ion-button>
             </div>
 
-            <div v-if="loading" class="ion-text-center ion-padding">
+            <div v-if="!current || current.status === 'loading'" class="ion-text-center ion-padding">
               <ion-spinner name="crescent" />
               <p>{{ translate("Querying DataDocument...") }}</p>
             </div>
-            <div v-else-if="error" class="ion-text-center ion-padding">
+            <div v-else-if="current.status === 'error'" class="ion-text-center ion-padding">
               <ion-text color="danger">
-                {{ error }}
+                {{ translate("This report could not be loaded. Refresh or filter by SKU and try again.") }}
               </ion-text>
             </div>
             <div v-else-if="rows.length === 0" class="ion-text-center ion-padding">
               <p data-testid="report-total-rows">
-                {{ summary.totalRows }} / {{ totalCount }}
+                {{ translate("Showing {count} rows", { count: rows.length }) }}
               </p>
               <p>{{ translate("No matching rows returned for this DataDocument.") }}</p>
             </div>
             <div v-else class="table-scroll">
               <p class="ion-margin-bottom" data-testid="report-total-rows">
-                {{ summary.totalRows }} / {{ totalCount }} {{ translate("rows") }}
+                {{ translate("Showing {count} rows", { count: rows.length }) }}
               </p>
               <table class="report-table">
                 <thead>
@@ -439,7 +439,7 @@ import StackedBarList from "@/components/diagnostics/StackedBarList.vue";
 import WeeklyBarChart from "@/components/diagnostics/WeeklyBarChart.vue";
 import WeeklyLineChart from "@/components/diagnostics/WeeklyLineChart.vue";
 import FacilityFilterItem from "@/components/FacilityFilterItem.vue";
-import { useInventoryReports } from "@/composables/useInventoryReports";
+import { DASHBOARD_SIZE, useInventoryReports } from "@/composables/useInventoryReports";
 import router from "@/router";
 import type { InventoryReportId } from "@/utils/inventoryReports";
 
@@ -453,12 +453,9 @@ const {
   activeReportId,
   activeDefinition,
   rows,
-  totalCount,
-  summary,
-  loading,
-  error,
+  current,
   dashboardStatus,
-  loadReport,
+  selectReport: showReport,
   loadDashboard,
   getDiagnostics,
   buildCsv,
@@ -520,27 +517,17 @@ function filterByFacility(facilityId: string) {
   void reloadAll();
 }
 
-async function selectReport(reportId: InventoryReportId) {
-  await loadReport(reportId, {
-    facilityId: selectedFacilityId.value,
-    searchQuery: searchQuery.value,
-    pageSize: 50,
-  });
+function selectReport(reportId: InventoryReportId) {
+  showReport(reportId, selectedFacilityId.value, searchQuery.value);
 }
 
-async function reloadTable() {
-  await loadReport(activeReportId.value, {
-    facilityId: selectedFacilityId.value,
-    searchQuery: searchQuery.value,
-    pageSize: 50,
-  });
+function reloadTable() {
+  selectReport(activeReportId.value);
 }
 
-async function reloadAll() {
-  await Promise.allSettled([
-    loadDashboard({ facilityId: selectedFacilityId.value, pageSize: 200 }),
-    reloadTable(),
-  ]);
+function reloadAll() {
+  loadDashboard(selectedFacilityId.value);
+  reloadTable();
 }
 
 function formatCell(row: Record<string, any>, key: string): string {

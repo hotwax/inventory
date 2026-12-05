@@ -3,133 +3,84 @@ import { computed, reactive, ref } from "vue";
 import {
   INVENTORY_REPORT_CATALOG,
   type InventoryReportId,
+  type ReportFilterOptions,
   buildDataDocumentPayload,
   buildInventoryDiagnosticsSummary,
-  computeReportSummary,
   formatReportCsv,
 } from "@/utils/inventoryReports";
 
+const TABLE_SIZE = 50;
+export const DASHBOARD_SIZE = 200;
+type ReportStatus = "loading" | "ready" | "error";
+interface ReportResult {
+  status: ReportStatus;
+  rows: Record<string, any>[];
+}
+
+function requestReport(options: ReportFilterOptions) {
+  const result = reactive<ReportResult>({ status: "loading", rows: [] });
+  async function load() {
+    try {
+      const response = await api({ url: "oms/dataDocumentView", method: "post", data: buildDataDocumentPayload(options) });
+      if(commonUtil.hasError(response) || !Array.isArray(response.data?.entityValueList)) {throw response;}
+      result.rows = response.data.entityValueList;
+      result.status = "ready";
+    } catch (error) {
+      result.status = "error";
+      logger.error("Failed loading DataDocument report", options.dataDocumentId, error);
+    }
+  }
+  void load();
+
+  return result;
+}
+
 export function useInventoryReports() {
   const activeReportId = ref<InventoryReportId>("InvReportInventoryLevels");
-  const rows = ref<Record<string, any>[]>([]);
-  const totalCount = ref(0);
-  const loading = ref(false);
-  const error = ref("");
-  const lastLoadedAt = ref<number | null>(null);
+  const dashboard = reactive<Partial<Record<InventoryReportId, ReportResult>>>({});
+  const filtered = ref<ReportResult>();
+  const current = computed(() => filtered.value ?? dashboard[activeReportId.value]);
+  const rows = computed(() => current.value?.rows.slice(0, TABLE_SIZE) ?? []);
+  const activeDefinition = computed(() => INVENTORY_REPORT_CATALOG.find(report => report.dataDocumentId === activeReportId.value)!);
 
-  const datasets = reactive<Partial<Record<InventoryReportId, Record<string, any>[]>>>({});
-  const dashboardStatus = reactive({
-    kpis: "idle" as "idle" | "loading" | "ready" | "error",
-    movements: "idle" as "idle" | "loading" | "ready" | "error",
-    counts: "idle" as "idle" | "loading" | "ready" | "error",
-    transfers: "idle" as "idle" | "loading" | "ready" | "error",
-    discrepancies: "idle" as "idle" | "loading" | "ready" | "error",
-    inventory: "idle" as "idle" | "loading" | "ready" | "error",
-  });
+  function status(...reports: InventoryReportId[]): ReportStatus {
+    const states = reports.map(id => dashboard[id]?.status);
+    if(states.includes("error")) {return "error";}
 
-  const activeDefinition = computed(() =>
-    INVENTORY_REPORT_CATALOG.find((r) => r.dataDocumentId === activeReportId.value) ?? INVENTORY_REPORT_CATALOG[0],);
-
-  const summary = computed(() => computeReportSummary(activeReportId.value, rows.value));
-
-  let reportRequest = 0;
-  let dashboardRequest = 0;
-
-  async function fetchDocumentRows(
-    reportId: InventoryReportId,
-    filters: { facilityId?: string; searchQuery?: string; pageIndex?: number; pageSize?: number } = {},
-  ) {
-    const payload = buildDataDocumentPayload({
-      dataDocumentId: reportId,
-      ...filters,
-    });
-    const resp = await api({
-      url: "oms/dataDocumentView",
-      method: "post",
-      data: payload,
-    });
-    if(commonUtil.hasError(resp)) {throw resp;}
-    const list = Array.isArray(resp.data?.entityValueList) ? resp.data.entityValueList : [];
-
-    return {
-      list,
-      count: Number(resp.data?.entityValueCount ?? list.length),
-    };
+    return states.every(state => state === "ready") ? "ready" : "loading";
   }
+  const dashboardStatus = computed(() => ({
+    inventory: status("InvReportInventoryLevels"),
+    movements: status("InvReportInventoryMovements", "InvReportRecordedVariances"),
+    accuracy: status("InvReportCycleCountVariance"),
+    adjustments: status("InvReportRecordedVariances"),
+    weeklyMovements: status("InvReportInventoryMovements"),
+    counts: status("InvReportCycleCountVariance", "InvReportRecordedVariances"),
+    transfers: status("InvReportOpenTransferShipments"),
+    discrepancies: status("InvReportReceivingDiscrepancy"),
+    kpis: status("InvReportCycleCountVariance", "InvReportRecordedVariances", "InvReportReceivingDiscrepancy", "InvReportOpenTransferShipments"),
+  }));
 
-  async function loadReport(
-    reportId: InventoryReportId = activeReportId.value,
-    filters: { facilityId?: string; searchQuery?: string; pageIndex?: number; pageSize?: number } = {},
-  ) {
-    const active = ++reportRequest;
-    activeReportId.value = reportId;
-    rows.value = [];
-    totalCount.value = 0;
-    loading.value = true;
-    error.value = "";
-    try {
-      const { list, count } = await fetchDocumentRows(reportId, filters);
-      if(active !== reportRequest) {return [];}
-      rows.value = list;
-      totalCount.value = count;
-      lastLoadedAt.value = Date.now();
-
-      return list;
-    } catch (err: any) {
-      if(active !== reportRequest) {return [];}
-      error.value = err?.message || "Failed to load report";
-      logger.error("Failed loading DataDocument report", reportId, err);
-      rows.value = [];
-      totalCount.value = 0;
-
-      return [];
-    } finally {
-      if(active === reportRequest) {loading.value = false;}
+  function loadDashboard(facilityId: string) {
+    for(const { dataDocumentId } of INVENTORY_REPORT_CATALOG) {
+      dashboard[dataDocumentId] = requestReport({ dataDocumentId, facilityId, pageSize: DASHBOARD_SIZE });
     }
   }
 
-  async function loadDashboard(filters: { facilityId?: string; pageSize?: number } = {}) {
-    const active = ++dashboardRequest;
-    dashboardStatus.kpis = "loading";
-    dashboardStatus.movements = "loading";
-    dashboardStatus.counts = "loading";
-    dashboardStatus.transfers = "loading";
-    dashboardStatus.discrepancies = "loading";
-    dashboardStatus.inventory = "loading";
-
-    const pageSize = filters.pageSize ?? 200;
-    const docMapping: Array<{ id: InventoryReportId; key: keyof typeof dashboardStatus }> = [
-      { id: "InvReportInventoryLevels", key: "inventory" },
-      { id: "InvReportCycleCountVariance", key: "counts" },
-      { id: "InvReportRecordedVariances", key: "counts" },
-      { id: "InvReportOpenTransferShipments", key: "transfers" },
-      { id: "InvReportReceivingDiscrepancy", key: "discrepancies" },
-      { id: "InvReportInventoryMovements", key: "movements" },
-    ];
-
-    const results = await Promise.allSettled(docMapping.map(({ id }) =>
-      fetchDocumentRows(id, { facilityId: filters.facilityId, pageSize })));
-    if(active !== dashboardRequest) {return;}
-    results.forEach((result, index) => {
-      const { id, key } = docMapping[index];
-      if(result.status === "fulfilled") {
-        datasets[id] = result.value.list;
-        if(dashboardStatus[key] !== "error") {dashboardStatus[key] = "ready";}
-      } else {
-        delete datasets[id];
-        dashboardStatus[key] = "error";
-        logger.error("Failed loading dashboard DataDocument", id, result.reason);
-      }
-    });
-    dashboardStatus.kpis = results.some(result => result.status === "fulfilled") ? "ready" : "error";
-    lastLoadedAt.value = Date.now();
+  function selectReport(reportId: InventoryReportId, facilityId: string, sku: string) {
+    activeReportId.value = reportId;
+    filtered.value = sku.trim()
+      ? requestReport({ dataDocumentId: reportId, facilityId, searchQuery: sku, pageSize: TABLE_SIZE })
+      : undefined;
   }
 
-  function getDiagnostics(weekCount: number, facilityNameLookup: (id: string) => string) {
-    return buildInventoryDiagnosticsSummary(datasets, weekCount, facilityNameLookup);
+  function getDiagnostics(weekCount: number, facilityName: (id: string) => string) {
+    const datasets = Object.fromEntries(Object.entries(dashboard).map(([id, result]) => [id, result.rows]));
+
+    return buildInventoryDiagnosticsSummary(datasets, weekCount, facilityName);
   }
 
-  function buildCsv(): string {
+  function buildCsv() {
     return formatReportCsv(activeReportId.value, rows.value);
   }
 
@@ -138,15 +89,10 @@ export function useInventoryReports() {
     activeReportId,
     activeDefinition,
     rows,
-    totalCount,
-    summary,
-    loading,
-    error,
-    lastLoadedAt,
-    datasets,
+    current,
     dashboardStatus,
-    loadReport,
     loadDashboard,
+    selectReport,
     getDiagnostics,
     buildCsv,
   };

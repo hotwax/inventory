@@ -23,30 +23,24 @@ describe("useInventoryReports composable", () => {
     mockApi.mockReset();
   });
 
-  it("fetches DataDocument rows and builds CSV output cleanly", async () => {
-    mockApi.mockResolvedValueOnce({
-      status: 200,
-      data: {
-        entityValueCount: 1,
-        entityValueList: [
-          {
-            inventoryItemId: "II-1",
-            facilityId: "43",
-            facilityName: "San Francisco",
-            sku: "051-0221-G",
-            quantityOnHand: -3,
-            availableToPromise: -3,
-          },
-        ],
-      },
-    });
-
+  it("shares dashboard rows with the unfiltered report and exports only the current selection", async () => {
+    const response = (sku: string) => ({ status: 200, data: { entityValueList: [{ sku }] } });
+    mockApi.mockResolvedValue(response("WAREHOUSE"));
     const reports = useInventoryReports();
-    await reports.loadReport("InvReportInventoryLevels", { facilityId: "43" });
-    expect(reports.rows.value).toHaveLength(1);
-    expect(reports.totalCount.value).toBe(1);
-    expect(reports.summary.value.negativeStockRows).toBe(1);
-    expect(reports.buildCsv()).toContain("051-0221-G");
+    reports.loadDashboard("43");
+    await vi.waitFor(() => expect(reports.rows.value).toHaveLength(1));
+    reports.selectReport("InvReportRecordedVariances", "43", "");
+    expect(mockApi).toHaveBeenCalledTimes(reports.catalog.length);
+    expect(reports.buildCsv()).toContain("WAREHOUSE");
+    let finish!: (value: ReturnType<typeof response>) => void;
+    mockApi.mockImplementationOnce(() => new Promise(resolve => { finish = resolve; }));
+    reports.selectReport("InvReportRecordedVariances", "43", "OLD");
+    mockApi.mockResolvedValueOnce(response("CURRENT"));
+    reports.selectReport("InvReportInventoryLevels", "43", "CURRENT");
+    await vi.waitFor(() => expect(reports.buildCsv()).toContain("CURRENT"));
+    finish(response("OLD"));
+    await Promise.resolve();
+    expect(reports.rows.value).toEqual([{ sku: "CURRENT" }]);
   });
 });
 

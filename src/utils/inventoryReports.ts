@@ -20,7 +20,6 @@ export interface InventoryReportDefinition {
   dataDocumentId: InventoryReportId;
   title: string;
   subtitle: string;
-  defaultSortField?: string;
   columns: ReportColumn[];
 }
 
@@ -136,7 +135,8 @@ export interface ReportFilterOptions {
 export function buildDataDocumentPayload(options: ReportFilterOptions) {
   const customParametersMap: Record<string, string> = {};
   if(options.facilityId && options.facilityId.trim()) {
-    customParametersMap.facilityId = options.facilityId.trim();
+    const field = options.dataDocumentId === "InvReportOpenTransferShipments" ? "destinationFacilityId" : "facilityId";
+    customParametersMap[field] = options.facilityId.trim();
   }
   if(options.searchQuery && options.searchQuery.trim()) {
     customParametersMap.sku = options.searchQuery.trim();
@@ -148,62 +148,6 @@ export function buildDataDocumentPayload(options: ReportFilterOptions) {
     pageSize: options.pageSize ?? 50,
     customParametersMap,
   };
-}
-
-export interface ReportSummary {
-  totalRows: number;
-  negativeStockRows: number;
-  totalUnits: number;
-  discrepancyRows: number;
-  totalShortageUnits: number;
-  totalAbsVariance: number;
-}
-
-export function computeReportSummary(reportId: InventoryReportId, rows: Record<string, any>[]): ReportSummary {
-  const summary: ReportSummary = {
-    totalRows: rows.length,
-    negativeStockRows: 0,
-    totalUnits: 0,
-    discrepancyRows: 0,
-    totalShortageUnits: 0,
-    totalAbsVariance: 0,
-  };
-
-  for(const row of rows) {
-    if(reportId === "InvReportInventoryLevels") {
-      const qoh = Number(row.quantityOnHand ?? row.quantityOnHandTotal ?? 0);
-      summary.totalUnits += qoh;
-      if(qoh < 0 || Number(row.availableToPromise ?? 0) < 0) {
-        summary.negativeStockRows += 1;
-      }
-    } else if(reportId === "InvReportReceivingDiscrepancy") {
-      const ordered = Number(row.orderedQuantity ?? 0);
-      const accepted = Number(row.quantityAccepted ?? 0);
-      const rejected = Number(row.quantityRejected ?? 0);
-      const diff = ordered - accepted;
-      if(diff !== 0 || rejected > 0) {
-        summary.discrepancyRows += 1;
-        summary.totalShortageUnits += Math.max(0, diff);
-      }
-    } else if(reportId === "InvReportRecordedVariances") {
-      const varQty = Math.abs(Number(row.quantityOnHandVar ?? 0));
-      summary.totalAbsVariance += varQty;
-      summary.totalUnits += Number(row.quantityOnHandVar ?? 0);
-    } else if(reportId === "InvReportCycleCountVariance") {
-      const sys = Number(row.systemQuantityOnHand ?? 0);
-      const cnt = Number(row.countedQuantity ?? 0);
-      summary.totalAbsVariance += Math.abs(cnt - sys);
-      summary.totalUnits += cnt;
-    } else if(reportId === "InvReportOpenTransferShipments") {
-      summary.totalUnits += Number(row.quantity ?? 0);
-    } else if(reportId === "InvReportInventoryMovements") {
-      const diff = Number(row.quantityOnHandDiff ?? 0);
-      summary.totalUnits += diff;
-      summary.totalAbsVariance += Math.abs(diff);
-    }
-  }
-
-  return summary;
 }
 
 function escapeCsvCell(value: unknown): string {

@@ -1,4 +1,6 @@
+import { readFile } from "node:fs/promises";
 import { expect } from "@playwright/test";
+import Papa from "papaparse";
 import { test } from "./fixtures";
 
 for(const queue of ["assigned", "closed"]) {
@@ -80,24 +82,31 @@ test("each report loads its own rows and exports the active report", async ({ pa
   await expect(tabs.first()).toBeVisible();
   const ids = await tabs.evaluateAll(elements => elements.map(element => element.getAttribute("data-testid")!));
   expect(ids.length).toBeGreaterThan(1);
-  let downloaded = false;
+  const explorer = page.locator("ion-card").filter({ has: tabs.first() });
+  const exportButton = page.getByTestId("report-export-csv-btn");
+  let exports = 0;
   for(const id of ids) {
     const report = id.slice("report-tab-".length);
-    const query = page.waitForResponse(response => response.url().includes("dataDocumentView") &&
-      response.request().method() === "POST" && response.request().postDataJSON()?.dataDocumentId === report && response.request().postDataJSON()?.pageSize === 50);
     await page.getByTestId(id).click();
-    expect((await query).ok()).toBe(true);
-    await expect(page.locator("ion-card").filter({ has: tabs.first() }).locator("ion-card-subtitle")).toContainText(report);
+    await expect(explorer.locator("ion-card-subtitle")).toContainText(report);
     await expect(page.getByTestId("report-total-rows")).toBeVisible({ timeout: 60_000 });
-    const csv = page.getByTestId("report-export-csv-btn");
-    if(!downloaded && !(await csv.evaluate(button => (button as any).disabled))) {
-      const download = page.waitForEvent("download");
-      await csv.click();
-      expect((await download).suggestedFilename()).toBe(`${report}.csv`);
-      downloaded = true;
+    const rowCount = await explorer.locator("tbody tr").count();
+    if(!rowCount) {
+      await expect(exportButton).toHaveJSProperty("disabled", true);
+      continue;
     }
+    const downloading = page.waitForEvent("download");
+    await exportButton.click();
+    const download = await downloading;
+    expect(download.suggestedFilename()).toBe(`${report}.csv`);
+    const file = await download.path();
+    const csv = Papa.parse<string[]>(await readFile(file!, "utf8"), { skipEmptyLines: true });
+    expect(csv.errors).toEqual([]);
+    expect(csv.data[0]).toEqual(await explorer.locator("thead th").allInnerTexts());
+    expect(csv.data.length - 1).toBe(rowCount);
+    exports++;
   }
-  expect(downloaded).toBe(true);
+  expect(exports).toBeGreaterThan(0);
 });
 
 test("mis-shipped receipts open the order reported by the OMS", async ({ page, isMobile }) => {

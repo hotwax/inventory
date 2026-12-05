@@ -4,7 +4,6 @@ import {
   axisCeiling,
   buildDataDocumentPayload,
   buildInventoryDiagnosticsSummary,
-  computeReportSummary,
   formatReportCsv,
   weekOverWeek,
 } from "@/utils/inventoryReports";
@@ -39,21 +38,9 @@ describe("inventoryReports pure helpers", () => {
     });
   });
 
-  it("computes KPI summaries for negative stock, open shipment units, and variance rows", () => {
-    const levelSummary = computeReportSummary("InvReportInventoryLevels", [
-      { quantityOnHand: 10, availableToPromise: 8, facilityId: "43" },
-      { quantityOnHand: -2, availableToPromise: -2, facilityId: "44" },
-    ]);
-    expect(levelSummary.totalRows).toBe(2);
-    expect(levelSummary.negativeStockRows).toBe(1);
-    expect(levelSummary.totalUnits).toBe(8);
-
-    const discrepancySummary = computeReportSummary("InvReportReceivingDiscrepancy", [
-      { orderedQuantity: 10, quantityAccepted: 7, quantityRejected: 1 },
-      { orderedQuantity: 5, quantityAccepted: 5, quantityRejected: 0 },
-    ]);
-    expect(discrepancySummary.discrepancyRows).toBe(1);
-    expect(discrepancySummary.totalShortageUnits).toBe(3);
+  it("scopes inbound transfer shipments by their destination facility", () => {
+    const payload = buildDataDocumentPayload({ dataDocumentId: "InvReportOpenTransferShipments", facilityId: "83" });
+    expect(payload.customParametersMap).toEqual({ destinationFacilityId: "83" });
   });
 
   it("aggregates weekly inventory, transfer and count metrics", () => {
