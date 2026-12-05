@@ -25,8 +25,11 @@
 
         <CsvFieldMapping v-model="fieldMapping" :fields="fields" :columns="fileColumns" />
 
-        <p v-if="importAvailable === false" role="status">
-          {{ translate("Transfer order uploads require the IMP_TRANS_ORD Data Manager configuration on this OMS.") }}
+        <p v-if="importAvailable === false" role="status" data-testid="bulk-upload-unavailable">
+          {{ translate("Transfer order CSV upload is unavailable on this OMS.") }}
+          <router-link to="/transfers/create-order" data-testid="bulk-upload-create-order-link">
+            {{ translate("Create transfer order") }}
+          </router-link>
         </p>
         <ion-button data-testid="bulk-upload-submit-btn" :disabled="!content.length || importAvailable === false || submitting" expand="block" @click="save">
           {{ translate("Submit") }}

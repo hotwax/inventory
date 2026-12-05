@@ -1,6 +1,6 @@
 {
   "Failed to download the file": "Failed to download the file",
-  "Transfer order uploads require the IMP_TRANS_ORD Data Manager configuration on this OMS.": "Transfer order uploads require the IMP_TRANS_ORD Data Manager configuration on this OMS.",
+  "Transfer order CSV upload is unavailable on this OMS.": "Transfer order CSV upload is unavailable on this OMS.",
   "The export includes all counts matching the facility, count type, and date filters. Your name, ID, and status filters apply only to the list.": "The export includes all counts matching the facility, count type, and date filters. Your name, ID, and status filters apply only to the list.",
   "Export": "Export",
   "Export cycle counts": "Export cycle counts",
