@@ -12,12 +12,12 @@ export const useProductCatalogStore = defineStore("product", {
     primaryIdentifier: state => (product: string | Record<string, any>) => {
       const record = typeof product === "string" ? state.products[product] || { productId: product } : product;
 
-      return getPrimaryProductIdentifier(useProductStore().getProductIdentificationPref, record);
+      return getPrimaryProductIdentifier(useProductStore().identifierSettings.productIdentificationPref, record);
     },
     secondaryIdentifier: state => (product: string | Record<string, any>) => {
       const record = typeof product === "string" ? state.products[product] || { productId: product } : product;
 
-      return getSecondaryProductIdentifier(useProductStore().getProductIdentificationPref, record);
+      return getSecondaryProductIdentifier(useProductStore().identifierSettings.productIdentificationPref, record);
     },
     getProduct: (state) => (productId: string) => state.products[productId] || {},
   },

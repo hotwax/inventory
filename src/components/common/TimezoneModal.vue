@@ -92,7 +92,7 @@ import { useUserStore } from "@/store/user";
 import { getCurrentTime } from "@/utils/dateTime";
 
 const userStore = useUserStore();
-const userProfile = computed(() => userStore.getUserProfile);
+const userProfile = computed(() => userStore.current);
 const { loadTimeZones } = useTimeZones();
 
 const queryString = ref("");

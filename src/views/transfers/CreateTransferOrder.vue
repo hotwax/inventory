@@ -67,8 +67,8 @@
             </ion-card-header>
             <ion-item>
               <ion-select v-model="currentOrder.carrierPartyId" data-testid="create-order-carrier-select" :label="translate('Carrier')" :placeholder="translate('Select')" interface="popover" @ion-change="selectUpdatedMethod()">
-                <ion-select-option v-for="(carrierPartyId, index) in Object.keys(shipmentMethodsByCarrier)" :key="index" :value="carrierPartyId">
-                  {{ getCarrierDesc(carrierPartyId) }}
+                <ion-select-option v-for="(carrierPartyId, index) in Object.keys(utilStore.shipmentMethodsByCarrier)" :key="index" :value="carrierPartyId">
+                  {{ utilStore.getCarrierDesc(carrierPartyId) }}
                 </ion-select-option>
               </ion-select>
             </ion-item>
@@ -129,15 +129,15 @@
           <div class="item-search">
             <ion-item>
               <ion-icon slot="start" :icon="listOutline" />
-              <ion-input v-model="queryString" data-testid="create-order-add-product-input" :label="translate('Add product')" label-placement="floating" :clear-input="true" :placeholder="translate('Search by product name, SKU, UPC or parent product name')" @keyup.enter="!isSearchingProduct && addProductToCount(searchedProduct)" />
+              <ion-input v-model="queryString" data-testid="create-order-add-product-input" :label="translate('Add product')" label-placement="floating" :clear-input="true" :placeholder="translate('Search by product name, SKU, UPC or parent product name')" @keyup.enter="!isSearchingProduct && addProductToOrder(searchedProduct)" />
             </ion-item>
             <ion-item v-if="isSearchingProduct" lines="none">
               <ion-spinner color="secondary" name="crescent" />
             </ion-item>
-            <ion-list v-else-if="searchedProduct.productId" lines="none">
+            <ion-list v-else-if="searchedProduct" lines="none">
               <ion-item>
                 <ion-thumbnail slot="start">
-                  <Image :src="catalog.getProduct(searchedProduct.productId).mainImageUrl" />
+                  <Image :src="searchedProduct.mainImageUrl" />
                 </ion-thumbnail>
                 <ion-label>
                   <p class="overline">
@@ -145,7 +145,7 @@
                   </p>
                   {{ searchedProduct.internalName || searchedProduct.sku || searchedProduct.productId }}
                 </ion-label>
-                <ion-button slot="end" data-testid="create-order-add-product-btn" :disabled="pendingProductIds.has(searchedProduct.productId)" size="default" fill="clear" :color="isProductAvailableInOrder(searchedProduct.productId) ? 'success' : 'primary'" @click="addProductToCount(searchedProduct)">
+                <ion-button slot="end" data-testid="create-order-add-product-btn" :disabled="pendingProductIds.has(searchedProduct.productId)" size="default" fill="clear" :color="isProductAvailableInOrder(searchedProduct.productId) ? 'success' : 'primary'" @click="addProductToOrder(searchedProduct)">
                   <ion-icon slot="icon-only" :icon="isProductAvailableInOrder(searchedProduct.productId) ? checkmarkCircle : addCircleOutline" />
                 </ion-button>
               </ion-item>
@@ -225,18 +225,19 @@
 </template>
 
 <script setup lang="ts">
-import { commonUtil, emitter, logger, translate, useSolrSearch } from "@common";
+import { commonUtil, emitter, logger, translate } from "@common";
 import { IonBackButton, IonButton, IonButtons, IonCard, IonCardHeader, IonCardTitle, IonCheckbox, IonChip, IonContent, IonDatetime, IonFab, IonFabButton, IonHeader, IonIcon, IonInput, IonItem, IonLabel, IonList, IonModal, IonPage, IonSelect, IonSelectOption, IonSpinner, IonThumbnail, IonTitle, IonToolbar, alertController, modalController, onIonViewDidEnter, popoverController } from "@ionic/vue";
 import { addCircleOutline, checkmarkCircle, checkmarkDoneOutline, downloadOutline, ellipsisVerticalOutline, informationCircleOutline, listOutline, sendOutline, storefrontOutline } from "ionicons/icons";
 import { DateTime } from "luxon";
-import { computed, ref, watch } from "vue";
+import { computed, ref } from "vue";
 import Actions from "@/authorization/actions";
 import AddProductModal from "@/components/AddProductModal.vue";
 import Image from "@/components/Image.vue";
 import OrderItemActionsPopover from "@/components/OrderItemActionsPopover.vue";
+import { useOrderProductSearch } from "@/composables/useOrderProductSearch";
 import router from "@/router";
 // Merged emitter into @common import above
-import { useOrderStore } from "@/store/order";
+import { statusFlows, useOrderStore } from "@/store/order";
 import { useProductCatalogStore } from "@/store/productCatalog";
 import { useProductStore } from "@/store/productStore";
 import { useUserStore as useAppUserStore } from "@/store/user";
@@ -249,12 +250,9 @@ const productStore = useProductStore();
 const userStore = useAppUserStore();
 const utilStore = useUtilStore();
 
-const timeoutId = ref();
-const isSearchingProduct = ref(false);
-const searchedProduct = ref({}) as any;
-const productSearchCount = ref(0);
-const pendingProductIds = ref(new Set());
-const queryString = ref("");
+const { keyword: queryString, products, total: productSearchCount, loading: isSearchingProduct } = useOrderProductSearch("", 1);
+const searchedProduct = computed(() => products.value[0]);
+const pendingProductIds = ref(new Set<string>());
 const stores = ref([]) as any;
 const dateTimeModalOpen = ref(false);
 const selectedDateFilter = ref("");
@@ -283,50 +281,7 @@ const currentOrder = ref<{
   shipDate: "",
   deliveryDate: ""
 });
-// TODO: In future when transfers app is migrated to Moqui, fetch the status flows using API
-const statusFlows = [
-  {
-    statusFlowId: "TO_Fulfill_And_Receive",
-    description: "Fulfill & Receive"
-  },
-  {
-    statusFlowId: "TO_Fulfill_Only",
-    description: "Fulfill only"
-  },
-  {
-    statusFlowId: "TO_Receive_Only",
-    description: "Receive only"
-  }
-]
-
-const shipmentMethodsByCarrier = computed(() => utilStore.getShipmentMethodsByCarrier)
-const getCarrierDesc = computed(() => utilStore.getCarrierDesc)
 const facilities = ref<any[]>([])
-// Implemented watcher to display the search spinner correctly. Mainly the watcher is needed to not make the findProduct call always and to create the debounce effect.
-// Previously we were using the `debounce` property of ion-input but it was updating the searchedString and making other related effects after the debounce effect thus the spinner is also displayed after the debounce
-// effect is completed.
-watch(queryString, (value) => {
-  const searchedString = value.trim()
-
-  if(searchedString?.length) {
-    isSearchingProduct.value = true
-  } else {
-    searchedProduct.value = {}
-    productSearchCount.value = 0
-    isSearchingProduct.value = false
-  }
-
-  if(timeoutId.value) {
-    clearTimeout(timeoutId.value)
-  }
-
-  // Storing the setTimeoutId in a variable as watcher is invoked multiple times creating multiple setTimeout instance those are all called, but we only need to call the function once.
-  timeoutId.value = setTimeout(() => {
-    if(searchedString?.length) {findProduct()}
-  }, 1000)
-
-}, { deep: true })
-
 onIonViewDidEnter(async () => {
   emitter.emit("presentLoader")
   stores.value = useProductStore().productStores
@@ -347,8 +302,8 @@ onIonViewDidEnter(async () => {
   }
 
   await fetchProductStoreDetails(currentProductStoreId);
-  if(Object.keys(shipmentMethodsByCarrier.value)?.length) {
-    currentOrder.value.carrierPartyId = Object.keys(shipmentMethodsByCarrier.value)[0]
+  if(Object.keys(utilStore.shipmentMethodsByCarrier)?.length) {
+    currentOrder.value.carrierPartyId = Object.keys(utilStore.shipmentMethodsByCarrier)[0]
     selectUpdatedMethod()
   }
   emitter.emit("dismissLoader")
@@ -367,7 +322,7 @@ async function fetchProductStoreDetails(productStoreId: string) {
   }
 }
 
-async function addProductToCount(prod: any) {
+async function addProductToOrder(prod: any) {
   if(!prod?.productId) {return;}
   if(pendingProductIds.value.has(prod.productId)) {return;}
   if(isProductAvailableInOrder(prod.productId)) {return;}
@@ -418,8 +373,8 @@ async function productStoreUpdated() {
 
     facilities.value = facilitiesResp || [];
 
-    if(Object.keys(shipmentMethodsByCarrier.value)?.length) {
-      currentOrder.value.carrierPartyId = Object.keys(shipmentMethodsByCarrier.value)[0];
+    if(Object.keys(utilStore.shipmentMethodsByCarrier)?.length) {
+      currentOrder.value.carrierPartyId = Object.keys(utilStore.shipmentMethodsByCarrier)[0];
       selectUpdatedMethod();
     } else {
       currentOrder.value.carrierPartyId = "";
@@ -440,7 +395,7 @@ function isQOHAvailable(item: any) {
 }
 
 function getCarrierShipmentMethods() {
-  return currentOrder.value.carrierPartyId && shipmentMethodsByCarrier.value[currentOrder.value.carrierPartyId]
+  return currentOrder.value.carrierPartyId && utilStore.shipmentMethodsByCarrier[currentOrder.value.carrierPartyId]
 }
 
 function getFacilityName(facilityId: any) {
@@ -547,7 +502,7 @@ async function createOrder() {
     "org.apache.ofbiz.order.order.OrderStatus": {
       statusId: "ORDER_CREATED",
       statusDatetime: DateTime.now().toMillis(),
-      statusUserLogin: userStore.getUserProfile.username,
+      statusUserLogin: userStore.current.username,
     },
     shipGroups: [
       {
@@ -679,47 +634,13 @@ function isProductAvailableInOrder(productId: string) {
   return currentOrder.value.items.some((item: any) => item.productId === productId);
 }
 
-async function findProduct() {
-  if(!queryString.value.trim()) {
-    commonUtil.showToast(translate("Enter a valid product identifier"), { position: "top" });
-
-    return;
-  }
-
-  isSearchingProduct.value = true;
-  try {
-    const query = queryString.value.trim();
-    const resp = await useSolrSearch().searchProducts({
-      "keyword": query,
-      "filters": {
-        "isVirtual": { value: "false" },
-        "isVariant": { value: "true" }
-      },
-      "viewSize": 1
-    });
-    if(resp.products?.length) {
-      searchedProduct.value = resp.products[0];
-      productSearchCount.value = resp.total;
-      catalog.rememberProducts([searchedProduct.value]);
-    } else {
-      searchedProduct.value = {};
-      productSearchCount.value = 0;
-    }
-  } catch (err) {
-    searchedProduct.value = {};
-    productSearchCount.value = 0;
-    logger.error("Product not found", err);
-  }
-  isSearchingProduct.value = false;
-}
-
 async function openAddProductModal() {
   const addProductModal = await modalController.create({
     component: AddProductModal,
     componentProps: {
       query: queryString.value,
-      addProductToQueue: ({ product }: any) => addProductToCount(product),
-      isProductInOrder: (id: string) => isProductAvailableInOrder(id),
+      addProduct: addProductToOrder,
+      isProductInOrder: isProductAvailableInOrder,
       pendingProductIds: pendingProductIds.value
     }
   });

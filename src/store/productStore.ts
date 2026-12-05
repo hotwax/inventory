@@ -1,25 +1,16 @@
 import { api, commonUtil, logger, translate, useSolrSearch } from "@common";
 import { defineStore } from "pinia";
 
-const DEFAULT_SETTINGS_FALLBACK = {
-  PRDT_IDEN_PREF: {
-    stateKey: "productIdentifier.productIdentificationPref",
-    value: { primaryId: "SKU", secondaryId: "productId" },
-  },
-};
-
-function parseDefaultProductStoreSettings() {
+function defaultIdentifiers(): { primaryId: string; secondaryId: string } {
+  const fallback = { primaryId: "SKU", secondaryId: "productId" };
   try {
-    const raw = import.meta.env.VITE_DEFAULT_PRODUCT_STORE_SETTINGS as string | undefined;
-    const parsed = raw ? JSON.parse(raw) : {};
+    const configured = JSON.parse(import.meta.env.VITE_DEFAULT_PRODUCT_STORE_SETTINGS || "{}");
 
-    return Object.keys(parsed).length ? parsed : DEFAULT_SETTINGS_FALLBACK;
+    return { ...fallback, ...configured.PRDT_IDEN_PREF?.value };
   } catch {
-    return DEFAULT_SETTINGS_FALLBACK;
+    return fallback;
   }
 }
-
-const defaultProductStoreSettings = parseDefaultProductStoreSettings();
 
 export const useProductStore = defineStore("productStore", {
   state: () => ({
@@ -28,16 +19,10 @@ export const useProductStore = defineStore("productStore", {
     } as any,
     settings: {
       productIdentifier: {
-        productIdentificationPref: {
-          primaryId: "SKU",
-          secondaryId: "productId",
-        },
+        productIdentificationPref: defaultIdentifiers(),
         productIdentificationOptions: [] as any[],
         sampleProducts: [] as any[],
         currentSampleProduct: null as any,
-      },
-      barcodeIdentifier: {
-        barcodeIdentifierOptions: [] as any[],
       },
     } as any,
     facilities: [] as any[],
@@ -60,12 +45,7 @@ export const useProductStore = defineStore("productStore", {
     },
     productStoreFacilities: (state) => state.currentProductStore?.facilities || state.facilities || [],
     getCurrentFacility: (state) => state.currentFacility || state.facilities?.[0] || {},
-    getPrimaryId: (state) => state.settings.productIdentifier?.productIdentificationPref?.primaryId || "SKU",
-    getSecondaryId: (state) => state.settings.productIdentifier?.productIdentificationPref?.secondaryId || "productId",
-    getProductIdentificationPref: (state) => state.settings.productIdentifier.productIdentificationPref,
-    getBarcodeIdentifierPref: (state) => state.settings.barcodeIdentifier.barcodeIdentifierPref,
-    getProductIdentificationOptions: (state) => state.settings.productIdentifier.productIdentificationOptions,
-    getCurrentSampleProduct: (state) => state.settings.productIdentifier.currentSampleProduct,
+    identifierSettings: state => state.settings.productIdentifier,
   },
 
   actions: {
@@ -73,10 +53,13 @@ export const useProductStore = defineStore("productStore", {
       this.selectedInventoryFacilityId = facilityId || "";
     },
     async setCurrentProductStore(store: any) {
+      if(store?.productStoreId !== this.currentProductStore.productStoreId) {
+        this.identifierSettings.productIdentificationPref = defaultIdentifiers();
+      }
       this.currentProductStore = { ...store, facilities: [] };
       this.configFacilities = [];
       if(store?.productStoreId) {
-        await Promise.all([this.fetchProductStoreSettings(store.productStoreId), this.fetchProductStoreFacilities(store.productStoreId)]);
+        await Promise.all([this.fetchIdentifierPreference(store.productStoreId), this.fetchProductStoreFacilities(store.productStoreId)]);
       }
     },
 
@@ -271,86 +254,45 @@ export const useProductStore = defineStore("productStore", {
       await this.setCurrentProductStore(payload);
     },
 
-    async fetchProductStoreSettings(productStoreId: string) {
-      const productStoreSettings = {} as any;
-      if(productStoreId) {
-        try {
-          const resp: any = await api({
-            url: "/oms/dataDocumentView",
-            method: "POST",
-            data: {
-              dataDocumentId: "ProductStoreSetting",
-              customParametersMap: {
-                productStoreId,
-                settingTypeEnumId: Object.keys(defaultProductStoreSettings),
-                settingTypeEnumId_op: "in",
-                pageIndex: 0,
-                pageSize: 50,
-              },
-            },
-          });
-          resp?.data?.entityValueList?.forEach((productSetting: any) => {
-            productStoreSettings[productSetting.settingTypeEnumId] = productSetting.settingValue;
-          });
-        } catch (error) {
-          logger.error("Failed to fetch settings", error);
+    async fetchIdentifierPreference(productStoreId: string) {
+      try {
+        const resp = await api({
+          url: "/oms/dataDocumentView",
+          method: "POST",
+          data: {
+            dataDocumentId: "ProductStoreSetting",
+            customParametersMap: { productStoreId, settingTypeEnumId: "PRDT_IDEN_PREF", pageSize: 50 },
+          },
+        });
+        if(commonUtil.hasError(resp)) {throw resp.data;}
+        const settings = resp.data?.entityValueList || [];
+        const raw = settings[settings.length - 1]?.settingValue;
+        if(productStoreId === this.currentProductStore.productStoreId) {
+          this.identifierSettings.productIdentificationPref = { ...defaultIdentifiers(), ...(raw ? JSON.parse(raw) : {}) };
         }
+      } catch (error) {
+        logger.error("Failed to load product identifiers", error);
       }
-
-      if(productStoreId !== this.currentProductStore.productStoreId) {return;}
-      Object.entries(defaultProductStoreSettings).forEach(([settingTypeEnumId, setting]: any) => {
-        const { stateKey, value } = setting;
-        const settingValue = productStoreSettings[settingTypeEnumId];
-        let finalValue: any;
-        try {
-          finalValue = settingValue ? JSON.parse(settingValue) : value;
-        } catch {
-          finalValue = settingValue;
-        }
-
-        const keys = stateKey.split(".");
-        let current = this.settings;
-        for(let i = 0; i < keys.length; i++) {
-          const key = keys[i];
-          if(i === keys.length - 1) {
-            current[key] = finalValue;
-          } else {
-            if(!current[key] || typeof current[key] !== "object") {current[key] = {};}
-            current = current[key];
-          }
-        }
-      });
     },
 
-    async setProductStoreSetting(productStoreId: string, settingTypeEnumId: string, settingValue: any) {
+    async setProductIdentifier(field: "primaryId" | "secondaryId", value: string) {
+      const { productStoreId } = this.currentProductStore;
+      if(!productStoreId) {return;}
+      const identifiers = { ...this.identifierSettings.productIdentificationPref, [field]: value };
       try {
-        const payloadSettingValue = typeof settingValue === "object" ? JSON.stringify(settingValue) : settingValue;
         const resp = await api({
           url: `admin/productStores/${productStoreId}/settings`,
           method: "POST",
-          data: { productStoreId, settingTypeEnumId, settingValue: payloadSettingValue },
+          data: { productStoreId, settingTypeEnumId: "PRDT_IDEN_PREF", settingValue: JSON.stringify(identifiers) },
         });
-        if(!commonUtil.hasError(resp)) {
-          const defaultSetting = defaultProductStoreSettings[settingTypeEnumId];
-          if(defaultSetting) {
-            const keys = defaultSetting.stateKey.split(".");
-            let current = this.settings;
-            for(let i = 0; i < keys.length; i++) {
-              const key = keys[i];
-              if(i === keys.length - 1) {current[key] = settingValue;} else {
-                if(!current[key] || typeof current[key] !== "object") {current[key] = {};}
-                current = current[key];
-              }
-            }
-          }
-          commonUtil.showToast(translate("Product Store setting updated successfully."));
-        } else {
-          throw resp;
+        if(commonUtil.hasError(resp)) {throw resp.data;}
+        if(productStoreId === this.currentProductStore.productStoreId) {
+          this.identifierSettings.productIdentificationPref = identifiers;
         }
-      } catch (err) {
-        const serverError = commonUtil.getErrorMessage(err);
-        logger.error(err);
-        commonUtil.showToast(`${translate("Failed to update Product Store setting.")} ${serverError}`);
+        commonUtil.showToast(translate("Product Store setting updated successfully."));
+      } catch (error) {
+        logger.error(error);
+        commonUtil.showToast(`${translate("Failed to update Product Store setting.")} ${commonUtil.getErrorMessage(error)}`);
       }
     },
 
@@ -377,10 +319,9 @@ export const useProductStore = defineStore("productStore", {
       }
 
       this.settings.productIdentifier.productIdentificationOptions = Array.from(new Set([...productIdentificationOptions, ...fetchedGoodIdentificationOptions]),).sort();
-      this.settings.barcodeIdentifier.barcodeIdentifierOptions = fetchedGoodIdentificationOptions;
     },
 
-    async fetchProducts() {
+    async fetchIdentifierSamples() {
       try {
         const resp = await useSolrSearch().searchProducts({ viewSize: 10 });
         if(resp.products?.length) {

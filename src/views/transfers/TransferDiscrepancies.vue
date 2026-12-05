@@ -207,7 +207,7 @@ watch([selectedTab, originFacilityId, destinationFacilityId], () => updateFilter
 const formatDate = (date: any) => {
   if(!date) {return "-";}
 
-  return commonUtil.formatUtcDate(date, userStore.getUserProfile.userTimeZone, "dd MMM yyyy");
+  return commonUtil.formatUtcDate(date, userStore.current.userTimeZone, "dd MMM yyyy");
 };
 
 

@@ -11,25 +11,25 @@
 
     <ion-content>
       <FindFilterCard
-        :model-value="query.orderName"
+        :model-value="orderStore.filters.orderName"
         :placeholder="translate('Search transfer orders')"
         search-test-id="transfers-search-input"
-        @search="updateAppliedFilters($event, 'orderName')"
-        @clear="clearFilters"
+        @search="orderStore.setFilter('orderName', $event)"
+        @clear="orderStore.clearFilters()"
       >
         <TransferFiltersContent />
       </FindFilterCard>
-      <ion-progress-bar v-if="isFetchingOrders" type="indeterminate" data-testid="transfers-loading" />
+      <ion-progress-bar v-if="orderStore.isFetching" type="indeterminate" data-testid="transfers-loading" />
       <ion-list class="find-results">
-        <ion-list-header v-if="ordersList.length">
-          <ion-label>{{ translate('Transfer orders') }} · {{ ordersList.length }}</ion-label>
-          <ion-button fill="clear" size="small" data-testid="transfers-sort-btn" @click="updateAppliedFilters('', 'sort')">
+        <ion-list-header v-if="orderStore.orders.length">
+          <ion-label>{{ translate('Transfer orders') }} · {{ orderStore.orders.length }}</ion-label>
+          <ion-button fill="clear" size="small" data-testid="transfers-sort-btn" @click="orderStore.toggleSort()">
             {{ translate("Created date") }}
-            <ion-icon slot="end" :icon="arrowUpOutline" :class="{ rotate: query.sort === 'orderDate desc' }" />
+            <ion-icon slot="end" :icon="arrowUpOutline" :class="{ rotate: orderStore.sort === 'orderDate desc' }" />
           </ion-button>
         </ion-list-header>
-        <div v-if="!isFetchingOrders && !ordersList.length" class="empty-state" data-testid="transfers-empty">
-          <template v-if="isAnyFilterApplied">
+        <div v-if="!orderStore.isFetching && !orderStore.orders.length" class="empty-state" data-testid="transfers-empty">
+          <template v-if="orderStore.hasFilters">
             <p>{{ translate("No transfer orders found for the applied filters.") }}</p>
           </template>
           <template v-else>
@@ -41,8 +41,8 @@
             </ion-button>
           </template>
         </div>
-        <template v-else-if="ordersList?.length">
-          <div v-for="order in ordersList" :key="order.orderId" class="list-item order" :data-testid="`orders-row-${order.orderId}`" role="link" tabindex="0" @keydown.enter="router.push(`/transfers/orders/${order.orderId}`)" @click="router.push(`/transfers/orders/${order.orderId}`)">
+        <template v-else-if="orderStore.orders.length">
+          <div v-for="order in orderStore.orders" :key="order.orderId" class="list-item order" :data-testid="`orders-row-${order.orderId}`" role="link" tabindex="0" @keydown.enter="router.push(`/transfers/orders/${order.orderId}`)" @click="router.push(`/transfers/orders/${order.orderId}`)">
             <ion-item lines="none">
               <ion-label>
                 {{ order.orderName }}
@@ -60,7 +60,7 @@
               </ion-chip>
             </div>
             <div class="metadata">
-              <ion-note>{{ translate("Created on") }} {{ commonUtil.formatUtcDate(order.orderDate, userStore.getUserProfile.userTimeZone, "dd LLL yyyy") }}</ion-note>
+              <ion-note>{{ translate("Created on") }} {{ commonUtil.formatUtcDate(order.orderDate, userStore.current.userTimeZone, "dd LLL yyyy") }}</ion-note>
               <ion-badge :color="commonUtil.getStatusColor(order.orderStatusId)">
                 {{ order.orderStatusDesc }}
               </ion-badge>
@@ -68,7 +68,7 @@
           </div>
         </template>
       </ion-list>
-      <ion-infinite-scroll v-if="isScrollable" data-testid="transfers-infinite-scroll" threshold="100px" @ion-infinite="loadMoreOrders($event)">
+      <ion-infinite-scroll v-if="orderStore.hasMoreOrders" data-testid="transfers-infinite-scroll" threshold="100px" @ion-infinite="loadMoreOrders">
         <ion-infinite-scroll-content loading-spinner="crescent" :loading-text="translate('Loading')" />
       </ion-infinite-scroll>
       <ion-fab slot="fixed" vertical="bottom" horizontal="end">
@@ -83,8 +83,8 @@
 <script setup lang="ts">
 import { commonUtil, translate } from "@common";
 import { IonBadge, IonButton, IonButtons, IonChip, IonContent, IonFab, IonFabButton, IonHeader, IonIcon, IonInfiniteScroll, IonInfiniteScrollContent, IonItem, IonLabel, IonList, IonListHeader, IonMenuButton, IonNote, IonPage, IonProgressBar, IonTitle, IonToolbar, onIonViewWillEnter } from "@ionic/vue";
+import type { InfiniteScrollCustomEvent } from "@ionic/vue";
 import { addOutline, arrowUpOutline, downloadOutline, sendOutline } from "ionicons/icons";
-import { computed } from "vue";
 import FindFilterCard from "@/components/FindFilterCard.vue";
 import TransferFiltersContent from "@/components/TransferFiltersContent.vue";
 import router from "@/router";
@@ -92,51 +92,24 @@ import { useOrderStore } from "@/store/order";
 import { useProductStore } from "@/store/productStore";
 
 import { useUserStore } from "@/store/user";
-
-const productStore = useProductStore();
 import { useUtilStore } from "@/store/util";
 
 const orderStore = useOrderStore();
+const productStore = useProductStore();
 const utilStore = useUtilStore();
 const userStore = useUserStore();
 
-const isFetchingOrders = computed(() => orderStore.isFetching);
-const query = computed(() => orderStore.getQuery)
-const ordersList = computed(() => orderStore.getOrders)
-const isScrollable = computed(() => orderStore.isScrollable)
+onIonViewWillEnter(() => Promise.allSettled([
+  orderStore.findTransferOrders(),
+  utilStore.fetchStatusDesc(),
+  utilStore.fetchCarriersDetail(),
+  utilStore.fetchShipmentMethodTypeDesc(),
+]));
 
-const pageSize = Number(import.meta.env.VITE_VIEW_SIZE) || 20;
-
-const isAnyFilterApplied = computed(() => {
-  const { orderName, productStoreId, originFacilityId, destinationFacilityId, orderStatusId, carrierPartyId, shipmentMethodTypeId, statusFlowId, itemStatusId } = query.value;
-
-  return !!(orderName || productStoreId || originFacilityId || destinationFacilityId || orderStatusId || carrierPartyId || shipmentMethodTypeId || statusFlowId || itemStatusId);
-})
-
-onIonViewWillEnter(async () => {
-  await Promise.allSettled([orderStore.findTransferOrders({ pageSize, pageIndex: 0 }), utilStore.fetchStatusDesc(), utilStore.fetchCarriersDetail(), utilStore.fetchShipmentMethodTypeDesc()])
-})
-
-async function updateAppliedFilters(value: string | boolean, filterName: string) {
-  if(filterName === "sort") {value = query.value.sort === "orderDate desc" ? "orderDate asc" : "orderDate desc"}
-  await orderStore.updateAppliedFilters({ value, filterName })
+async function loadMoreOrders(event: InfiniteScrollCustomEvent) {
+  await orderStore.findTransferOrders(true);
+  await event.target.complete();
 }
-
-function clearFilters() {
-  orderStore.replaceAppliedFilters({});
-
-  return orderStore.findTransferOrders({ pageSize, pageIndex: 0 });
-}
-
-async function loadMoreOrders(event: any) {
-  await orderStore.findTransferOrders({
-    pageSize,
-    pageIndex: Math.ceil(ordersList.value.length / pageSize)
-  }).then(async () => {
-    await event.target.complete();
-  })
-}
-
 </script>
 
 <style scoped>

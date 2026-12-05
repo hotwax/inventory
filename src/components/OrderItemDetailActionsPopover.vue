@@ -23,7 +23,7 @@ const props = defineProps<{ item: Record<string, any> }>();
 const orderStore = useOrderStore();
 
 const catalog = useProductCatalogStore();
-const currentOrder = computed(() => orderStore.getCurrent)
+const currentOrder = computed(() => orderStore.current)
 const getOmsBaseUrl = computed(() => commonUtil.getOmsURL().replace("/api/", "/"))
 const oms = cookieHelper().get("oms");
 const token = cookieHelper().get("token");
@@ -73,7 +73,7 @@ async function removeOrderItem() {
           const order = JSON.parse(JSON.stringify(currentOrder.value));
           const item = order.items.find((item: any) => item.orderItemSeqId === props.item.orderItemSeqId);
           if(item) {item.statusId = "ITEM_CANCELLED";}
-          orderStore.updateCurrent(order)
+          orderStore.current = order
           popoverController.dismiss({ isItemUpdated: true });
           commonUtil.showToast(translate("Item removed successfully."), { position: "top" });
         } catch (error) {
@@ -160,7 +160,7 @@ async function editOrderedQuantity() {
                   return true;
                 }
               })
-              orderStore.updateCurrent(order)
+              orderStore.current = order
               popoverController.dismiss({ isItemUpdated: true });
               commonUtil.showToast(translate("Item ordered quantity updated successfully."), { position: "top" });
             } else {

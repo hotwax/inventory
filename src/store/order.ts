@@ -4,56 +4,51 @@ import { useProductCatalogStore } from "@/store/productCatalog";
 import { useProductStore } from "@/store/productStore";
 import { useUtilStore } from "@/store/util";
 
-interface OrderQueryState {
-  orderName: string;
-  productStoreId: string;
-  originFacilityId: string;
-  destinationFacilityId: string;
-  orderStatusId: string;
-  carrierPartyId: string;
-  shipmentMethodTypeId: string;
-  sort: string;
-  statusFlowId: string;
-  itemStatusId: string;
-}
+export const statusFlows = [
+  {
+    statusFlowId: "TO_Fulfill_And_Receive",
+    description: "Fulfill & Receive"
+  },
+  {
+    statusFlowId: "TO_Fulfill_Only",
+    description: "Fulfill only"
+  },
+  {
+    statusFlowId: "TO_Receive_Only",
+    description: "Receive only"
+  }
+];
 
-interface OrderState {
-  searchGeneration: number;
-  hasMoreOrders: boolean;
-  orders: any[];
-  ordersCount: number;
-  query: OrderQueryState;
-  current: any;
-  isFetching: boolean;
-}
+const pageSize = Number(import.meta.env.VITE_VIEW_SIZE) || 20;
+
+const defaultFilters = {
+  orderName: "",
+  productStoreId: "",
+  originFacilityId: "",
+  destinationFacilityId: "",
+  orderStatusId: "",
+  carrierPartyId: "",
+  shipmentMethodTypeId: "",
+  statusFlowId: "",
+  itemStatusId: "",
+};
+
+type OrderFilters = typeof defaultFilters;
 
 export const useOrderStore = defineStore("order", {
-  state: (): OrderState => ({
-    searchGeneration: 0,
+  state: () => ({
+    orders: [] as any[],
     hasMoreOrders: false,
-    orders: [],
-    ordersCount: 0,
-    query: {
-      orderName: "",
-      productStoreId: "",
-      originFacilityId: "",
-      destinationFacilityId: "",
-      orderStatusId: "",
-      carrierPartyId: "",
-      shipmentMethodTypeId: "",
-      sort: "orderDate desc",
-      statusFlowId: "",
-      itemStatusId: "",
-    },
-    current: {},
     isFetching: false,
+    filters: { ...defaultFilters },
+    sort: "orderDate desc",
+    current: {} as any,
   }),
   getters: {
-    getOrders: (state) => state.orders,
-    isScrollable: (state) => state.hasMoreOrders,
-    getQuery: (state) => state.query,
-    getCurrent: (state) => state.current,
-    getCurrentOrder: (state) => state.current,
+    appliedFilters: state => Object.fromEntries(Object.entries(state.filters).filter(([, value]) => value)),
+    hasFilters(): boolean {
+      return Object.keys(this.appliedFilters).length > 0;
+    },
   },
   actions: {
     fetchOrderStatusHistory(params: any): Promise<any> {
@@ -163,74 +158,55 @@ export const useOrderStore = defineStore("order", {
         return { status: 200, data: { misShippedItems: [] } };
       }
     },
-    fetchTransferOrders(params: any = {}) {
-      return this.findTransferOrders({
-        pageSize: params.pageSize ?? 20,
-        pageIndex: params.pageIndex ?? 0,
-      });
-    },
-    async findTransferOrders(params: any) {
-      let resp: any;
-      let ordersList = [] as any[];
-      let ordersCount = 0;
-      let hasMore = false;
-
-      const newSearch = Number(params.pageIndex || 0) === 0;
-      if(newSearch) {
-        this.searchGeneration++;
-        this.isFetching = true;
-      } else if(this.isFetching) {
-        return;
-      }
-      const generation = this.searchGeneration;
-
-      const payload = {
-        orderBy: this.query.sort,
-        pageSize: Number(params.pageSize) || 20,
-        limit: Number(params.pageSize) || 20,
-        pageIndex: params.pageIndex,
-        fieldsToSelect: "orderId,orderName,facilityId,orderFacilityId,orderStatusId,orderStatusDesc,orderDate,orderExternalId",
-      } as any;
-
-      Object.entries(this.query).forEach(([fieldName, fieldValue]) => {
-        if(fieldValue != null && fieldValue !== "" && fieldName !== "sort") {
-          payload[fieldName] = fieldValue;
-        }
-      });
-
+    async findTransferOrders(append = false) {
+      if(append && (this.isFetching || !this.hasMoreOrders)) {return;}
+      // A new search owns a fresh result list. A late page must never append to its replacement.
+      if(!append) {this.orders = [];}
+      const results = this.orders;
+      this.isFetching = true;
       try {
-        resp = await api({ url: "oms/transferOrders", method: "GET", params: payload });
-        if(!commonUtil.hasError(resp)) {
-          const orders = resp.data?.orders || [];
-          ordersList = payload.pageIndex > 0 ? this.orders.concat(orders) : orders;
-          // Some OMS versions return the size of this page as ordersCount.
-          ordersCount = Math.max(Number(resp.data?.ordersCount) || 0, ordersList.length);
-          hasMore = orders.length === payload.limit || ordersCount > ordersList.length;
-        } else {
-          throw resp.data;
-        }
+        const resp = await api({
+          url: "oms/transferOrders",
+          method: "GET",
+          params: {
+            ...this.appliedFilters,
+            orderBy: this.sort,
+            pageSize,
+            limit: pageSize,
+            pageIndex: Math.ceil(results.length / pageSize),
+            fieldsToSelect: "orderId,orderName,facilityId,orderFacilityId,orderStatusId,orderStatusDesc,orderDate,orderExternalId",
+          },
+        });
+        if(this.orders !== results) {return;}
+        if(commonUtil.hasError(resp)) {throw resp.data;}
+        const page = resp.data?.orders || [];
+        results.push(...page);
+        // Some instances report only this page's size in ordersCount.
+        this.hasMoreOrders = page.length > 0 && (page.length === pageSize || Number(resp.data?.ordersCount) > results.length);
       } catch (error) {
+        if(this.orders === results && !append) {this.hasMoreOrders = false;}
         logger.error(error);
+      } finally {
+        if(this.orders === results) {this.isFetching = false;}
       }
-
-      if(generation !== this.searchGeneration) {return;}
-      this.hasMoreOrders = hasMore;
-      this.updateOrdersList({ orders: ordersList, ordersCount });
-
-      if(!params.pageIndex || params.pageIndex == 0) {this.isFetching = false;}
-
-      return resp;
     },
-    replaceAppliedFilters(filters: Partial<OrderQueryState>) {
-      const sort = this.query.sort;
-      Object.keys(this.query).forEach((fieldName) => {
-        if(fieldName !== "sort") {(this.query as Record<string, any>)[fieldName] = "";}
-      });
-      Object.assign(this.query, filters, { sort });
+    replaceAppliedFilters(filters: Partial<OrderFilters> = {}) {
+      this.filters = { ...defaultFilters, ...filters };
     },
-    async updateAppliedFilters({ value, filterName }: { value: any; filterName: string }) {
-      (this.query as Record<string, any>)[filterName] = value;
-      await this.findTransferOrders({ pageSize: import.meta.env.VITE_VIEW_SIZE || 20, pageIndex: 0 });
+    setFilter(field: keyof OrderFilters, value: string) {
+      this.filters[field] = value;
+
+      return this.findTransferOrders();
+    },
+    clearFilters() {
+      this.replaceAppliedFilters();
+
+      return this.findTransferOrders();
+    },
+    toggleSort() {
+      this.sort = this.sort === "orderDate desc" ? "orderDate asc" : "orderDate desc";
+
+      return this.findTransferOrders();
     },
     async fetchOrderDetails(orderId: string) {
       let orderDetail = {} as any;
@@ -319,13 +295,6 @@ export const useOrderStore = defineStore("order", {
 
         return Promise.reject(error);
       }
-    },
-    updateCurrent(payload: any) {
-      this.current = payload;
-    },
-    updateOrdersList(payload: { orders: any[]; ordersCount: number }) {
-      this.orders = payload.orders;
-      this.ordersCount = payload.ordersCount;
     },
   },
 });

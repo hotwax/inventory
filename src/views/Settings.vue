@@ -234,7 +234,7 @@ const { loadTimeZones } = useTimeZones();
 
 const { records: productStores } = useLiveEntity(inventoryDb.tables.productStores, { limit: 100 });
 
-const userProfile = computed(() => userStore.getUserProfile || {});
+const userProfile = computed(() => userStore.current || {});
 const oms = computed(() => cookieHelper().get("oms") || userStore.oms || commonUtil.getOMSInstanceName() || translate("Not set"));
 const omsVersion = computed(() => String(maarg.config?.instanceInfo.componentRelease || "").trim());
 const omsVersionLabel = computed(() => omsVersion.value || translate("Not available"));

@@ -20,6 +20,9 @@ test("the menu switches count queues and opens cache settings", async ({ page, i
     await expect(page).toHaveURL(url => url.pathname === path);
     await expect(page.getByTestId(marker)).toBeVisible();
   }
+  const settings = page.locator(".ion-page:not(.ion-page-hidden)").last();
+  await expect(settings.getByRole("button", { name: /^Primary,/ })).toBeVisible();
+  await expect(settings.getByRole("button", { name: /^Secondary,/ })).toBeVisible();
 });
 
 for(const [path, input, template, expectedFile, field] of [
@@ -56,4 +59,17 @@ test("a transfer order opens its facility cards and product lines", async ({ pag
   const detail = page.locator(".ion-page:not(.ion-page-hidden)").last();
   await expect(detail.locator(".header .info ion-card-title")).toHaveCount(2);
   await expect(detail.getByTestId(/^order-item-row-/).first()).toBeVisible();
+});
+
+test("a draft transfer searches existing products without saving the order", async ({ page }) => {
+  await page.goto("/transfers/inventory");
+  const productLabel = page.locator(".inventory-transfer ion-item ion-label").first();
+  await expect(productLabel).toBeVisible();
+  const productId = (await productLabel.locator("p").innerText()).split(" · ")[0];
+  await page.goto("/transfers/create-order");
+  const search = page.getByTestId("create-order-add-product-input").locator("input");
+  await search.fill(productId);
+  await expect(page.getByTestId("create-order-add-product-btn")).toBeVisible();
+  await search.fill("");
+  await expect(page.getByTestId("create-order-add-product-btn")).toBeHidden();
 });

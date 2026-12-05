@@ -325,10 +325,6 @@ ion-input.name {
   grid-template-columns: repeat(2, 1fr);
 }
 
-.pointer {
-  cursor: pointer;
-}
-
 .desktop-only {
   display: none;
 }
@@ -376,11 +372,6 @@ p:has(a) {
   font-family: inherit;
 }
 
-.action-disabled {
-  opacity: 0.5;
-  pointer-events: none;
-}
-
 .section-header {
   display: grid;
   grid-template-areas: "info metadata"
@@ -389,48 +380,14 @@ p:has(a) {
   padding: var(--spacer-xs) 10px 0px;
 }
 
-.section-header > .tags {
-  grid-area: tags;
-  justify-self: center;
-}
-
 .section-header > .metadata {
   grid-area: metadata;
   justify-self: end;
 }
 
-.section-grid {
-  display: grid;
-  grid-template-columns: repeat(auto-fill, minmax(343px, 1fr));
-}
-
 hr {
   border-width: 1px;
   color: var(--ion-color-medium);
-}
-
-.sort {
-  margin: var(--spacer-sm) 0;
-}
-
-.sort > div > :first-child {
-  border-bottom: var(--border-medium);
-}
-
-:hover [data-static="true"] {
-  --list-item-bg-hover: none;
-  background: initial;
-}
-
-.cards {
-  display: flex;
-  flex-wrap: wrap;
-  align-items: start;
-  align-content: flex-start;
-}
-
-.cards ion-card {
-  flex: 0 1 304px;
 }
 
 ion-item ::slotted(ion-note) {
@@ -443,34 +400,15 @@ ion-popover.inventory-sort-popover {
   --max-width: calc(100vw - var(--spacer-base) - var(--spacer-base));
 }
 
-@media (min-width: 700px) {
-  .list-item {
-    --col-calc: var(--columns-tablet);
-  }
-
-  .tablet {
-    display: unset;
-  }
-}
-
 @media (min-width: 991px) {
   .list-item {
-    --col-calc: var(--columns-desktop);
     padding-block: var(--spacer-sm);
     padding-inline-end: var(--spacer-sm);
-  }
-
-  .list-item > * {
-    display: unset;
   }
 
   .searchbar {
     padding-top: var(--spacer-base);
     padding-inline: var(--spacer-sm);
-  }
-
-  .tablet {
-    display: unset;
   }
 
   .find {
@@ -501,36 +439,4 @@ ion-popover.inventory-sort-popover {
     display: none;
   }
 
-  .sort > ion-item {
-    flex-grow: 1;
-  }
-
-  .sort > div {
-    display: flex;
-    flex-grow: 2;
-    justify-content: end;
-  }
-
-  .sort > div > ion-item {
-    flex: 0 1 343px;
-    border-left: var(--border-medium);
-  }
-
-  .sort > div > :first-child {
-    border-bottom: unset;
-  }
-}
-
-@media (prefers-color-scheme: dark) {
-  ion-chip > ion-icon {
-    color: var(--ion-color-dark);
-  }
-
-  .chip-outline {
-    border-color: var(--ion-color-dark);
-  }
-
-  ion-item {
-    --border-color: var(--ion-color-medium)
-  }
 }

@@ -20,11 +20,8 @@ export const useUtilStore = defineStore("util", {
   getters: {
     getShipmentMethodDesc: (state) => (shipmentMethodId: string) =>
       state.shipmentMethodTypeDesc[shipmentMethodId] ? state.shipmentMethodTypeDesc[shipmentMethodId] : shipmentMethodId,
-    getShipmentMethods: (state) => state.shipmentMethodTypeDesc,
     getStatusDesc: (state) => (statusId: string) => (state.statusDesc[statusId] ? state.statusDesc[statusId] : statusId),
-    getShipmentMethodsByCarrier: (state) => state.shipmentMethodsByCarrier,
     getCarrierDesc: (state) => (partyId: string) => (state.carrierDesc[partyId] ? state.carrierDesc[partyId] : partyId),
-    getCarriers: (state) => state.carrierDesc,
     getDataManagerStatusDesc: (state) => (statusId: string) =>
       state.dataManagerStatusDesc[statusId] ? state.dataManagerStatusDesc[statusId] : statusId,
   },

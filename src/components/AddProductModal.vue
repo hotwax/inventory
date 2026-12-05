@@ -2,7 +2,7 @@
   <ion-header>
     <ion-toolbar>
       <ion-buttons slot="start">
-        <ion-button data-testid="add-product-close-btn" @click="closeModal">
+        <ion-button data-testid="add-product-close-btn" @click="modalController.dismiss()">
           <ion-icon slot="icon-only" :icon="closeOutline" />
         </ion-button>
       </ion-buttons>
@@ -10,11 +10,11 @@
     </ion-toolbar>
   </ion-header>
   <ion-content>
-    <ion-searchbar v-model="queryString" data-testid="add-product-searchbar" :placeholder="translate('Search by product name, SKU, UPC or parent product name')" @keyup.enter="handleSearch" @ion-input="handleInput" />
+    <ion-searchbar v-model="keyword" data-testid="add-product-searchbar" :placeholder="translate('Search by product name, SKU, UPC or parent product name')" />
 
     <template v-if="products.length">
-      <ion-list v-for="product in products" :key="product.productId" :data-testid="`add-product-row-${product.productId}`">
-        <ion-item lines="none">
+      <ion-list>
+        <ion-item v-for="product in products" :key="product.productId" :data-testid="`add-product-row-${product.productId}`" lines="none">
           <ion-thumbnail slot="start">
             <Image :src="product.mainImageUrl" />
           </ion-thumbnail>
@@ -22,19 +22,22 @@
             <h2>{{ catalog.primaryIdentifier(product) }}</h2>
             <p>{{ catalog.secondaryIdentifier(product) }}</p>
           </ion-label>
-          <ion-icon v-if="isProductInOrder(product.productId)" color="success" :icon="checkmarkCircle" data-testid="add-product-in-order-${product.productId}" />
-          <ion-button v-else data-testid="add-product-btn-${product.productId}" fill="outline" :disabled="pendingProductIds.has(product.productId)" @click="addItemToOrder(product)">
+          <ion-icon v-if="isProductInOrder(product.productId)" color="success" :icon="checkmarkCircle" :data-testid="`add-product-in-order-${product.productId}`" />
+          <ion-button v-else :data-testid="`add-product-btn-${product.productId}`" fill="outline" :disabled="pendingProductIds.has(product.productId)" @click="addProduct(product)">
             {{ pendingProductIds.has(product.productId) ? translate("Adding...") : translate("Add to order") }}
           </ion-button>
         </ion-item>
       </ion-list>
 
-      <ion-infinite-scroll data-testid="add-product-infinite-scroll" threshold="100px" :disabled="!isScrollable()" @ion-infinite="loadMoreProducts($event)">
+      <ion-infinite-scroll data-testid="add-product-infinite-scroll" threshold="100px" :disabled="products.length >= total" @ion-infinite="loadMoreProducts">
         <ion-infinite-scroll-content loading-spinner="crescent" :loading-text="translate('Loading')" />
       </ion-infinite-scroll>
     </template>
 
-    <div v-else-if="queryString && isSearching && !products.length" class="empty-state" data-testid="add-product-no-results">
+    <div v-else-if="loading" class="empty-state">
+      <ion-spinner name="crescent" />
+    </div>
+    <div v-else-if="keyword.trim()" class="empty-state" data-testid="add-product-no-results">
       <p>{{ translate("No product found") }}</p>
     </div>
     <div v-else class="empty-state" data-testid="add-product-empty">
@@ -45,128 +48,25 @@
 </template>
 
 <script setup lang="ts">
-import { logger, translate, useSolrSearch } from "@common";
-import {
-  IonButton,
-  IonButtons,
-  IonContent,
-  IonHeader,
-  IonIcon,
-  IonInfiniteScroll,
-  IonInfiniteScrollContent,
-  IonItem,
-  IonLabel,
-  IonList,
-  IonSearchbar,
-  IonThumbnail,
-  IonTitle,
-  IonToolbar,
-  modalController,
-} from "@ionic/vue";
+import { translate } from "@common";
+import { IonButton, IonButtons, IonContent, IonHeader, IonIcon, IonInfiniteScroll, IonInfiniteScrollContent, IonItem, IonLabel, IonList, IonSearchbar, IonSpinner, IonThumbnail, IonTitle, IonToolbar, modalController } from "@ionic/vue";
+import type { InfiniteScrollCustomEvent } from "@ionic/vue";
 import { checkmarkCircle, closeOutline } from "ionicons/icons";
-import { computed, onMounted, onUnmounted, ref } from "vue";
-import Image from "@/components/Image.vue"
-import { useOrderStore } from "@/store/order";
+import Image from "@/components/Image.vue";
+import { useOrderProductSearch } from "@/composables/useOrderProductSearch";
 import { useProductCatalogStore } from "@/store/productCatalog";
 
-const props = defineProps<{ query?: string; addProductToQueue: (item: any) => void; pendingProductIds: Set<string>; isProductInOrder: (id: string) => boolean; onProductAdded?: () => void }>()
-
+const props = defineProps<{
+  query?: string;
+  addProduct: (product: any) => void;
+  pendingProductIds: Set<string>;
+  isProductInOrder: (productId: string) => boolean;
+}>();
 const catalog = useProductCatalogStore();
-const currentOrder = computed(() => useOrderStore().getCurrent)
+const { keyword, products, total, loading, loadMore } = useOrderProductSearch(props.query);
 
-const queryString = ref(props.query || "")
-const isSearching = ref(false);
-const products = ref([]) as any;
-const total = ref(0) as any;
-
-onMounted(() => {
-  if(queryString.value.trim()) {
-    handleSearch();
-  }
-})
-
-onUnmounted(() => {
-  products.value = []
-})
-
-async function handleSearch() {
-  if(!queryString.value.trim()) {
-    isSearching.value = false;
-    products.value = [];
-
-    return;
-  }
-  await getProducts();
-  isSearching.value = true;
-}
-
-async function getProducts(vSize?: any, vIndex?: any) {
-  const viewSize = vSize || import.meta.env.VITE_VIEW_SIZE;
-  const viewIndex = vIndex || 0;
-
-  try {
-    const payload = { filters: {} } as any
-    payload.filters.isVirtual = { value: "false" };
-    payload.filters.isVariant = { value: "true" };
-    payload.keyword = queryString.value.trim();
-    payload.viewSize = viewSize;
-    payload.viewIndex = viewIndex;
-
-    const resp = await useSolrSearch().searchProducts(payload)
-
-    if(resp?.products?.length) {
-      const productsList = resp?.products
-      if(viewIndex) {
-        products.value = products.value.concat(productsList);
-      } else {
-        products.value = productsList;
-        total.value = resp?.total;
-      }
-      useProductCatalogStore().rememberProducts(productsList)
-    } else {
-      products.value = viewIndex ? products.value : [];
-    }
-  } catch (error) {
-    logger.error(error)
-  }
-}
-
-function isScrollable() {
-  return products.value?.length && products.value?.length < total.value
-}
-
-function loadMoreProducts(event: any) {
-  getProducts(
-    undefined,
-    Math.ceil(products.value.length / Number(import.meta.env.VITE_VIEW_SIZE)).toString()
-  ).then(() => {
-    event.target.complete();
-  })
-}
-
-function addItemToOrder(product: any) {
-  const itemToAdd = {
-    product,
-    orderId: currentOrder.value?.orderId,
-    facilityId: currentOrder.value?.facilityId,
-    onSuccess: () => {
-      props.onProductAdded?.();
-    },
-    onError: (product: any, error: any) => {
-      logger.error(`Failed to add product ${product.productId}:`, error);
-    }
-  }
-  props.addProductToQueue(itemToAdd);
-}
-
-function closeModal() {
-  modalController.dismiss();
-}
-
-function handleInput() {
-  if(!queryString.value.trim()) {
-    isSearching.value = false;
-    products.value = []
-  }
+async function loadMoreProducts(event: InfiniteScrollCustomEvent) {
+  await loadMore();
+  await event.target.complete();
 }
 </script>

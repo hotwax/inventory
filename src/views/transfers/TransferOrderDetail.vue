@@ -30,7 +30,7 @@
               <ion-icon slot="start" :icon="ticketOutline" />
               <ion-label>
                 <p class="overline">
-                  {{ getStatusDesc(currentOrder.statusId) }}
+                  {{ utilStore.getStatusDesc(currentOrder.statusId) }}
                 </p>
                 <h1>{{ currentOrder.orderName || currentOrder.orderId }}</h1>
                 <p>{{ statusFlowDesc }}</p>
@@ -63,8 +63,8 @@
               <template v-if="stop.role === 'origin'">
                 <ion-item>
                   <ion-select data-testid="order-carrier-select" :label="translate('Carrier')" :value="currentOrder.carrierPartyId" interface="popover" :placeholder="translate('Select')" :disabled="isOrderFinished()" @ion-change="updateCarrierAndShipmentMethod($event, $event.detail.value, '')">
-                    <ion-select-option v-for="(carrierPartyId, index) in Object.keys(shipmentMethodsByCarrier)" :key="index" :value="carrierPartyId">
-                      {{ getCarrierDesc(carrierPartyId) }}
+                    <ion-select-option v-for="(carrierPartyId, index) in Object.keys(utilStore.shipmentMethodsByCarrier)" :key="index" :value="carrierPartyId">
+                      {{ utilStore.getCarrierDesc(carrierPartyId) }}
                     </ion-select-option>
                   </ion-select>
                 </ion-item>
@@ -98,7 +98,7 @@
                   <p v-if="event.timeDiff" class="overline">
                     {{ event.timeDiff }}
                   </p>
-                  {{ event.statusDesc || (event.statusId ? getStatusDesc(event.statusId) : '') }}
+                  {{ event.statusDesc || (event.statusId ? utilStore.getStatusDesc(event.statusId) : '') }}
                 </ion-label>
                 <ion-note slot="end">
                   {{ event.statusDatetime ? formatDateTime(event.statusDatetime) : '-' }}
@@ -246,7 +246,7 @@
                   </div>
                   <div class="outcome">
                     <ion-badge :color="commonUtil.getStatusColor(item.statusId)">
-                      {{ getStatusDesc(item.statusId) }}
+                      {{ utilStore.getStatusDesc(item.statusId) }}
                     </ion-badge>
                     <ion-badge v-if="isUnderShipped(item)" color="warning" :title="translate('Under shipped')">
                       {{ translate("Under shipped") }}
@@ -283,6 +283,7 @@
         </ion-buttons>
       </ion-toolbar>
     </ion-footer>
+    <ion-toast :is-open="showBulkProgress" position="top" :message="translate('Adding items to the order')" />
     <ion-toast
       class="mobile-only"
       :is-open="selectedItemSeqIds.size > 0"
@@ -373,10 +374,10 @@ async function openMobileActions() {
 
   await actionSheet.present();
 }
-const orderQueue = useOrderQueue();
+const { addProduct: enqueueProduct, isProductInOrder, pendingProductIds, showBulkProgress } = useOrderQueue();
 const props = defineProps<{ orderId: string }>();
 
-const currentOrder = computed(() => orderStore.getCurrent)
+const currentOrder = computed(() => orderStore.current)
 const facilityStops = computed(() => {
   const { facilityId, orderFacilityId, originFacility, destinationFacility } = currentOrder.value;
 
@@ -390,7 +391,6 @@ const facilityStops = computed(() => {
     region: [stop.address?.stateGeoName, stop.address?.countryGeoName].filter(Boolean).join(", "),
   }));
 });
-const getStatusDesc = computed(() => utilStore.getStatusDesc)
 const selectedItemSeqIds = ref(new Set<string>())
 
 const isAllSelected = computed(() => {
@@ -531,9 +531,7 @@ async function openCloseFulfillmentModal() {
 
   return modal.present();
 }
-const shipmentMethodsByCarrier = computed(() => utilStore.getShipmentMethodsByCarrier)
 const catalog = useProductCatalogStore();
-const getCarrierDesc = computed(() => utilStore.getCarrierDesc)
 // disable order status updates during product processing
 
 const isFetchingOrderDetail = computed(() => currentOrder.value?.isFetching ?? false);
@@ -773,7 +771,7 @@ async function fetchOrderDetails() {
       })
   ])
 
-  carrierMethods.value = shipmentMethodsByCarrier.value[currentOrder.value.carrierPartyId]
+  carrierMethods.value = utilStore.shipmentMethodsByCarrier[currentOrder.value.carrierPartyId]
 
   const hasError = Object.values(tasks.value).some((task: any) => task.status === "error");
   if(!hasError) {
@@ -863,7 +861,7 @@ function isOrderFinished(item?: any) {
 
 
 async function updateCarrierAndShipmentMethod(event: any, carrierPartyId: any, shipmentMethodTypeId: any) {
-  carrierMethods.value = shipmentMethodsByCarrier.value[carrierPartyId]
+  carrierMethods.value = utilStore.shipmentMethodsByCarrier[carrierPartyId]
   const isShipmentMethodUpdated = !!shipmentMethodTypeId
   shipmentMethodTypeId = shipmentMethodTypeId || carrierMethods.value?.[0]?.shipmentMethodTypeId
   try {
@@ -878,13 +876,13 @@ async function updateCarrierAndShipmentMethod(event: any, carrierPartyId: any, s
       const order = JSON.parse(JSON.stringify(currentOrder.value));
       order.carrierPartyId = carrierPartyId
       order.shipmentMethodTypeId = shipmentMethodTypeId;
-      orderStore.updateCurrent(order)
+      orderStore.current = order
     } else {
       throw resp.data;
     }
   } catch (error: any) {
     logger.error(error);
-    carrierMethods.value = shipmentMethodsByCarrier.value[currentOrder.value.carrierPartyId];
+    carrierMethods.value = utilStore.shipmentMethodsByCarrier[currentOrder.value.carrierPartyId];
     event.target.value = isShipmentMethodUpdated ? currentOrder.value.shipmentMethodTypeId : currentOrder.value.carrierPartyId
   }
 }
@@ -895,12 +893,9 @@ async function addProduct() {
     component: AddProductModal,
     showBackdrop: false,
     componentProps: {
-      addProductToQueue: orderQueue.addProductToQueue,
-      isProductInOrder: orderQueue.isProductInOrder,
-      pendingProductIds: orderQueue.pendingProductIds.value, // Pass the actual Set
-      onProductAdded: () => {
-        // Automatically handled by reactive computed properties
-      }
+      addProduct: enqueueProduct,
+      isProductInOrder,
+      pendingProductIds,
     }
   });
 

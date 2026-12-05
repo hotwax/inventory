@@ -50,8 +50,6 @@ export const useUserStore = defineStore("user", {
   }),
 
   getters: {
-    getUserProfile: (state) => state.current,
-    permissionsStatus: (state) => state.fetchStatus.permissions,
     getListPageFilters: (state) => (segment: string) => state.uiFilters[segment] || {},
     hasPermission: (state) => (permissionId: string): boolean => {
       const checkPermission = (id: string): boolean => {

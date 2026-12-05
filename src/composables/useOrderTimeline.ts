@@ -12,11 +12,7 @@ export function useOrderTimeline(orderId: Ref<string>) {
   const rawTimeline = ref<any[]>([]);
   const isFetchingTimeline = ref(false);
 
-  const currentOrder = computed(() => orderStore.getCurrent);
-  const getCarrierDesc = computed(() => utilStore.getCarrierDesc);
-  const getShipmentMethodDesc = computed(() => utilStore.getShipmentMethodDesc);
-  const getProduct = computed(() => productStore.getProduct);
-  const getStatusDesc = computed(() => utilStore.getStatusDesc);
+  const currentOrder = computed(() => orderStore.current);
 
   const orderTimeline = computed(() => {
     const timeline = JSON.parse(JSON.stringify(rawTimeline.value));
@@ -29,8 +25,8 @@ export function useOrderTimeline(orderId: Ref<string>) {
         statusDatetime: Number(shipment.statusDate),
         eventType: "SHIPMENT",
         statusDesc: translate("Shipped"),
-        carrierDesc: getCarrierDesc.value(shipment.routeSegCarrierPartyId),
-        shipmentMethodDesc: getShipmentMethodDesc.value(shipment.routeSegShipmentMethodTypeId),
+        carrierDesc: utilStore.getCarrierDesc(shipment.routeSegCarrierPartyId),
+        shipmentMethodDesc: utilStore.getShipmentMethodDesc(shipment.routeSegShipmentMethodTypeId),
       });
     });
 
@@ -50,7 +46,7 @@ export function useOrderTimeline(orderId: Ref<string>) {
     // Resolve labels and diffs reactively
     const eventsWithLabels = timeline.map((event: any) => {
       if(!event.statusDesc && event.statusId) {
-        event.statusDesc = getStatusDesc.value(event.statusId);
+        event.statusDesc = utilStore.getStatusDesc(event.statusId);
       }
 
       return event;
@@ -90,7 +86,7 @@ export function useOrderTimeline(orderId: Ref<string>) {
       if(groupedEvents.length > 1) {
         const items = groupedEvents.map((event: any) => {
           const item = currentOrder.value?.items?.find((i: any) => i.orderItemSeqId === event.orderItemSeqId);
-          const product = getProduct.value(item?.productId);
+          const product = productStore.getProduct(item?.productId);
 
           return {
             ...event,
@@ -110,7 +106,7 @@ export function useOrderTimeline(orderId: Ref<string>) {
       } else {
         const event = groupedEvents[0];
         const item = currentOrder.value?.items?.find((i: any) => i.orderItemSeqId === event.orderItemSeqId);
-        const product = getProduct.value(item?.productId);
+        const product = productStore.getProduct(item?.productId);
         const productName = product?.productName || item?.productId || event.orderItemSeqId;
 
         processedTimeline.push({

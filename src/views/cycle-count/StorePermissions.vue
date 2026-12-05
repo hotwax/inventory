@@ -187,7 +187,6 @@ import { addCircleOutline, addOutline, closeOutline, ellipsisVerticalOutline, sa
 import { DateTime } from "luxon";
 import { computed, ref } from "vue";
 import { useSecurity } from "@/composables/useSecurity";
-import { useProductStore } from "@/store/productStore";
 
 
 type PermissionMeta = {
@@ -196,7 +195,6 @@ type PermissionMeta = {
   description: string;
 };
 
-const productStore = useProductStore();
 const { createSecurityGroupPermission, getSecurityGroupAndPermissions, updateSecurityGroupPermission } = useSecurity();
 /**
  * Permission cards configuration
@@ -284,8 +282,6 @@ const groupActionsPopoverState = ref<{
  * Lifecycle
  */
 onIonViewWillEnter(async () => {
-  await productStore.fetchProductStoreSettings(productStore.currentProductStore.productStoreId);
-
   // get active groups for all permissions in parallel
   await Promise.all(permissionCards.map((permission) => getActiveGroups(permission.id)));
 });

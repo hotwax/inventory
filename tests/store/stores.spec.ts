@@ -40,10 +40,12 @@ vi.mock("@/db/appDbSync", () => ({
   syncNow: vi.fn(),
 }));
 
+import { useOrderQueue } from "@/composables/useOrderQueue";
 import { useOrderStore } from "@/store/order";
 import { useProductCatalogStore } from "@/store/productCatalog";
 import { useProductStore } from "@/store/productStore";
 import { useUserStore } from "@/store/user";
+import { useUtilStore } from "@/store/util";
 
 describe("Inventory Pinia stores", () => {
   beforeEach(() => {
@@ -56,13 +58,13 @@ describe("Inventory Pinia stores", () => {
 
   it("tracks permissionsStatus in userStore across admin & inventory app permissions", async () => {
     const store = useUserStore();
-    expect(store.permissionsStatus).toBe("pending");
+    expect(store.fetchStatus.permissions).toBe("pending");
     await store.setPermissions(["COMMON_ADMIN"]);
-    expect(store.permissionsStatus).toBe("success");
+    expect(store.fetchStatus.permissions).toBe("success");
     expect(store.permissions).toContain("COMMON_ADMIN");
 
     await store.setPermissions(["SOME_OTHER_PERM"]);
-    expect(store.permissionsStatus).toBe("error");
+    expect(store.fetchStatus.permissions).toBe("error");
   });
 
   it("resets permissionsStatus on postLogin and restarts appDb sync", async () => {
@@ -73,37 +75,64 @@ describe("Inventory Pinia stores", () => {
       oms: "inventory-test",
     });
     expect(mockStopSync).toHaveBeenCalled();
-    expect(store.permissionsStatus).toBe("success");
-  });
-
-  it("queries transfer orders and stores totals in orderStore", async () => {
-    mockApi.mockResolvedValue({
-      status: 200,
-      data: { orders: [{ orderId: "ORD1", orderName: "TO-1" }], ordersCount: 1 },
-    });
-    const orderStore = useOrderStore();
-    await orderStore.fetchTransferOrders({ orderTypeId: "TRANSFER_ORDER" });
-    expect(orderStore.orders).toHaveLength(1);
-    expect(orderStore.ordersCount).toBe(1);
+    expect(store.fetchStatus.permissions).toBe("success");
   });
 
   it("continues a full transfer order page when OMS returns a page-local count", async () => {
     const store = useOrderStore();
-    mockApi.mockResolvedValueOnce({ data: { orders: [{ orderId: "A" }, { orderId: "B" }], ordersCount: 2 } });
-    await store.findTransferOrders({ pageIndex: 0, pageSize: 2 });
-    expect(store.isScrollable).toBe(true);
+    const pageSize = Number(import.meta.env.VITE_VIEW_SIZE) || 20;
+    const orders = Array.from({ length: pageSize }, (_, i) => ({ orderId: String(i) }));
+    mockApi.mockResolvedValueOnce({ data: { orders, ordersCount: pageSize } });
+    await store.setFilter("originFacilityId", "WH");
+    expect(store.hasMoreOrders).toBe(true);
 
-    mockApi.mockResolvedValueOnce({ data: { orders: [{ orderId: "C" }], ordersCount: 1 } });
-    await store.findTransferOrders({ pageIndex: 1, pageSize: 2 });
-    expect(store.orders.map(order => order.orderId)).toEqual(["A", "B", "C"]);
-    expect(store.isScrollable).toBe(false);
+    mockApi.mockResolvedValueOnce({ data: { orders: [{ orderId: "last" }], ordersCount: 1 } });
+    await store.findTransferOrders(true);
+    expect(mockApi.mock.lastCall?.[0].params).toMatchObject({ pageIndex: 1, originFacilityId: "WH" });
+    expect(store.orders).toEqual([...orders, { orderId: "last" }]);
+    expect(store.hasMoreOrders).toBe(false);
+  });
+
+  it("discards a late response after another order search", async () => {
+    const store = useOrderStore();
+    let respond!: (response: any) => void;
+    mockApi.mockImplementationOnce(() => new Promise(resolve => { respond = resolve; }));
+    const first = store.setFilter("orderName", "Old");
+    mockApi.mockResolvedValueOnce({ data: { orders: [{ orderId: "new" }] } });
+    await store.clearFilters();
+    respond({ data: { orders: [{ orderId: "old" }] } });
+    await first;
+    expect(store.orders).toEqual([{ orderId: "new" }]);
+    expect(store.hasFilters).toBe(false);
+    expect(store.isFetching).toBe(false);
+  });
+
+  it("queues each product once and keeps completed items on the order that requested them", async () => {
+    const orders = useOrderStore();
+    orders.current = { orderId: "A", facilityId: "WH", items: [] };
+    vi.spyOn(useUtilStore(), "fetchProductsAverageCost").mockResolvedValue({});
+    let finish!: (result: any) => void;
+    const add = vi.spyOn(orders, "addOrderItem")
+      .mockImplementationOnce(() => new Promise(resolve => { finish = resolve; }))
+      .mockResolvedValue({ data: { orderItemSeqId: "2" } });
+    const queue = useOrderQueue();
+    const first = queue.addProduct({ productId: "P1" });
+    queue.addProduct({ productId: "P1" });
+    const second = queue.addProduct({ productId: "P2" });
+    await vi.waitFor(() => expect(add).toHaveBeenCalledTimes(1));
+    orders.current = { orderId: "B", items: [] };
+    finish({ data: { orderItemSeqId: "1" } });
+    await Promise.all([first, second]);
+    expect(add.mock.calls.map(([item]) => [item.orderId, item.productId])).toEqual([["A", "P1"], ["A", "P2"]]);
+    expect(orders.current.items).toEqual([]);
+    expect(queue.pendingProductIds.size).toBe(0);
   });
 
   it("keeps commerce-store selection in one place and ignores a late facility response", async () => {
     const stores = useProductStore();
     const user = useUserStore();
     let finishFirst!: (rows: any[]) => void;
-    vi.spyOn(stores, "fetchProductStoreSettings").mockResolvedValue(undefined);
+    vi.spyOn(stores, "fetchIdentifierPreference").mockResolvedValue(undefined);
     vi.spyOn(stores, "fetchFacilitiesByProductStore")
       .mockImplementationOnce(() => new Promise(resolve => { finishFirst = resolve; }))
       .mockResolvedValueOnce([{ facilityId: "B1" }]);

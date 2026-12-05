@@ -10,24 +10,23 @@
       {{ translate("Choosing a product identifier allows you to view products with your preferred identifiers.") }}
     </ion-card-content>
 
-    <ion-item :disabled="!userStore.hasPermission(Actions.APP_PRODUCT_IDENTIFIER_UPDATE)">
-      <ion-select :label="translate('Primary')" interface="popover" :placeholder="translate('primary identifier')" :value="productIdentificationPref.primaryId" @ion-change="setProductIdentificationPref($event.detail.value, 'primaryId')">
-        <ion-select-option v-for="identification in productIdentificationOptions" :key="identification.goodIdentificationTypeId" :value="identification.goodIdentificationTypeId">
-          {{ identification.description ? identification.description : identification.goodIdentificationTypeId }}
+    <ion-item v-for="field in fields" :key="field.id" :lines="field.id === 'secondaryId' ? 'none' : undefined" :disabled="!userStore.hasPermission(Actions.APP_PRODUCT_IDENTIFIER_UPDATE)">
+      <ion-select
+        :label="translate(field.label)"
+        interface="popover"
+        :placeholder="translate(field.placeholder)"
+        :value="identifierSettings.productIdentificationPref[field.id]"
+        @ion-change="productStore.setProductIdentifier(field.id, $event.detail.value)"
+      >
+        <ion-select-option v-for="option in identifierSettings.productIdentificationOptions" :key="option.goodIdentificationTypeId" :value="option.goodIdentificationTypeId">
+          {{ option.description || option.goodIdentificationTypeId }}
         </ion-select-option>
-      </ion-select>
-    </ion-item>
-    <ion-item lines="none" :disabled="!userStore.hasPermission(Actions.APP_PRODUCT_IDENTIFIER_UPDATE)">
-      <ion-select :label="translate('Secondary')" interface="popover" :placeholder="translate('secondary identifier')" :value="productIdentificationPref.secondaryId" @ion-change="setProductIdentificationPref($event.detail.value, 'secondaryId')">
-        <ion-select-option v-for="identification in productIdentificationOptions" :key="identification.goodIdentificationTypeId" :value="identification.goodIdentificationTypeId">
-          {{ identification.description ? identification.description : identification.goodIdentificationTypeId }}
-        </ion-select-option>
-        <ion-select-option value="">
+        <ion-select-option v-if="field.id === 'secondaryId'" value="">
           {{ translate("None") }}
         </ion-select-option>
       </ion-select>
     </ion-item>
-    <template v-if="currentSampleProduct">
+    <template v-if="identifierSettings.currentSampleProduct">
       <ion-item lines="full" color="light">
         <ion-label color="medium">
           {{ translate("Preview Product Identifier") }}
@@ -35,11 +34,11 @@
       </ion-item>
       <ion-item lines="none">
         <ion-thumbnail slot="start">
-          <DxpShopifyImg size="small" :src="currentSampleProduct.mainImageUrl" />
+          <DxpShopifyImg size="small" :src="identifierSettings.currentSampleProduct.mainImageUrl" />
         </ion-thumbnail>
         <ion-label>
-          {{ catalog.primaryIdentifier(currentSampleProduct) }}
-          <p>{{ catalog.secondaryIdentifier(currentSampleProduct) }}</p>
+          {{ catalog.primaryIdentifier(identifierSettings.currentSampleProduct) }}
+          <p>{{ catalog.secondaryIdentifier(identifierSettings.currentSampleProduct) }}</p>
         </ion-label>
         <ion-button size="default" fill="clear" @click="productStore.shuffleProduct()">
           <ion-icon slot="icon-only" :icon="shuffleOutline" />
@@ -53,7 +52,8 @@
 import { DxpShopifyImg, translate } from "@common";
 import { IonButton, IonCard, IonCardContent, IonCardHeader, IonCardTitle, IonIcon, IonItem, IonLabel, IonSelect, IonSelectOption, IonThumbnail } from "@ionic/vue";
 import { shuffleOutline } from "ionicons/icons";
-import { computed, onMounted } from "vue";
+import { storeToRefs } from "pinia";
+import { onMounted } from "vue";
 import Actions from "@/authorization/actions";
 import { useProductCatalogStore } from "@/store/productCatalog";
 import { useProductStore } from "@/store/productStore";
@@ -63,24 +63,16 @@ const productStore = useProductStore();
 const userStore = useUserStore();
 
 const catalog = useProductCatalogStore();
-const currentProductStore = computed(() => productStore.currentProductStore);
-const productIdentificationPref = computed(() => productStore.getProductIdentificationPref);
-const productIdentificationOptions = computed(() => productStore.getProductIdentificationOptions);
-const currentSampleProduct = computed(() => productStore.getCurrentSampleProduct) as any;
+const { identifierSettings } = storeToRefs(productStore);
+const fields = [
+  { id: "primaryId", label: "Primary", placeholder: "primary identifier" },
+  { id: "secondaryId", label: "Secondary", placeholder: "secondary identifier" },
+] as const;
 
 onMounted(() => {
+  const storeId = productStore.currentProductStore.productStoreId;
+  if(storeId) {productStore.fetchIdentifierPreference(storeId);}
   productStore.prepareProductIdentifierOptions();
-  if(currentProductStore.value?.productStoreId) {
-    productStore.fetchProductStoreSettings(currentProductStore.value.productStoreId);
-  }
-  productStore.fetchProducts();
+  productStore.fetchIdentifierSamples();
 });
-
-function setProductIdentificationPref(value: any, id: string) {
-  if(!currentProductStore.value?.productStoreId) {return;}
-  const updatedPreference = { ...productIdentificationPref.value };
-  updatedPreference[id] = value;
-  productStore.setProductStoreSetting(currentProductStore.value.productStoreId, "PRDT_IDEN_PREF", updatedPreference);
-}
-
 </script>
