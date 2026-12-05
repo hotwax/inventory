@@ -242,19 +242,19 @@
           {{ translate("Retry") }}
         </ion-button>
       </ion-item>
-      <p v-else-if="!scopeError && showEmptyState" class="empty-state" data-testid="closed-empty-state">
+      <p v-else-if="!scopeError && showEmptyState" class="empty-state" data-testid="inventory-empty-state">
         {{ translate("No products found") }}
       </p>
       <template v-else-if="!scopeError">
         <div v-for="product in displayRows" :key="productRowKey(product)" class="list-item" :class="{ 'channel-mode': searchMode === 'channel' }" @click="onRowClick(product)">
           <ion-item lines="none">
             <ion-checkbox v-if="selectMode" slot="start" :checked="isSelected(product.productId)" @click.stop="toggleProductSelection(product.productId)" />
-            <ion-thumbnail slot="start" data-testid="assigned-detail-product-thumbnail">
-              <DxpShopifyImg :src="product.mainImageUrl" data-testid="assigned-detail-product-img" />
+            <ion-thumbnail slot="start" data-testid="inventory-product-thumbnail">
+              <DxpShopifyImg :src="product.mainImageUrl" data-testid="inventory-product-img" />
             </ion-thumbnail>
             <ion-label>
-              <span data-testid="assigned-detail-product-primary-id">{{ product.primaryId }}</span>
-              <p data-testid="assigned-detail-product-secondary-id">
+              <span data-testid="inventory-product-primary-id">{{ product.primaryId }}</span>
+              <p data-testid="inventory-product-secondary-id">
                 {{ product.secondaryId }}
               </p>
               <p v-if="multipleFacilitiesSelected" data-testid="inventory-row-facility">

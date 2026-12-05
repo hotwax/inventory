@@ -214,11 +214,9 @@
                         <Image :src="catalog.getProduct(item.productId)?.mainImageUrl" />
                       </ion-thumbnail>
                       <ion-label class="ion-text-wrap">
-                        <template v-if="!item.hasHeader">
-                          <p class="overline">
-                            {{ orderParentProductInfoById[item.parentProductId]?.parentProductName }}
-                          </p>
-                        </template>
+                        <p v-if="!item.hasHeader" class="overline">
+                          {{ item.parentProductName }}
+                        </p>
                         {{ catalog.primaryIdentifier(item.productId) }}
                         <p>{{ catalog.secondaryIdentifier(item.productId) }}</p>
                         <p v-if="item.unitPrice">
@@ -576,6 +574,7 @@ const flattenedScrollerItems = computed(() => {
     const hasHeader = groupItems.length > 1;
     const rows = groupItems.map((item, index) => ({
       ...item, type: "item", id: `item-${item.orderItemSeqId}`,
+      parentProductName: item.statusId === "ITEM_CANCELLED" ? "" : catalog.getProduct(item.productId).parentProductName,
       parentProductId, hasHeader, isLastInGroup: index === groupItems.length - 1,
     }));
     if(!hasHeader) {return rows;}

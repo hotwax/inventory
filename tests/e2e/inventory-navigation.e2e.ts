@@ -11,7 +11,12 @@ test("the menu switches count queues and opens cache settings", async ({ page, i
     ["Settings", "/settings", "db-status-card"],
   ]) {
     if(isMobile) {await page.locator(".ion-page:not(.ion-page-hidden) ion-menu-button").last().click();}
-    await page.locator("ion-menu ion-item").filter({ hasText: new RegExp(`^${link}$`) }).click();
+    const menu = page.locator("ion-menu").first();
+    if(path === "/assigned") {
+      await expect(menu.locator("ion-item-divider")).toHaveText(["Cycle Count Admin", "Transfers", "Configuration"]);
+      await expect(menu.locator("ion-footer")).toBeVisible();
+    }
+    await menu.locator("ion-item").filter({ hasText: new RegExp(`^${link}$`) }).click();
     await expect(page).toHaveURL(url => url.pathname === path);
     await expect(page.getByTestId(marker)).toBeVisible();
   }
@@ -34,3 +39,21 @@ for(const [path, input, template, expectedFile, field] of [
     await expect(picker).toHaveJSProperty("value", field);
   });
 }
+
+test("opening a product preserves its displayed identifier", async ({ page }) => {
+  await page.goto("/inventory");
+  const item = page.getByTestId("inventory-product-primary-id").first();
+  await expect(item).toBeVisible();
+  const identifier = await item.innerText();
+  await item.click();
+  await expect(page).toHaveURL(/\/inventory\/[^/?]+/);
+  await expect(page.locator(".product-info h2")).toHaveText(identifier);
+});
+
+test("a transfer order opens its facility cards and product lines", async ({ page }) => {
+  await page.goto("/transfers/orders");
+  await page.getByTestId(/^orders-row-/).first().click();
+  const detail = page.locator(".ion-page:not(.ion-page-hidden)").last();
+  await expect(detail.locator(".header .info ion-card-title")).toHaveCount(2);
+  await expect(detail.getByTestId(/^order-item-row-/).first()).toBeVisible();
+});

@@ -1,13 +1,19 @@
 <template>
   <ion-page>
-    <DiscrepancyFilters
-      v-model:selected-tab="selectedTab"
-      v-model:origin-facility-id="originFacilityId"
-      v-model:destination-facility-id="destinationFacilityId"
-      menu-id="discrepancy-filter"
-      content-id="discrepancy-filter-content"
-      :facilities="facilities"
-    />
+    <ion-menu side="end" type="overlay" menu-id="discrepancy-filter" content-id="discrepancy-filter-content">
+      <ion-header>
+        <ion-toolbar><ion-title>{{ translate("Filters") }}</ion-title></ion-toolbar>
+      </ion-header>
+      <ion-content>
+        <DiscrepancyFilters
+          v-model:selected-tab="selectedTab"
+          v-model:origin-facility-id="originFacilityId"
+          v-model:destination-facility-id="destinationFacilityId"
+          :facilities="facilities"
+          prefix="discrepancy-filter"
+        />
+      </ion-content>
+    </ion-menu>
 
     <ion-header :translucent="true">
       <ion-toolbar>
@@ -24,46 +30,13 @@
     <ion-content id="discrepancy-filter-content">
       <div class="find">
         <aside class="filters">
-          <ion-list>
-            <ion-item lines="none">
-              <ion-label>
-                <h1>{{ translate("Type") }}</h1>
-              </ion-label>
-            </ion-item>
-            <ion-item lines="none">
-              <ion-select v-model="selectedTab" data-testid="discrepancies-type-select" :label="translate('Discrepancy Type')" interface="popover">
-                <ion-select-option value="TransferOrderOverReceived">
-                  {{ translate("Over") }}
-                </ion-select-option>
-                <ion-select-option value="TransferOrderUnderReceived">
-                  {{ translate("Under") }}
-                </ion-select-option>
-                <ion-select-option value="TransferOrderMisshipped">
-                  {{ translate("Mis-shipped") }}
-                </ion-select-option>
-              </ion-select>
-            </ion-item>
-
-            <ion-item lines="none">
-              <ion-label>
-                <h1>{{ translate("Location") }}</h1>
-              </ion-label>
-            </ion-item>
-            <FacilityFilterItem
-              v-model:facility-id="originFacilityId"
-              data-testid="discrepancies-origin-select"
-              :label="translate('Origin')"
-              :facilities="facilities"
-              :disabled="selectedTab === 'TransferOrderMisshipped'"
-            />
-            <FacilityFilterItem
-              v-model:facility-id="destinationFacilityId"
-              data-testid="discrepancies-destination-select"
-              :label="translate('Destination')"
-              :facilities="facilities"
-              :disabled="selectedTab === 'TransferOrderMisshipped'"
-            />
-          </ion-list>
+          <DiscrepancyFilters
+            v-model:selected-tab="selectedTab"
+            v-model:origin-facility-id="originFacilityId"
+            v-model:destination-facility-id="destinationFacilityId"
+            :facilities="facilities"
+            prefix="discrepancies"
+          />
         </aside>
 
         <main class="ion-content-scroll-host">
@@ -121,11 +94,10 @@
 
 <script setup lang="ts">
 import { commonUtil, logger, translate } from "@common";
-import { IonBadge, IonButtons, IonChip, IonContent, IonHeader, IonIcon, IonInfiniteScroll, IonInfiniteScrollContent, IonItem, IonLabel, IonList, IonMenuButton, IonPage, IonSelect, IonSelectOption, IonSpinner, IonThumbnail, IonTitle, IonToolbar, onIonViewWillEnter } from "@ionic/vue";
+import { IonBadge, IonButtons, IonChip, IonContent, IonHeader, IonIcon, IonInfiniteScroll, IonInfiniteScrollContent, IonItem, IonLabel, IonMenu, IonMenuButton, IonPage, IonSpinner, IonThumbnail, IonTitle, IonToolbar, onIonViewWillEnter } from "@ionic/vue";
 import { checkmarkCircleOutline, downloadOutline, filterOutline, sendOutline } from "ionicons/icons";
 import { computed, ref, watch } from "vue";
 import DiscrepancyFilters from "@/components/DiscrepancyFilters.vue";
-import FacilityFilterItem from "@/components/FacilityFilterItem.vue";
 import Image from "@/components/Image.vue";
 import router from "@/router";
 import { useOrderStore } from "@/store/order";
