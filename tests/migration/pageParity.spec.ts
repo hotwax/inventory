@@ -38,6 +38,12 @@ function expectedTemplate(source: string, sourceApp: string, targetPath: string)
   if(unifiedMenuViews.has(targetPath)) {
     template = template.replace("<ion-toolbar>", "<ion-toolbar>\n        <ion-menu-button slot=\"start\" />");
   }
+  // IndexedDB supplies the whole review snapshot. Count details show sync failures and an
+  // indeterminate first-load indicator in place of the server page counter.
+  if(sourceApp === "inventory-count" && targetPath.endsWith("Detail.vue")) {
+    template = template.replace(/<ion-content[^>]*>/, "$&<p role=\"status\"></p>")
+      .replace(/<ProgressBar[^>]*\/>/, "<ion-progress-bar type=\"indeterminate\" />");
+  }
   if(sourceApp === "transfers") {
     template = template
       .replaceAll("/tabs/transfers", "/transfers/orders")

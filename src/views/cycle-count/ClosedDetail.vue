@@ -8,10 +8,10 @@
     </ion-header>
 
     <ion-content>
+      <p v-if="syncError" role="status" class="ion-padding">
+        {{ translate("Could not refresh cycle counts.") }}
+      </p>
       <template v-if="isLoading">
-        <p v-if="syncError" role="status" class="ion-padding">
-          {{ translate("Could not refresh cycle counts.") }}
-        </p>
         <div v-if="isLoading" class="loading-overlay">
           <ion-progress-bar type="indeterminate" />
         </div>
