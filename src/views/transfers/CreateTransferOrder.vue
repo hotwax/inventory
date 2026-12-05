@@ -161,28 +161,23 @@
           <hr>
 
           <template v-if="currentOrder.items?.length">
-            <div class="list-item ion-padding-vertical">
-              <ion-item lines="none" class="item-qty-actions" style="grid-column: span 2;">
-                <ion-button fill="outline" color="medium" @click="updateQuantities('bookQOH')">
-                  {{ translate("Book QoH") }}
-                </ion-button>
-                <ion-button fill="outline" color="medium" @click="updateQuantities('bookATP')">
-                  {{ translate("Book ATP") }}
-                </ion-button>
-                <ion-button fill="outline" color="medium" @click="updateQuantities('customQty')">
-                  {{ translate("Custom Qty") }}
-                </ion-button>
-              </ion-item>
-              <div />
-              <div class="tablet">
-                <ion-checkbox :checked="selectedItems.length === currentOrder.items.length" :indeterminate="selectedItems.length > 0 && selectedItems.length < currentOrder.items.length" @ion-change="toggleBulkSelection($event.detail.checked)" />
-              </div>
-              <ion-button slot="end" fill="clear" color="medium" :disabled="!selectedItems.length" @click="openOrderItemActionsPopover($event)">
+            <div class="draft-actions">
+              <ion-button fill="outline" color="medium" @click="updateQuantities('bookQOH')">
+                {{ translate("Book QoH") }}
+              </ion-button>
+              <ion-button fill="outline" color="medium" @click="updateQuantities('bookATP')">
+                {{ translate("Book ATP") }}
+              </ion-button>
+              <ion-button fill="outline" color="medium" @click="updateQuantities('customQty')">
+                {{ translate("Custom Qty") }}
+              </ion-button>
+              <ion-checkbox :aria-label="translate('Select all products')" :checked="selectedItems.length === currentOrder.items.length" :indeterminate="selectedItems.length > 0 && selectedItems.length < currentOrder.items.length" @ion-change="toggleBulkSelection($event.detail.checked)" />
+              <ion-button fill="clear" color="medium" :aria-label="translate('Selected product actions')" :disabled="!selectedItems.length" @click="openOrderItemActionsPopover($event)">
                 <ion-icon slot="icon-only" :icon="ellipsisVerticalOutline" />
               </ion-button>
             </div>
 
-            <div v-for="item in currentOrder.items" :key="item.productId" class="list-item">
+            <div v-for="item in currentOrder.items" :key="item.productId" class="list-item draft-line">
               <ion-item lines="none">
                 <ion-thumbnail slot="start">
                   <Image :src="catalog.getProduct(item.productId)?.mainImageUrl" />
@@ -202,9 +197,9 @@
                 <ion-input v-model="item.quantity" type="number" :label="translate('Qty')" label-placement="floating" min="0" :clear-input="true" />
               </ion-item>
               <div class="tablet">
-                <ion-checkbox v-model="item.isChecked" />
+                <ion-checkbox v-model="item.isChecked" :aria-label="translate('Select product')" />
               </div>
-              <ion-button slot="end" fill="clear" color="medium" @click="openOrderItemActionsPopover($event, item)">
+              <ion-button slot="end" fill="clear" color="medium" :aria-label="translate('Product actions')" @click="openOrderItemActionsPopover($event, item)">
                 <ion-icon slot="icon-only" :icon="ellipsisVerticalOutline" />
               </ion-button>
             </div>
@@ -643,8 +638,38 @@ which results in distorted label text and thus reduced ion-item width */
   width: 100%;
 }
 
-.item-qty-actions {
-  grid-column: span 2;
+.draft-actions {
+  display: flex;
+  align-items: center;
+  flex-wrap: wrap;
+  gap: var(--spacer-xs);
+  padding: var(--spacer-sm);
+}
+
+.draft-actions ion-checkbox {
+  margin-inline-start: auto;
+}
+
+.draft-line > * {
+  display: block;
+  min-width: 0;
+}
+
+@media (max-width: 699px) {
+  .draft-line {
+    grid-template-columns: minmax(0, 1fr) minmax(5rem, 1fr) auto;
+    row-gap: var(--spacer-xs);
+    padding: var(--spacer-sm);
+  }
+
+  .draft-line > :first-child {
+    grid-column: span 2;
+  }
+
+  .draft-line > :last-child {
+    grid-column: 3;
+    grid-row: 1;
+  }
 }
 
 .find > .filters{

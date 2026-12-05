@@ -61,7 +61,7 @@ test("a transfer order opens its facility cards and product lines", async ({ pag
   await expect(detail.getByTestId(/^order-item-row-/).first()).toBeVisible();
 });
 
-test("a draft transfer books stock from its selected origin without saving the order", async ({ page, isMobile }) => {
+test("a draft transfer books stock from its selected origin without saving the order", async ({ page }) => {
   await page.goto("/transfers/inventory");
   const productLabel = page.locator(".inventory-transfer ion-item ion-label").first();
   await expect(productLabel).toBeVisible();
@@ -92,14 +92,12 @@ test("a draft transfer books stock from its selected origin without saving the o
     await page.getByTestId(`order-item-action-book-${action}`).click();
     await expect(quantity).toHaveValue(String(Math.max(0, Number(available))));
   }
-  if(!isMobile) {
-    await line.locator("ion-checkbox").click();
-    await page.getByRole("button", { name: "Custom Qty" }).click();
-    const alert = page.locator("ion-alert");
-    await alert.locator("input").fill("3");
-    await alert.getByRole("button", { name: "Save" }).click();
-    await expect(quantity).toHaveValue("3");
-  }
+  await line.locator("ion-checkbox").click();
+  await page.getByRole("button", { name: "Custom Qty" }).click();
+  const alert = page.locator("ion-alert");
+  await alert.locator("input").fill("3");
+  await alert.getByRole("button", { name: "Save" }).click();
+  await expect(quantity).toHaveValue("3");
   await line.locator("ion-button").click();
   await page.getByTestId("order-item-action-remove").click();
   await expect(page.getByTestId("create-order-empty")).toBeVisible();
