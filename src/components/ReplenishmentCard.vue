@@ -28,6 +28,7 @@
                 <ion-input
                   type="number"
                   min="0"
+                  step="any"
                   inputmode="decimal"
                   :label="translate('Reorder point')"
                   :value="reorderPointValue"
