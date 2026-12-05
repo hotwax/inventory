@@ -1,76 +1,21 @@
 <template>
-  <img v-if="imageUrl" :src="imageUrl" data-testid="image-component">
-  <ion-skeleton-text v-else animated data-testid="image-skeleton" />
+  <img :src="url" alt="" data-testid="image-component" @error="useFallback">
 </template>
 
-<script lang="ts">
-import { logger } from "@common";
-import { IonSkeletonText } from "@ionic/vue";
-import { defineComponent } from "vue";
+<script setup lang="ts">
+import { computed } from "vue";
 import defaultImageUrl from "@/assets/images/defaultImage.png";
 
-export default defineComponent({
-  name: "ProductImage",
-  components: {
-    IonSkeletonText,
-  },
-  props: { src: { type: String, default: "" } },
-  data() {
-    return {
-      resourceUrl: "",
-      imageUrl: "",
-    };
-  },
-  created() {
-    if(import.meta.env.VITE_RESOURCE_URL) {
-      this.resourceUrl = import.meta.env.VITE_RESOURCE_URL;
-    }
-  },
-  mounted() {
-    this.setImageUrl();
-  },
-  updated() {
-    this.setImageUrl();
-  },
-  methods: {
-    checkIfImageExists(src: string) {
-      return new Promise((resolve, reject) => {
-        const img = new Image();
-        img.onload = () => {
-          resolve(true);
-        };
-        img.onerror = () => {
-          reject(false);
-        };
-        img.src = src;
-      });
-    },
-    setImageUrl() {
-      if(!this.src) {
-        this.imageUrl = defaultImageUrl;
+const props = defineProps<{ src?: string }>();
+const url = computed(() => {
+  if(!props.src) {return defaultImageUrl;}
+  if(props.src.startsWith("http") || props.src.includes("assets/")) {return props.src;}
 
-        return;
-      }
-
-      if(this.src.indexOf("assets/") != -1) {
-        this.imageUrl = this.src;
-      } else if(this.src.startsWith("http")) {
-        this.checkIfImageExists(this.src).then(() => {
-          this.imageUrl = this.src;
-        }).catch(() => {
-          this.imageUrl = defaultImageUrl;
-          logger.error("Image doesn't exist");
-        });
-      } else {
-        const imageUrl = this.resourceUrl.concat(this.src);
-        this.checkIfImageExists(imageUrl).then(() => {
-          this.imageUrl = imageUrl;
-        }).catch(() => {
-          this.imageUrl = defaultImageUrl;
-          logger.error("Image doesn't exist");
-        });
-      }
-    },
-  },
+  return (import.meta.env.VITE_RESOURCE_URL || "") + props.src;
 });
+
+function useFallback(event: Event) {
+  const image = event.currentTarget as HTMLImageElement;
+  if(image.getAttribute("src") !== defaultImageUrl) {image.src = defaultImageUrl;}
+}
 </script>

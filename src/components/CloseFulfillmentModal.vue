@@ -24,11 +24,11 @@
       <ion-list data-testid="close-fulfillment-list">
         <ion-item v-for="item in previewItems" :key="item.orderItemSeqId" :data-testid="`close-fulfillment-item-${item.orderItemSeqId}`">
           <ion-thumbnail slot="start">
-            <Image :src="getProduct(item.productId)?.mainImageUrl" />
+            <Image :src="catalog.getProduct(item.productId)?.mainImageUrl" />
           </ion-thumbnail>
           <ion-label>
-            <h2>{{ commonUtil.getProductIdentificationValue(useProductStore().getProductIdentificationPref.primaryId, getProduct(item.productId)) || getProduct(item.productId)?.productName }}</h2>
-            <p>{{ commonUtil.getProductIdentificationValue(useProductStore().getProductIdentificationPref.secondaryId, getProduct(item.productId)) }}</p>
+            <h2>{{ catalog.primaryIdentifier(item.productId) }}</h2>
+            <p>{{ catalog.secondaryIdentifier(item.productId) }}</p>
             <p>
               <ion-text>{{ translate("Fulfilled qty") }}: {{ item.totalIssuedQuantity || 0 }}</ion-text>
               &nbsp;|&nbsp;
@@ -113,7 +113,6 @@ import { computed, ref } from "vue";
 import Image from "@/components/Image.vue";
 import { useOrderStore } from "@/store/order";
 import { useProductCatalogStore } from "@/store/productCatalog";
-import { useProductStore } from "@/store/productStore";
 import { OrderActionValidator } from "@/utils/orderActionValidator";
 
 const props = defineProps<{ order: any; selectedItemSeqIds?: Set<string> }>();
@@ -121,7 +120,7 @@ const props = defineProps<{ order: any; selectedItemSeqIds?: Set<string> }>();
 const PREVIEW_LIMIT = 10;
 
 const orderStore = useOrderStore();
-const getProduct = computed(() => useProductCatalogStore().getProduct);
+const catalog = useProductCatalogStore();
 const isProcessing = ref(false);
 const isCompleted = ref(false);
 const completedItemsCount = ref(0);

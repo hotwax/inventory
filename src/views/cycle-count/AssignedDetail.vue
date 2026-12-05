@@ -35,7 +35,7 @@
             <ion-item>
               <ion-icon slot="start" :icon="businessOutline" data-testid="assigned-detail-facility-icon" />
               <ion-label data-testid="assigned-detail-facility-name">
-                {{ getFacilityName(workEffort?.facilityId) }}
+                {{ productStore.getFacilityName(workEffort?.facilityId) }}
               </ion-label>
             </ion-item>
             <!-- TODO: Need to Revisit the date-time-button css -->
@@ -108,114 +108,19 @@
         </div>
 
         <SmartFilterSortBar
-          :items="aggregatedSessionItems"
-          :selected-items="[]"
-          :show-status="false"
-          :show-compliance="false"
-          :show-select="false"
-          :show-search="true"
-          :show-sort="true"
-          :sort-options="[
-            { label: translate('Alphabetic'), value: 'alphabetic' },
-            { label: translate('Variance (Low → High)'), value: 'variance-asc' },
-            { label: translate('Variance (High → Low)'), value: 'variance-desc' }
-          ]"
-          :threshold-config="userProfile.getDetailPageFilters.threshold"
+          v-model:search="search"
+          queue="assigned"
           data-testid="assigned-detail-filter-bar"
-          @update:filtered="filteredSessionItems = $event"
         />
 
         <div v-if="filteredSessionItems?.length" class="results ion-margin-top" data-testid="assigned-detail-results">
-          <ion-accordion-group>
-            <DynamicScroller :items="filteredSessionItems" key-field="productId" :buffer="200" class="virtual-list" :min-item-size="120" data-testid="assigned-detail-scroller">
-              <template #default="{ item, index, active }">
-                <DynamicScrollerItem :item="item" :index="index" :active="active">
-                  <ion-accordion :key="item.productId" :data-testid="'assigned-detail-product-accordion-' + item.productId" @click="getCountSessions(item.productId)">
-                    <div slot="header" class="list-item count-item-rollup" :data-testid="'assigned-detail-product-header-' + item.productId">
-                      <div class="item-key">
-                        <ion-item lines="none">
-                          <ion-thumbnail slot="start" data-testid="assigned-detail-product-thumbnail">
-                            <Image :src="item.detailImageUrl" data-testid="assigned-detail-product-img" />
-                          </ion-thumbnail>
-                          <ion-label>
-                            <h2 data-testid="assigned-detail-product-primary-id">
-                              {{ countProducts.primaryId(item.product) || item.internalName }}
-                            </h2>
-                            <p data-testid="assigned-detail-product-secondary-id">
-                              {{ countProducts.secondaryId(item.product) }}
-                            </p>
-                          </ion-label>
-                        </ion-item>
-                      </div>
-                      <ion-label class="stat" data-testid="assigned-detail-product-count-stat">
-                        <span data-testid="assigned-detail-product-counted-qty">{{ item.quantity || '-' }}</span>/<span data-testid="assigned-detail-product-system-qty">{{ item.systemQuantityOnHand || '-' }}</span>
-                        <p>{{ translate("counted/systemic") }}</p>
-                      </ion-label>
-                      <ion-label class="stat" data-testid="assigned-detail-product-variance-stat">
-                        <span data-testid="assigned-detail-product-variance-qty">{{ item.proposedVarianceQuantity }}</span>
-                        <p>{{ translate("variance") }}</p>
-                      </ion-label>
-                    </div>
-                    <div slot="content" :data-testid="'assigned-detail-product-content-' + item.productId" @click.stop="stopAccordianEventProp">
-                      <ion-list v-if="sessions === null" data-testid="assigned-detail-sessions-loading">
-                        <ion-item v-for="number in item.numberOfSessions" :key="number">
-                          <ion-avatar slot="start">
-                            <ion-skeleton-text animated style="width: 100%; height: 40px;" />
-                          </ion-avatar>
-                          <ion-label>
-                            <p><ion-skeleton-text animated style="width: 60%" /></p>
-                          </ion-label>
-                          <ion-label>
-                            <p><ion-skeleton-text animated style="width: 60%" /></p>
-                          </ion-label>
-                          <ion-label>
-                            <ion-skeleton-text animated style="width: 60%" />
-                            <p><ion-skeleton-text animated style="width: 60%" /></p>
-                          </ion-label>
-                          <ion-label>
-                            <ion-skeleton-text animated style="width: 60%" />
-                            <p><ion-skeleton-text animated style="width: 60%" /></p>
-                          </ion-label>
-                          <ion-label>
-                            <ion-skeleton-text animated style="width: 60%" />
-                            <p><ion-skeleton-text animated style="width: 60%" /></p>
-                          </ion-label>
-                        </ion-item>
-                      </ion-list>
-                      <div v-else :data-testid="'assigned-detail-session-list-' + item.productId">
-                        <div v-for="session in sessions" :key="session.inventoryCountImportId" class="list-item count-item" :data-testid="'assigned-detail-session-item-' + session.inventoryCountImportId" @click.stop="stopAccordianEventProp">
-                          <ion-item lines="none">
-                            <ion-icon slot="start" :icon="personCircleOutline" data-testid="assigned-detail-session-user-icon" />
-                            <ion-label data-testid="assigned-detail-session-user-label">
-                              <span data-testid="assigned-detail-session-name-text">{{ session.countImportName || "-" }}</span>
-                              <p data-testid="assigned-detail-session-user-login">
-                                {{ session.uploadedByUserLogin }}
-                              </p>
-                            </ion-label>
-                          </ion-item>
-                          <ion-label data-testid="assigned-detail-session-counted-stat">
-                            <span data-testid="assigned-detail-session-counted-qty">{{ session.counted }}</span>
-                            <p>{{ translate("counted") }}</p>
-                          </ion-label>
-                          <ion-label data-testid="assigned-detail-session-started-stat">
-                            <span data-testid="assigned-detail-session-started-date">{{ commonUtil.getDateTimeWithOrdinalSuffix(session.createdDate) }}</span>
-                            <p>{{ translate("started") }}</p>
-                          </ion-label>
-                          <ion-label data-testid="assigned-detail-session-updated-stat">
-                            <span data-testid="assigned-detail-session-updated-date">{{ commonUtil.getDateTimeWithOrdinalSuffix(session.lastUpdatedAt) }}</span>
-                            <p>{{ translate("last updated") }}</p>
-                          </ion-label>
-                          <ion-button fill="clear" color="medium" :data-testid="'assigned-detail-session-popover-btn-' + session.inventoryCountImportId" @click="openSessionPopover($event, session, item)">
-                            <ion-icon slot="icon-only" :icon="ellipsisVerticalOutline" />
-                          </ion-button>
-                        </div>
-                      </div>
-                    </div>
-                  </ion-accordion>
-                </DynamicScrollerItem>
-              </template>
-            </DynamicScroller>
-          </ion-accordion-group>
+          <CountReviewItems
+            :items="filteredSessionItems"
+            :sessions="sessions"
+            prefix="assigned-detail"
+            @select-product="getCountSessions"
+            @session-menu="openSessionPopover"
+          />
           <ion-popover :is-open="isSessionPopoverOpen" :event="sessionPopoverEvent" show-backdrop="false" data-testid="assigned-detail-session-popover" @did-dismiss="closeSessionPopover">
             <ion-content data-testid="assigned-detail-session-popover-content">
               <ion-list data-testid="assigned-detail-session-popover-list">
@@ -266,23 +171,24 @@
 
 <script setup lang="ts">
 import { commonUtil, logger, translate } from "@common"
-import { IonAccordion, IonAccordionGroup, IonAlert, IonAvatar, IonBackButton, IonButton, IonButtons, IonCard, IonContent, IonDatetime, IonDatetimeButton, IonFooter, IonHeader, IonIcon, IonItem, IonLabel, IonList, IonListHeader, IonModal, IonPage, IonPopover, IonProgressBar, IonSkeletonText, IonThumbnail, IonTitle, IonToolbar, alertController } from "@ionic/vue";
-import { businessOutline, calendarClearOutline, ellipsisVerticalOutline, personCircleOutline } from "ionicons/icons";
+import { IonAlert, IonBackButton, IonButton, IonButtons, IonCard, IonContent, IonDatetime, IonDatetimeButton, IonFooter, IonHeader, IonIcon, IonItem, IonLabel, IonList, IonListHeader, IonModal, IonPage, IonPopover, IonProgressBar, IonTitle, IonToolbar, alertController } from "@ionic/vue";
+import { businessOutline, calendarClearOutline } from "ionicons/icons";
 import { DateTime } from "luxon";
 import { computed, defineProps, ref } from "vue";
-import { DynamicScroller, DynamicScrollerItem } from "vue-virtual-scroller";
-import Image from "@/components/Image.vue";
+import CountReviewItems from "@/components/CountReviewItems.vue";
 
 import SmartFilterSortBar from "@/components/SmartFilterSortBar.vue";
+import { useCountReviewFilters } from "@/composables/useCountReviewFilters";
 import { useCycleCountDetail } from "@/composables/useCycleCountDetail";
 import { useInventoryCountRun } from "@/composables/useInventoryCountRun";
 import router from "@/router";
 import { useProductStore } from "@/store/productStore";
-import { useUserStore } from "@/store/user";
+
+
+const productStore = useProductStore();
 import { loader } from "@/utils/uiUtils";
 
 
-const facilities = computed(() => useProductStore().facilities);
 
 const props = defineProps({
   workEffortId: { type: String, required: true }
@@ -291,10 +197,9 @@ const props = defineProps({
 
 const isCloseCountAlertOpen = ref(false);
 
-const userProfile = useUserStore();
 
-const { workEffort, countProducts, aggregatedSessionItems, sessions, getCountSessions, isLoading, syncError, firstCountedAt, lastCountedAt } = useCycleCountDetail(() => props.workEffortId);
-const filteredSessionItems = ref<any[]>([]);
+const { workEffort, aggregatedSessionItems, sessions, getCountSessions, isLoading, syncError, firstCountedAt, lastCountedAt } = useCycleCountDetail(() => props.workEffortId);
+const { search, filteredSessionItems } = useCountReviewFilters(aggregatedSessionItems, "assigned");
 
 const isSessionPopoverOpen = ref(false)
 const sessionPopoverEvent = ref<Event | null>(null)
@@ -302,7 +207,7 @@ const selectedSession = ref<any | null>(null)
 const selectedProductCountReview = ref<any | null>(null)
 
 
-const facilityTimeZone = computed(() => getFacilityTimezone(workEffort.value?.facilityId))
+const facilityTimeZone = computed(() => productStore.facilitiesById.get(workEffort.value?.facilityId)?.facilityTimeZone)
 
 function getInitialValue(field: string) {
   const value = workEffort.value?.[field];
@@ -402,16 +307,7 @@ async function openEditNameAlert() {
   await editCountNameAlert.present();
 }
 
-function stopAccordianEventProp(event: Event) {
-  event.stopPropagation();
-}
 
-function getFacilityName(id: string) {
-  return facilities.value.find((facility: any) => facility.facilityId === id)?.facilityName || id
-}
-function getFacilityTimezone(id: string) {
-  return facilities.value.find((facility: any) => facility.facilityId === id)?.facilityTimeZone
-}
 
 async function closeCycleCount() {
   try {
@@ -461,72 +357,6 @@ async function closeCycleCount() {
 
 ion-item.date-button {
   --padding-bottom: var(--spacer-sm)
-}
-
-.controls {
-  position: sticky;
-  top: 56px; /* below IonHeader toolbar */
-  background-color: var(--ion-background-color);
-  z-index: 10;
-  padding-bottom: 4px;
-  border-bottom: 1px solid var(--ion-color-light);
-}
-
-.filters {
-  display: flex;
-  gap: var(--spacer-sm);
-  align-items: end;
-}
-
-.filters>* {
-  flex: 1;
-}
-
-.list-item.count-item-rollup {
-  --columns-desktop: 5;
-  border-top : 1px solid var(--ion-color-medium);
-}
-
-.list-item > ion-item {
-  width: 100%;
-}
-
-.list-item.count-item {
-  --columns-desktop: 5
-}
-
-.list-item .item-key {
-  padding-inline-start: var(--spacer-sm);
-  display: flex;
-  flex-wrap: nowrap;
-  align-items: center;
-  justify-self: stretch;
-}
-
-.item-key ion-item {
-  flex: 1
-}
-
-.list-item .actions {
-  display: flex;
-  gap: var(--spacer-xs);
-}
-
-.virtual-scroller {
-  --virtual-scroller-offset: 220px;
-}
-
-.virtual-list {
-  display: block;
-  width: 100%;
-  /* adjust 240–320px until it fits your header + filters height */
-  max-height: calc(100vh - 260px);
-  overflow-y: auto;
-}
-
-.virtual-list ion-item {
-  --min-height: 64px;
-  border-bottom: 1px solid var(--ion-color-light);
 }
 
 .loading-overlay {

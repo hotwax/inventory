@@ -33,7 +33,7 @@
             <ion-item data-testid="pending-review-detail-facility-item">
               <ion-icon slot="start" :icon="businessOutline" data-testid="pending-review-detail-facility-icon" />
               <ion-label data-testid="pending-review-detail-facility-name">
-                {{ getFacilityName(workEffort?.facilityId) }}
+                {{ productStore.getFacilityName(workEffort?.facilityId) }}
               </ion-label>
             </ion-item>
 
@@ -82,212 +82,48 @@
             </ion-item>
           </ion-card>
 
-          <div class="statistics" data-testid="pending-review-detail-stats-container">
-            <ion-card data-testid="pending-review-detail-progress-card">
-              <ion-item lines="none" data-testid="pending-review-detail-progress-item">
-                <ion-label data-testid="pending-review-detail-progress-label">
-                  {{ translate("Review progress", { progressRate: Math.floor((submittedItemsCount / (totalItems || 1)) * 100)}) }}
-                  <p data-testid="pending-review-detail-progress-subtitle">
-                    {{ translate("submitted counts", { submittedItemsCount: submittedItemsCount, totalItems: totalItems }) }}
-                  </p>
-                </ion-label>
-              </ion-item>
-              <ion-card-content data-testid="pending-review-detail-progress-content">
-                <ion-progress-bar :value="submittedItemsCount / (totalItems || 1)" data-testid="pending-review-detail-progress-bar" />
-              </ion-card-content>
-            </ion-card>
-            <ion-card data-testid="pending-review-detail-variance-card">
-              <ion-item lines="full" data-testid="pending-review-detail-variance-item">
-                <ion-label data-testid="pending-review-detail-variance-label">
-                  <p class="overline" data-testid="pending-review-detail-variance-title">
-                    {{ translate("Overall variance (Filtered)") }}
-                  </p>
-                  <h3 data-testid="pending-review-detail-variance-val">
-                    {{
-                      translate("filtered variance", {
-                        overallFilteredVarianceQtyProposed: overallFilteredVarianceQtyProposed,
-                      })
-                    }}
-                  </h3>
-                  <p data-testid="pending-review-detail-variance-info">
-                    {{
-                      translate("filtered variance based", {
-                        filteredSessionItemsCount: filteredSessionItems.length,
-                      })
-                    }}
-                  </p>
-                </ion-label>
-              </ion-item>
-            </ion-card>
-          </div>
+          <CountReviewSummary :total="totalItems" :submitted="submittedItemsCount" :filtered-items="filteredSessionItems" />
         </div>
 
         <SmartFilterSortBar
-          :items="aggregatedSessionItems"
+          v-model:search="search"
+          queue="pendingReview"
+          :visible-items="filteredSessionItems"
           :selected-items="selectedProductsReview"
-          :show-search="true"
-          :show-status="true"
-          :show-compliance="true"
-          :show-sort="true"
-          :show-select="true"
-          :status-options="[
-            { label: translate('Open'), value: 'open' },
-            { label: translate('Accepted'), value: 'accepted' },
-            { label: translate('Rejected'), value: 'rejected' }
-          ]"
-          :sort-options="[
-            { label: translate('Alphabetic'), value: 'alphabetic' },
-            { label: translate('Variance (Low → High)'), value: 'variance-asc' },
-            { label: translate('Variance (High → Low)'), value: 'variance-desc' }
-          ]"
-          :threshold-config="userProfile.getDetailPageFilters.threshold"
           data-testid="pending-review-detail-filter-bar"
-          @update:filtered="filteredSessionItems = $event"
           @select-all="toggleSelectAll"
         />
 
         <div v-if="filteredSessionItems?.length" class="results ion-margin-top">
-          <ion-accordion-group>
-            <DynamicScroller :items="filteredSessionItems" key-field="productId" :buffer="200" class="virtual-list" :min-item-size="120">
-              <template #default="{ item, index, active }">
-                <DynamicScrollerItem :item="item" :index="index" :active="active">
-                  <ion-accordion :key="item.productId" @click="getCountSessions(item.productId)">
-                    <!-- HEADER -->
-                    <div slot="header" class="list-item count-item-rollup" data-testid="pending-review-detail-item-header">
-                      <div class="item-key" data-testid="pending-review-detail-item-key">
-                        <ion-checkbox :color="item.decisionOutcomeEnumId ? 'medium' : 'primary'" :disabled="item.decisionOutcomeEnumId" :checked="isSelected(item) || item.decisionOutcomeEnumId" data-testid="pending-review-detail-item-checkbox" @click.stop="stopAccordianEventProp" @ion-change="() => toggleSelectedForReview(item)" />
-                        <ion-item lines="none" data-testid="pending-review-detail-product-info-item">
-                          <ion-thumbnail slot="start" data-testid="pending-review-detail-product-thumbnail">
-                            <Image :src="item.detailImageUrl" data-testid="pending-review-detail-product-img" />
-                          </ion-thumbnail>
-                          <ion-label data-testid="pending-review-detail-product-label">
-                            <h2 data-testid="pending-review-detail-product-primary-id">
-                              {{ countProducts.primaryId(item.product) || item.internalName }}
-                            </h2>
-                            <p data-testid="pending-review-detail-product-secondary-id">
-                              {{ countProducts.secondaryId(item.product) }}
-                            </p>
-                          </ion-label>
-                        </ion-item>
-                      </div>
-
-                      <ion-label class="stat" data-testid="pending-review-detail-item-count-stat">
-                        <span data-testid="pending-review-detail-item-count-val">{{ item.quantity || '-' }}/{{ item.systemQuantityOnHand || '-' }}</span>
-                        <p>{{ translate("counted/systemic") }}</p>
-                      </ion-label>
-
-                      <ion-label class="stat" data-testid="pending-review-detail-item-variance-stat">
-                        <span data-testid="pending-review-detail-item-variance-val">{{ item.proposedVarianceQuantity }}</span>
-                        <p>{{ translate("variance") }}</p>
-                      </ion-label>
-
-                      <!-- ACTION BUTTONS -->
-                      <div v-if="!item.decisionOutcomeEnumId" class="actions" data-testid="pending-review-detail-item-actions">
-                        <ion-button
-                          fill="outline"
-                          color="success"
-                          size="small"
-                          data-testid="pending-review-detail-item-accept-btn"
-                          @click.stop="stopAccordianEventProp"
-                          @click="
-                            submitSingleProductReview(
-                              item.productId,
-                              item.proposedVarianceQuantity,
-                              'APPLIED',
-                              item.quantityOnHand,
-                              item.quantity
-                            )
-                          "
-                        >
-                          {{ translate("Accept") }}
-                        </ion-button>
-
-                        <ion-button
-                          fill="outline"
-                          color="danger"
-                          size="small"
-                          data-testid="pending-review-detail-item-reject-btn"
-                          @click.stop="stopAccordianEventProp"
-                          @click="
-                            submitSingleProductReview(
-                              item.productId,
-                              item.proposedVarianceQuantity,
-                              'SKIPPED',
-                              item.quantityOnHand,
-                              item.quantity
-                            )
-                          "
-                        >
-                          {{ translate("Reject") }}
-                        </ion-button>
-                      </div>
-
-                      <ion-badge
-                        v-else
-                        :color="item.decisionOutcomeEnumId === 'APPLIED' ? 'success' : 'danger'"
-                        style="--color: white;"
-                        data-testid="pending-review-detail-item-badge"
-                      >
-                        {{ item.decisionOutcomeEnumId == "APPLIED" ? translate("Accepted") : translate("Rejected") }}
-                      </ion-badge>
-                    </div>
-
-                    <!-- ACCORDION CONTENT -->
-                    <div slot="content" @click.stop="stopAccordianEventProp">
-                      <ion-list v-if="sessions === null" data-testid="pending-review-detail-sessions-skeleton-list">
-                        <ion-item v-for="number in item.numberOfSessions" :key="number" data-testid="pending-review-detail-session-skeleton-item">
-                          <ion-avatar slot="start" data-testid="pending-review-detail-session-skeleton-avatar">
-                            <ion-skeleton-text animated style="width: 100%; height: 40px" data-testid="pending-review-detail-session-skeleton-text" />
-                          </ion-avatar>
-                          <ion-label data-testid="pending-review-detail-session-skeleton-label">
-                            <ion-skeleton-text animated style="width: 60%" />
-                          </ion-label>
-                        </ion-item>
-                      </ion-list>
-
-                      <div
-                        v-for="session in sessions"
-                        v-else
-                        :key="session.inventoryCountImportId"
-                        class="list-item count-item"
-                        :data-testid="'pending-review-detail-session-item-' + session.inventoryCountImportId"
-                        @click.stop="stopAccordianEventProp"
-                      >
-                        <ion-item lines="none" data-testid="pending-review-detail-session-header">
-                          <ion-icon slot="start" :icon="personCircleOutline" data-testid="pending-review-detail-session-icon" />
-                          <ion-label data-testid="pending-review-detail-session-label">
-                            <span data-testid="pending-review-detail-session-name">{{ session.countImportName || "-" }}</span>
-                            <p data-testid="pending-review-detail-session-user">
-                              {{ session.uploadedByUserLogin }}
-                            </p>
-                          </ion-label>
-                        </ion-item>
-
-                        <ion-label data-testid="pending-review-detail-session-count-stat">
-                          <span data-testid="pending-review-detail-session-count-val">{{ session.counted }}</span>
-                          <p>{{ translate("counted") }}</p>
-                        </ion-label>
-
-                        <ion-label data-testid="pending-review-detail-session-started-stat">
-                          <span data-testid="pending-review-detail-session-started-val">{{ commonUtil.getDateTimeWithOrdinalSuffix(session.createdDate) }}</span>
-                          <p>{{ translate("started") }}</p>
-                        </ion-label>
-
-                        <ion-label data-testid="pending-review-detail-session-updated-stat">
-                          <span data-testid="pending-review-detail-session-updated-val">{{ commonUtil.getDateTimeWithOrdinalSuffix(session.lastUpdatedAt) }}</span>
-                          <p>{{ translate("last updated") }}</p>
-                        </ion-label>
-
-                        <ion-button fill="clear" color="medium" data-testid="pending-review-detail-session-popover-btn" @click="openSessionPopover($event, session, item)">
-                          <ion-icon slot="icon-only" :icon="ellipsisVerticalOutline" />
-                        </ion-button>
-                      </div>
-                    </div>
-                  </ion-accordion>
-                </DynamicScrollerItem>
-              </template>
-            </DynamicScroller>
-          </ion-accordion-group>
+          <CountReviewItems
+            :items="filteredSessionItems"
+            :sessions="sessions"
+            prefix="pending-review-detail"
+            show-decision
+            @select-product="getCountSessions"
+            @session-menu="openSessionPopover"
+          >
+            <template #selection="{ item }">
+              <ion-checkbox
+                :color="item.decisionOutcomeEnumId ? 'medium' : 'primary'"
+                :disabled="Boolean(item.decisionOutcomeEnumId)"
+                :checked="isSelected(item) || Boolean(item.decisionOutcomeEnumId)"
+                data-testid="pending-review-detail-item-checkbox"
+                @click.stop
+                @ion-change="toggleSelectedForReview(item)"
+              />
+            </template>
+            <template #actions="{ item }">
+              <div class="actions">
+                <ion-button fill="outline" color="success" size="small" data-testid="pending-review-detail-item-accept-btn" @click.stop="submitSingleProductReview(item, 'APPLIED')">
+                  {{ translate("Accept") }}
+                </ion-button>
+                <ion-button fill="outline" color="danger" size="small" data-testid="pending-review-detail-item-reject-btn" @click.stop="submitSingleProductReview(item, 'SKIPPED')">
+                  {{ translate("Reject") }}
+                </ion-button>
+              </div>
+            </template>
+          </CountReviewItems>
 
           <!-- SESSION POPOVER -->
           <ion-popover
@@ -556,28 +392,32 @@
 /* imports stay EXACTLY the same */
 import { commonUtil, translate } from "@common";
 import {
-  IonAccordion, IonAccordionGroup, IonAlert, IonAvatar, IonBackButton, IonBadge,
-  IonButton, IonButtons, IonCard, IonCardContent, IonCheckbox, IonContent,
+  IonAlert, IonBackButton,
+  IonButton, IonButtons, IonCard, IonCheckbox, IonContent,
   IonFab, IonFabButton, IonFooter, IonHeader, IonIcon, IonInput, IonItem,
   IonLabel, IonList, IonListHeader, IonModal, IonPage, IonPopover, IonProgressBar,
-  IonRadio, IonRadioGroup, IonSkeletonText, IonThumbnail,
+  IonRadio, IonRadioGroup, IonThumbnail,
   IonTitle, IonToolbar
 } from "@ionic/vue";
 import {
   addCircleOutline, businessOutline, calendarClearOutline, checkmarkDoneOutline, closeOutline,
-  ellipsisVerticalOutline, personCircleOutline, removeCircleOutline
+  removeCircleOutline
 } from "ionicons/icons";
 import { DateTime } from "luxon";
 import { computed, defineProps, ref } from "vue";
-import { DynamicScroller, DynamicScrollerItem } from "vue-virtual-scroller";
+import CountReviewItems from "@/components/CountReviewItems.vue";
+import CountReviewSummary from "@/components/CountReviewSummary.vue";
 import Image from "@/components/Image.vue";
 import SmartFilterSortBar from "@/components/SmartFilterSortBar.vue";
+import { useCountReviewFilters } from "@/composables/useCountReviewFilters";
 import { useCycleCountDetail } from "@/composables/useCycleCountDetail";
 import { useInventoryCountImport } from "@/composables/useInventoryCountImport";
 import { useInventoryCountRun } from "@/composables/useInventoryCountRun";
 import router from "@/router";
 import { useProductStore } from "@/store/productStore";
-import { useUserStore } from "@/store/user";
+
+
+const productStore = useProductStore();
 import { loader } from "@/utils/uiUtils";
 
 /* props */
@@ -586,8 +426,8 @@ const props = defineProps({
 });
 
 /* state */
-const { workEffort, countProducts, aggregatedSessionItems, sessions, getCountSessions, isLoading, syncError, firstCountedAt, lastCountedAt, totalItems, submittedItemsCount } = useCycleCountDetail(() => props.workEffortId);
-const filteredSessionItems = ref<any[]>([]);
+const { workEffort, aggregatedSessionItems, sessions, getCountSessions, isLoading, syncError, firstCountedAt, lastCountedAt, totalItems, submittedItemsCount } = useCycleCountDetail(() => props.workEffortId);
+const { search, filteredSessionItems } = useCountReviewFilters(aggregatedSessionItems, "pendingReview");
 const selectedProductIds = ref<string[]>([]);
 const selectedProductsReview = computed(() => aggregatedSessionItems.value.filter(row => !row.decisionOutcomeEnumId && selectedProductIds.value.includes(row.productId),));
 
@@ -604,18 +444,12 @@ const bulkAction = ref(null);
 
 const isRemoveSessionAlertOpen = ref(false);
 
-const userProfile = useUserStore();
 
 
 /* computed */
 const openItems = computed(() =>
   aggregatedSessionItems.value.filter((item) => !item.decisionOutcomeEnumId));
 
-const overallFilteredVarianceQtyProposed = computed(() =>
-  filteredSessionItems.value.reduce(
-    (sum, item) => sum + item.proposedVarianceQuantity,
-    0
-  ));
 
 const editAdjustment = ref(0);
 
@@ -731,34 +565,28 @@ async function removeProductFromSession() {
 
 /* API CALLS */
 
+async function submitReviews(products: any[], outcome: string) {
+  const batchSize = 250;
+  for(let start = 0; start < products.length; start += batchSize) {
+    const inventoryCountProductsList = products.slice(start, start + batchSize).map(product => ({
+      workEffortId: props.workEffortId,
+      productId: product.productId,
+      facilityId: product.facilityId || workEffort.value.facilityId,
+      varianceQuantity: product.proposedVarianceQuantity,
+      systemQuantity: product.quantityOnHand,
+      countedQuantity: product.quantity,
+      decisionOutcomeEnumId: outcome,
+      decisionReasonEnumId: "PARTIAL_SCOPE_POST",
+    }));
+    await useInventoryCountRun().submitProductReview({ inventoryCountProductsList });
+  }
+}
+
 /* REVIEW SUBMISSION */
-async function submitSingleProductReview(
-  productId: any,
-  variance: any,
-  outcome: any,
-  systemQ: any,
-  countedQ: any
-) {
+async function submitSingleProductReview(item: any, outcome: string) {
   await loader.present("Submitting...");
   try {
-    const body = [
-      {
-        workEffortId: props.workEffortId,
-        productId,
-        facilityId: workEffort.value.facilityId,
-        varianceQuantity: variance,
-        systemQuantity: systemQ,
-        countedQuantity: countedQ,
-        decisionOutcomeEnumId: outcome,
-        decisionReasonEnumId: "PARTIAL_SCOPE_POST",
-      },
-    ];
-
-    await useInventoryCountRun().submitProductReview({
-      inventoryCountProductsList: body,
-    });
-
-
+    await submitReviews([item], outcome);
   } catch {
     commonUtil.showToast("Error submitting review");
   }
@@ -769,29 +597,7 @@ async function submitSelectedProductReviews(outcome: any) {
   await loader.present("Submitting Review...");
 
   try {
-    const items = selectedProductsReview.value.map((product) => ({
-      workEffortId: props.workEffortId,
-      productId: product.productId,
-      facilityId: workEffort.value.facilityId,
-      varianceQuantity: product.proposedVarianceQuantity,
-      systemQuantity: product.quantityOnHand,
-      countedQuantity: product.quantity,
-      decisionOutcomeEnumId: outcome,
-      decisionReasonEnumId: "PARTIAL_SCOPE_POST",
-    }));
-
-    const batchSize = 250;
-
-    for(let i = 0; i < items.length; i += batchSize) {
-      const batch = items.slice(i, i + batchSize);
-
-      await useInventoryCountRun().submitProductReview({
-        inventoryCountProductsList: batch,
-      });
-
-
-    }
-
+    await submitReviews(selectedProductsReview.value, outcome);
     selectedProductIds.value = [];
 
     commonUtil.showToast("Submitted successfully");
@@ -842,29 +648,7 @@ async function performBulkCloseAction() {
   await loader.present("Closing cycle count...");
 
   try {
-    const itemsToProcess = openItems.value.map((item) => ({
-      workEffortId: props.workEffortId,
-      productId: item.productId,
-      facilityId: workEffort.value.facilityId,
-      varianceQuantity: item.proposedVarianceQuantity,
-      systemQuantity: item.quantityOnHand,
-      countedQuantity: item.quantity,
-      decisionOutcomeEnumId: bulkAction.value,
-      decisionReasonEnumId: "PARTIAL_SCOPE_POST",
-    }));
-
-    const batchSize = 250;
-
-    for(let i = 0; i < itemsToProcess.length; i += batchSize) {
-      const batch = itemsToProcess.slice(i, i + batchSize);
-
-      await useInventoryCountRun().submitProductReview({
-        inventoryCountProductsList: batch,
-      });
-
-
-    }
-
+    await submitReviews(openItems.value, bulkAction.value);
     await closeCycleCount();
   } catch {
     commonUtil.showToast("Bulk action failed");
@@ -878,15 +662,7 @@ async function forceCloseWithoutAction() {
 }
 
 /* HELPERS */
-function stopAccordianEventProp(event: Event) {
-  event.stopPropagation();
-}
 
-function getFacilityName(id: any) {
-  const facilities = useProductStore().facilities || [];
-
-  return facilities.find((facility) => facility.facilityId === id)?.facilityName || id;
-}
 
 function getTimeDifference(actual: any, expected: any) {
   if(!actual || !expected) {return "";}
@@ -908,85 +684,13 @@ function getTimeDifference(actual: any, expected: any) {
 </script>
 
 <style scoped>
-/* NO CSS CHANGES */
 .header {
   display: grid;
 }
 
-.statistics ion-item h3 {
-  font-size: 1.2rem;
-}
 
-.controls {
-  position: sticky;
-  top: 0;
-  background-color: var(--ion-background-color);
-  z-index: 999;
-}
-
-.filters {
-  display: flex;
-  gap: var(--spacer-sm);
-  align-items: end;
-}
-
-.filters > * {
-  flex: 1;
-}
-
-.list-item.count-item-rollup {
-  --columns-desktop: 5;
-  border-top : 1px solid var(--ion-color-medium);
-}
-
-.list-item > ion-item {
-  width: 100%;
-}
-
-.list-item.count-item {
-  --columns-desktop: 5;
-}
-
-.list-item .item-key {
-  padding-inline-start: var(--spacer-sm);
-  display: flex;
-  flex-wrap: nowrap;
-  align-items: center;
-  justify-self: stretch;
-}
-
-.item-key ion-item {
-  flex: 1;
-}
-
-.list-item .actions {
+.actions {
   display: flex;
   gap: var(--spacer-xs);
-}
-
-.virtual-scroller {
-  --virtual-scroller-offset: 220px;
-}
-
-.virtual-list {
-  display: block;
-  width: 100%;
-  max-height: calc(100vh - 260px);
-  overflow-y: auto;
-}
-
-.virtual-list ion-item {
-  --min-height: 64px;
-  border-bottom: 1px solid var(--ion-color-light);
-}
-
-.loading-overlay {
-  position: fixed;
-  inset: 0;
-  display: flex;
-  align-items: center;
-  justify-content: center;
-  z-index: 9999;
-  pointer-events: all;
 }
 </style>

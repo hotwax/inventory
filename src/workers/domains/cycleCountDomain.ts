@@ -1,14 +1,9 @@
-/**
- * Class A domains for Cycle Count Admin: cycleCounts, cycleCountSessions (+ items), cycleCountReviews.
- */
-import { pageAll, unwrapCollection, workerGet } from "@common/core/workerRemoteApi";
+import { pageAll, workerGet } from "@common/core/workerRemoteApi";
 import { defineSyncDomain } from "@common/db/sync/defineSyncDomain";
 import { inventoryDb } from "../../db/inventoryDb";
 import { type CountQueue, queueStatuses } from "../../types/cycleCount";
 
 const cycleCountEntity = inventoryDb.entity(inventoryDb.tables.cycleCounts);
-const cycleCountSessionEntity = inventoryDb.entity(inventoryDb.tables.cycleCountSessions);
-const cycleCountItemEntity = inventoryDb.entity(inventoryDb.tables.cycleCountItems);
 const cycleCountReviewEntity = inventoryDb.entity(inventoryDb.tables.cycleCountReviews);
 
 async function syncCount(ctx: Parameters<typeof workerGet>[0], workEffortId: string) {
@@ -44,50 +39,6 @@ export const cycleCountsDomain = defineSyncDomain({
   },
   refetchOne(ctx, pk) {
     return syncCount(ctx, String(pk.workEffortId));
-  },
-});
-
-export const cycleCountSessionsDomain = defineSyncDomain({
-  name: "cycleCountSessions",
-  table: "cycleCountSessions",
-  label: "Cycle Count Sessions & Items",
-  syncClass: "A",
-  intervalMs: 60_000,
-  async sync(ctx, args: any = {}) {
-    const workEffortId = String(args?.workEffortId || "");
-    if(!workEffortId) {return 0;}
-
-    const resp = await workerGet(ctx, `inventory-cycle-count/cycleCounts/workEfforts/${workEffortId}/sessions`, {
-      pageSize: 100,
-    });
-    const sessions = unwrapCollection(resp, "sessions");
-    if(sessions.length > 0) {
-      await cycleCountSessionEntity.upsertMany(sessions.map((s: any) => ({ ...s, workEffortId: s.workEffortId || workEffortId })),);
-      const itemRows: any[] = [];
-      for(const s of sessions) {
-        if(Array.isArray(s.items)) {
-          for(const item of s.items) {
-            itemRows.push({
-              ...item,
-              workEffortId,
-              inventoryCountImportId: item.inventoryCountImportId || s.inventoryCountImportId,
-              importItemSeqId: item.importItemSeqId || item.itemSeqId || String(itemRows.length + 1),
-            });
-          }
-        }
-      }
-      if(itemRows.length > 0) {
-        await cycleCountItemEntity.upsertMany(itemRows);
-      }
-    }
-
-    return sessions.length;
-  },
-  async refetchOne(ctx, pk) {
-    const workEffortId = String(pk.workEffortId || "");
-    if(!workEffortId) {return 0;}
-
-    return (await cycleCountSessionsDomain.sync(ctx, { workEffortId })) ?? 0;
   },
 });
 

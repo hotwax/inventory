@@ -52,11 +52,11 @@
             <div class="order-route">
               <ion-chip v-if="order.facilityId" outline>
                 <ion-icon :icon="sendOutline" />
-                <ion-label>{{ getFacilityName(order.facilityId) }}</ion-label>
+                <ion-label>{{ productStore.getStoreFacilityName(order.facilityId) }}</ion-label>
               </ion-chip>
               <ion-chip v-if="order.orderFacilityId" class="destination" outline>
                 <ion-icon :icon="downloadOutline" />
-                <ion-label>{{ getFacilityName(order.orderFacilityId) }}</ion-label>
+                <ion-label>{{ productStore.getStoreFacilityName(order.orderFacilityId) }}</ion-label>
               </ion-chip>
             </div>
             <div class="metadata">
@@ -90,7 +90,10 @@ import TransferFiltersContent from "@/components/TransferFiltersContent.vue";
 import router from "@/router";
 import { useOrderStore } from "@/store/order";
 import { useProductStore } from "@/store/productStore";
+
 import { useUserStore } from "@/store/user";
+
+const productStore = useProductStore();
 import { useUtilStore } from "@/store/util";
 
 const orderStore = useOrderStore();
@@ -134,11 +137,6 @@ async function loadMoreOrders(event: any) {
   })
 }
 
-function getFacilityName(facilityId: string) {
-  const facility = useProductStore().productStoreFacilities?.find((facility: any) => facility.facilityId === facilityId)
-
-  return facility ? facility.facilityName || facility.facilityId : facilityId
-}
 </script>
 
 <style scoped>

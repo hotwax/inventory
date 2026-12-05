@@ -8,11 +8,9 @@ const InventoryReports = () => import("@/views/InventoryReports.vue");
 const Settings = () => import("@/views/Settings.vue");
 
 // Cycle Count Admin (excluding store execution views)
-const Assigned = () => import("@/views/cycle-count/Assigned.vue");
+const CycleCountFind = () => import("@/views/cycle-count/CycleCountFind.vue");
 const AssignedDetail = () => import("@/views/cycle-count/AssignedDetail.vue");
-const PendingReview = () => import("@/views/cycle-count/PendingReview.vue");
 const PendingReviewDetail = () => import("@/views/cycle-count/PendingReviewDetail.vue");
-const Closed = () => import("@/views/cycle-count/Closed.vue");
 const ClosedDetail = () => import("@/views/cycle-count/ClosedDetail.vue");
 const CreateCycleCount = () => import("@/views/cycle-count/CreateCycleCount.vue");
 const CycleCountBulkUpload = () => import("@/views/cycle-count/CycleCountBulkUpload.vue");
@@ -63,11 +61,11 @@ const routes: Array<RouteRecordRaw> = [
   { path: "/settings", name: "Settings", component: Settings, beforeEnter: authGuard },
 
   // Cycle Count Admin routes
-  { path: "/assigned", name: "Assigned", component: Assigned, beforeEnter: requirePermission(Actions.APP_COUNT_ASSIGNED_VIEW) },
+  { path: "/assigned", name: "Assigned", component: CycleCountFind, props: { queue: "assigned" }, beforeEnter: requirePermission(Actions.APP_COUNT_ASSIGNED_VIEW) },
   { path: "/assigned/:workEffortId", name: "AssignedDetail", component: AssignedDetail, props: true, beforeEnter: requirePermission(Actions.APP_COUNT_ASSIGNED_VIEW) },
-  { path: "/pending-review", name: "PendingReview", component: PendingReview, beforeEnter: requirePermission(Actions.APP_COUNT_PENDING_REVIEW_VIEW) },
+  { path: "/pending-review", name: "PendingReview", component: CycleCountFind, props: { queue: "pendingReview" }, beforeEnter: requirePermission(Actions.APP_COUNT_PENDING_REVIEW_VIEW) },
   { path: "/pending-review/:workEffortId", name: "PendingReviewDetail", component: PendingReviewDetail, props: true, beforeEnter: requirePermission(Actions.APP_COUNT_PENDING_REVIEW_VIEW) },
-  { path: "/closed", name: "Closed", component: Closed, beforeEnter: requirePermission(Actions.APP_COUNT_CLOSED_VIEW) },
+  { path: "/closed", name: "Closed", component: CycleCountFind, props: { queue: "closed" }, beforeEnter: requirePermission(Actions.APP_COUNT_CLOSED_VIEW) },
   { path: "/closed/:workEffortId", name: "ClosedDetail", component: ClosedDetail, props: true, beforeEnter: requirePermission(Actions.APP_COUNT_CLOSED_VIEW) },
   { path: "/create-cycle-count", name: "CreateCycleCount", component: CreateCycleCount, beforeEnter: requirePermission(Actions.APP_COUNT_CREATE) },
   { path: "/cycle-count-bulk-upload", name: "CycleCountBulkUpload", component: CycleCountBulkUpload, beforeEnter: requirePermission(Actions.APP_COUNT_BULK_UPLOAD) },

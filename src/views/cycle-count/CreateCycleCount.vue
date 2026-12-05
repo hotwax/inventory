@@ -37,7 +37,7 @@
               </p>
             </ion-label>
             <ion-chip slot="end" outline data-testid="create-count-facility-chip" @click="openFacilityModal()">
-              <ion-label>{{ selectedFacilityId ? getFacilityName(selectedFacilityId) : translate("Select Facility") }}</ion-label>
+              <ion-label>{{ selectedFacilityId ? productStore.getFacilityName(selectedFacilityId) : translate("Select Facility") }}</ion-label>
             </ion-chip>
           </ion-item>
 
@@ -182,39 +182,6 @@
         @update:is-open="isFacetModalOpen = $event"
         @apply="applyFacetSelection"
       />
-
-      <ion-modal :is-open="isFacilityModalOpen" data-testid="create-count-facility-modal" @did-dismiss="isFacilityModalOpen = false">
-        <ion-header>
-          <ion-toolbar>
-            <ion-buttons slot="start">
-              <ion-button data-testid="create-count-facility-modal-close-btn" @click="isFacilityModalOpen = false">
-                <ion-icon slot="icon-only" :icon="closeOutline" />
-              </ion-button>
-            </ion-buttons>
-            <ion-title data-testid="create-count-facility-modal-title">
-              {{ translate("Select Facility") }}
-            </ion-title>
-          </ion-toolbar>
-        </ion-header>
-        <ion-content>
-          <ion-searchbar v-model="facilityQueryString" :placeholder="translate('Search facilities')" data-testid="create-count-facility-modal-search-input" />
-          <ion-radio-group :value="selectedFacilityId" @ion-change="applyFacilitySelection($event.detail.value)">
-            <ion-list data-testid="create-count-facility-modal-list">
-              <div v-if="!filteredFacilities.length" class="empty-state" data-testid="create-count-facility-modal-empty-state">
-                <p>{{ translate("No facilities found") }}</p>
-              </div>
-              <ion-item v-for="facility in filteredFacilities" v-else :key="facility.facilityId" :data-testid="'create-count-facility-modal-item-' + facility.facilityId">
-                <ion-radio label-placement="end" justify="start" :value="facility.facilityId" :data-testid="'create-count-facility-modal-radio-' + facility.facilityId">
-                  <ion-label>
-                    {{ facility.facilityName }}
-                    <p>{{ facility.facilityId }}</p>
-                  </ion-label>
-                </ion-radio>
-              </ion-item>
-            </ion-list>
-          </ion-radio-group>
-        </ion-content>
-      </ion-modal>
     </ion-content>
 
     <ion-footer>
@@ -232,8 +199,8 @@
 
 <script setup lang="ts">
 import { commonUtil, logger, translate, useSolrSearch } from "@common";
-import { IonButton, IonButtons, IonCard, IonCheckbox, IonChip, IonContent, IonDatetime, IonFooter, IonHeader, IonIcon, IonInfiniteScroll, IonInfiniteScrollContent, IonInput, IonItem, IonLabel, IonList, IonMenuButton, IonModal, IonNote, IonPage, IonRadio, IonRadioGroup, IonSearchbar, IonSelect, IonSelectOption, IonSpinner, IonText, IonThumbnail, IonTitle, IonToggle, IonToolbar, alertController, onIonViewDidEnter, onIonViewWillLeave } from "@ionic/vue";
-import { businessOutline, calendarClearOutline, calendarNumberOutline, clipboardOutline, closeOutline } from "ionicons/icons";
+import { IonButton, IonButtons, IonCard, IonCheckbox, IonChip, IonContent, IonDatetime, IonFooter, IonHeader, IonIcon, IonInfiniteScroll, IonInfiniteScrollContent, IonInput, IonItem, IonLabel, IonList, IonMenuButton, IonModal, IonNote, IonPage, IonSearchbar, IonSelect, IonSelectOption, IonSpinner, IonText, IonThumbnail, IonTitle, IonToggle, IonToolbar, alertController, onIonViewDidEnter, onIonViewWillLeave } from "@ionic/vue";
+import { businessOutline, calendarClearOutline, calendarNumberOutline, clipboardOutline } from "ionicons/icons";
 import { DateTime } from "luxon";
 import { computed, nextTick, onUnmounted, reactive, ref, watch } from "vue";
 import FacetFilterModal from "@/components/FacetFilterModal.vue";
@@ -242,6 +209,7 @@ import { useInventoryCountImport } from "@/composables/useInventoryCountImport";
 import { useInventoryCountRun } from "@/composables/useInventoryCountRun";
 import { FacetFilterConfig, FacetOption, PRODUCT_FACET_FILTERS, useProductFacets } from "@/composables/useProductFacets";
 import { useProductStore } from "@/store/productStore";
+import { selectFacilities } from "@/utils/selectFacilities";
 
 const SELECT_ALL_PAGE_SIZE = 250;
 const DEFAULT_MAX_COUNT_ITEMS = 2000;
@@ -273,37 +241,19 @@ const isSubmitting = ref(false);
 const isSelectingAll = ref(false);
 
 /* ---------- Facility ---------- */
-const isFacilityModalOpen = ref(false);
-const facilityQueryString = ref("");
 const selectedFacilityId = ref("");
+const facilityTimeZone = computed(() => productStore.facilitiesById.get(selectedFacilityId.value)?.facilityTimeZone);
 
-const facilities = computed(() => productStore.facilities || []);
-
-const filteredFacilities = computed(() => {
-  const searchedString = facilityQueryString.value.trim().toLowerCase();
-  if(!searchedString) {return facilities.value;}
-
-  return facilities.value.filter((facility: any) =>
-    facility.facilityName?.toLowerCase().includes(searchedString) ||
-    facility.facilityId?.toLowerCase().includes(searchedString));
-});
-
-const facilityTimeZone = computed(() =>
-  facilities.value.find((facility: any) => facility.facilityId === selectedFacilityId.value)?.facilityTimeZone);
-
-function getFacilityName(facilityId: string) {
-  return facilities.value.find((facility: any) => facility.facilityId === facilityId)?.facilityName || facilityId;
-}
-
-function openFacilityModal() {
-  facilityQueryString.value = "";
-  isFacilityModalOpen.value = true;
-}
-
-function applyFacilitySelection(facilityId: string) {
-  selectedFacilityId.value = facilityId;
-  showFacilityError.value = false;
-  isFacilityModalOpen.value = false;
+async function openFacilityModal() {
+  const [facilityId] = await selectFacilities({
+    facilities: () => productStore.facilities,
+    currentFacilityIds: selectedFacilityId.value ? [selectedFacilityId.value] : [],
+    single: true,
+  }) || [];
+  if(facilityId) {
+    selectedFacilityId.value = facilityId;
+    showFacilityError.value = false;
+  }
 }
 
 /* ---------- Due date ---------- */
@@ -698,10 +648,8 @@ function clearCreateCycleCount() {
   showDueDateError.value = false;
   showStartDateError.value = false;
   showItemsError.value = false;
-  facilityQueryString.value = "";
   activeFacet.value = null;
   isFacetModalOpen.value = false;
-  isFacilityModalOpen.value = false;
 
   clearProducts();
 

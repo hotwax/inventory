@@ -12,7 +12,7 @@
         <ion-item lines="full">
           <ion-label>{{ translate("Transfer orders") }}</ion-label>
           <ion-label class="ion-text-right ion-padding-end">
-            {{ uploadedFile.name }}
+            {{ fileName }}
           </ion-label>
           <input id="transferOrderInputFile" ref="file" class="ion-hide" type="file" data-testid="bulk-upload-file-input" @change="parse">
           <label for="transferOrderInputFile" data-testid="bulk-upload-file-label">{{ translate("Upload") }}</label>
@@ -23,37 +23,7 @@
           <ion-icon slot="end" :icon="downloadOutline" />
         </ion-button>
 
-        <ion-list class="field-mappings">
-          <ion-item-divider color="light">
-            <ion-label>{{ translate("Required") }} </ion-label>
-          </ion-item-divider>
-          <ion-item v-for="(fieldValues, field) in getFilteredFields(fields, true)" :key="field">
-            <ion-select v-model="fieldMapping[field]" :data-testid="`bulk-field-select-${field}`" interface="popover" :disabled="!content.length" :placeholder="translate('Select')">
-              <ion-label slot="label" class="ion-text-wrap">
-                {{ translate(fieldValues.label) }}
-                <p>{{ fieldValues.description }}</p>
-              </ion-label>
-              <ion-select-option v-for="(prop, index) in fileColumns" :key="index">
-                {{ prop }}
-              </ion-select-option>
-            </ion-select>
-          </ion-item>
-
-          <ion-item-divider color="light">
-            <ion-label>{{ translate("Optional") }} </ion-label>
-          </ion-item-divider>
-          <ion-item v-for="(fieldValues, field) in getFilteredFields(fields, false)" :key="field">
-            <ion-select v-model="fieldMapping[field]" :data-testid="`bulk-field-select-${field}`" interface="popover" :disabled="!content.length" :placeholder="translate('Select')">
-              <ion-label slot="label" class="ion-text-wrap">
-                {{ translate(fieldValues.label) }}
-                <p>{{ fieldValues.description }}</p>
-              </ion-label>
-              <ion-select-option v-for="(prop, index) in fileColumns" :key="index">
-                {{ prop }}
-              </ion-select-option>
-            </ion-select>
-          </ion-item>
-        </ion-list>
+        <CsvFieldMapping v-model="fieldMapping" :fields="fields" :columns="fileColumns" />
 
         <ion-button data-testid="bulk-upload-submit-btn" :disabled="!content.length" expand="block" @click="save">
           {{ translate("Submit") }}
@@ -109,11 +79,12 @@
 
 <script setup>
 import { commonUtil, logger, translate } from "@common";
-import { IonBackButton, IonButton, IonContent, IonHeader, IonIcon, IonItem, IonItemDivider, IonLabel, IonList, IonListHeader, IonNote, IonPage, IonPopover, IonSelect, IonSelectOption, IonTitle, IonToolbar, onIonViewDidEnter } from "@ionic/vue";
-import { saveAs } from "file-saver";
+import { IonBackButton, IonButton, IonContent, IonHeader, IonIcon, IonItem, IonLabel, IonList, IonListHeader, IonNote, IonPage, IonPopover, IonTitle, IonToolbar, onIonViewDidEnter } from "@ionic/vue";
 import { cloudUploadOutline, downloadOutline, ellipsisVerticalOutline } from "ionicons/icons";
 import { DateTime } from "luxon";
 import { computed, onBeforeUnmount, ref } from "vue";
+import CsvFieldMapping from "@/components/CsvFieldMapping.vue";
+import { useCsvUpload } from "@/composables/useCsvUpload";
 import { useOrderStore } from "@/store/order";
 import { useUtilStore } from "@/store/util";
 
@@ -136,12 +107,6 @@ onBeforeUnmount(() => {
 });
 
 /* ---------- BulkUpload Data ---------- */
-const file = ref(null);
-const uploadedFile = ref({});
-const fileName = ref(null);
-const content = ref([]);
-const fieldMapping = ref({});
-const fileColumns = ref([]);
 
 // We are mapping fields that are needed to create an order
 const DEFAULT_MAPPING_FIELDS = {
@@ -194,13 +159,6 @@ const templateRows = [
 const getDataManagerStatusDesc = computed(() => utilStore.getDataManagerStatusDesc);
 
 /* ---------- Bulk Upload Logic ---------- */
-function getFilteredFields(fields, required = true) {
-  return Object.keys(fields).reduce((row, key) => {
-    if(fields[key].required === required) {row[key] = fields[key];}
-
-    return row;
-  }, {});
-}
 function extractFilename(log, fileType) {
   const fn = fileType === "error"
     ? log.errorFileName
@@ -208,50 +166,11 @@ function extractFilename(log, fileType) {
 
   return fn ? fn.replace(/_\d{4}-\d{2}-\d{2}-\d{2}-\d{2}-\d{2}-\d{3}\.csv$/, ".csv") : "";
 }
-function resetFieldMapping() { fieldMapping.value = Object.fromEntries(Object.keys(fields).map(key => [key, ""])); }
-function resetDefaults() {
-  resetFieldMapping();
-  uploadedFile.value = {};
-  content.value = [];
-  fileName.value = null;
-  if(file.value) {file.value.value = "";}
-}
+const { file, fileName, content, fieldMapping, mapped, fileColumns, resetDefaults, downloadTemplate, parse } =
+  useCsvUpload(fields, templateRows, "TransferOrderUploadTemplate.csv");
 
-function downloadTemplate() {
-  const columns = Object.keys(fields);
-  const rowsWithColumns = templateRows.map(row => {
-    if(!columns.length) {return row;}
-
-    return columns.reduce((result, key) => ({ ...result, [key]: row[key] || "" }), {});
-  });
-
-  commonUtil.jsonToCsv(rowsWithColumns, {
-    parse: {},
-    download: true,
-    name: "TransferOrderUploadTemplate.csv"
-  });
-}
-
-async function parse(event) {
-  const file = event.target.files[0];
-  try {
-    if(file) {
-      uploadedFile.value = file;
-      fileName.value = file.name;
-      content.value = await commonUtil.parseCsv(file);
-      fileColumns.value = Object.keys(content.value[0]);
-      commonUtil.showToast(translate("File uploaded successfully"), { position: "top" });
-      resetFieldMapping();
-    }
-  } catch {
-    content.value = [];
-    commonUtil.showToast(translate("Please upload a valid csv to continue"), { position: "top" });
-  }
-}
 async function save() {
-  const required = Object.keys(getFilteredFields(fields, true));
-  const selected = Object.keys(fieldMapping.value).filter(key => fieldMapping.value[key]);
-  if(!required.every(field => selected.includes(field))) {return commonUtil.showToast(translate("Select all required fields to continue"), { position: "top" });}
+  if(!mapped.value) {return commonUtil.showToast(translate("Select all required fields to continue"), { position: "top" });}
   const uploadedData = content.value.map(row => {
     const dataRow = {};
     Object.keys(fields).forEach(field => {
@@ -310,17 +229,11 @@ async function downloadDataManagerFile(fileType) {
     configId: "IMP_TRANS_ORD"
   });
   if(resp?.status === 200 && resp.data) {
-    downloadCsv(resp.data, extractFilename(selectedDataManagerLog.value, fileType));
+    commonUtil.downloadCsv(resp.data, extractFilename(selectedDataManagerLog.value, fileType) || "TransferOrders.csv");
     commonUtil.showToast(translate("File downloaded successfully"), { position: "top" });
   } else {throw resp.data;}
 }
 
-const downloadCsv = (csv, fileName) => {
-  const blob = new Blob([csv], { type: "text/csv;charset=utf-8;" });
-  saveAs(blob, fileName || "TransferOrders.csv");
-
-  return blob;
-};
 
 
 async function cancelUpload() {
@@ -361,28 +274,6 @@ async function fetchDataManagerLogs() {
   max-width: 560px;
   margin: var(--spacer-sm) auto 0;
 }
-.field-mappings {
-  border: 1px solid var(--ion-color-medium);
-  border-radius: 8px;
-  margin-block: var(--spacer-lg);
-}
-
-.field-mappings ion-select::part(label) {
-  max-width: 80%;
-}
-
-.field-mappings ion-select.select-disabled::part(placeholder), .field-mappings ion-select.select-disabled::part(icon) {
-  opacity: .3;
-}
-
-.field-mappings ion-select ion-label {
-  padding-block: var(--spacer-xs)
-}
-
-.field-mappings ion-item ion-label[slot="label"], .field-mappings ion-item ion-select.select-disabled {
-  opacity: 1;
-}
-
 .system-message-section {
   margin-bottom: var(--spacer-sm);
 }

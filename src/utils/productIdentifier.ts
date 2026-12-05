@@ -1,10 +1,5 @@
 import { commonUtil } from "@common";
 
-const DEFAULT_PRODUCT_IDENTIFIER_PREF = {
-  primaryId: "SKU",
-  secondaryId: "productId"
-}
-
 function normalizeProduct(product: any) {
   if(!product) {return {};}
 
@@ -32,13 +27,6 @@ function normalizeProduct(product: any) {
   }
 }
 
-function getIdentifierPref(productIdentificationPref: any) {
-  return {
-    primaryId: productIdentificationPref?.primaryId || DEFAULT_PRODUCT_IDENTIFIER_PREF.primaryId,
-    secondaryId: productIdentificationPref?.secondaryId || DEFAULT_PRODUCT_IDENTIFIER_PREF.secondaryId
-  }
-}
-
 function isUsableInternalName(value: any, productId: any) {
   if(!value) {return false;}
   const internalName = String(value).trim();
@@ -47,17 +35,20 @@ function isUsableInternalName(value: any, productId: any) {
   return !/^\d{10,}$/.test(internalName);
 }
 
-function getProductIdentificationValue(identifier: string, product: any) {
-  if(!identifier) {return "";}
+function identifierValue(identifier: string, product: any) {
+  const value = commonUtil.getProductIdentificationValue(identifier, product);
+  if(value) {return value;}
+  if(identifier === "groupName") {return product.parentProductName;}
+  if(identifier === "SHOPIFY_PROD_SKU") {return commonUtil.getProductIdentificationValue("SKU", product);}
 
-  return commonUtil.getProductIdentificationValue(identifier, normalizeProduct(product)) || "";
+  return "";
 }
 
 export function getPrimaryProductIdentifier(productIdentificationPref: any, product: any) {
   const normalizedProduct = normalizeProduct(product);
-  const pref = getIdentifierPref(productIdentificationPref);
 
-  return getProductIdentificationValue(pref.primaryId, normalizedProduct) ||
+  return identifierValue(productIdentificationPref?.primaryId || "SKU", normalizedProduct) ||
+    identifierValue("SKU", normalizedProduct) ||
     (isUsableInternalName(normalizedProduct.internalName, normalizedProduct.productId) ? normalizedProduct.internalName : "") ||
     normalizedProduct.productName ||
     normalizedProduct.parentProductName ||
@@ -68,9 +59,8 @@ export function getPrimaryProductIdentifier(productIdentificationPref: any, prod
 
 export function getSecondaryProductIdentifier(productIdentificationPref: any, product: any) {
   const normalizedProduct = normalizeProduct(product);
-  const pref = getIdentifierPref(productIdentificationPref);
 
-  return getProductIdentificationValue(pref.secondaryId, normalizedProduct) ||
+  return identifierValue(productIdentificationPref?.secondaryId || "productId", normalizedProduct) ||
     normalizedProduct.productId ||
     "";
 }

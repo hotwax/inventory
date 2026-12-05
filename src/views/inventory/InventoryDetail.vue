@@ -921,12 +921,12 @@ import { DateTime } from "luxon";
 import { computed, ref, watch } from "vue";
 import ChannelSwitcherModal from "@/components/ChannelSwitcherModal.vue";
 import FacilitySwitcherModal from "@/components/FacilitySwitcherModal.vue";
-import LinkThresholdFacilitiesToGroupModal from "@/components/LinkThresholdFacilitiesToGroupModal.vue";
 import ProductFacilityConfigEditModal from "@/components/ProductFacilityConfigEditModal.vue";
 import ProductInventoryEdit from "@/components/ProductInventoryEdit.vue";
 import ReplenishmentCard from "@/components/ReplenishmentCard.vue";
 import { useChannelInventory } from "@/composables/useChannelInventory";
 import { useInventory } from "@/composables/useInventory";
+import { useInventoryChannelScope } from "@/composables/useInventoryChannelScope";
 import { useProductFacility } from "@/composables/useProductFacility";
 import { useReplenishmentMetrics } from "@/composables/useReplenishmentMetrics";
 import { useSalesOrder } from "@/composables/useSalesOrder";
@@ -936,7 +936,6 @@ import { useProductCatalogStore } from "@/store/productCatalog";
 import { useProductStore } from "@/store/productStore";
 import { MOVEMENT_TYPE_ORDER, classifyMovement, movementBalance, movementTypeColor, movementTypeIcon, movementTypeLabel } from "@/utils/inventoryMovement";
 import { type InventoryScope, inventoryScopeErrorMessage, inventoryScopeQuery, parseInventoryScope } from "@/utils/inventoryScope";
-import { getPrimaryProductIdentifier, getSecondaryProductIdentifier } from "@/utils/productIdentifier";
 
 // API timestamps arrive as either epoch millis or an ISO string; normalise to a
 // luxon DateTime so both display and date-range filtering share one parse.
@@ -1000,15 +999,15 @@ const isInitializingScope = ref(true);
 // mutate this in place (see applyFeature) instead of navigating: under Ionic, a route change to a
 // new /inventory/:productId pushes a whole new page onto the outlet stack and remounts the view.
 const productId = ref(String(route.params.productId || ""));
-const product = computed(() => useProductCatalogStore().getProduct(productId.value))
+const catalog = useProductCatalogStore();
+const product = computed(() => catalog.getProduct(productId.value))
 const selectedFacilityId = ref("");
 const selectedChannelId = ref(initialScope.type === "channel" ? initialScope.channelId : "");
 const channelDetailSegment = ref<"computation" | "reconciliation">("computation");
 const productStoreFacilities = computed(() => useProductStore().productStoreFacilities)
 const channelStore = useChannelStore();
-const inventoryChannels = computed(() => channelStore.inventoryChannels.filter((group: any) => group.facilityGroupTypeId === "CHANNEL_FAC_GROUP"));
-const selectedChannel = computed(() => inventoryChannels.value.find((group: any) => group.facilityGroupId === selectedChannelId.value));
-const selectedChannelConfigFacilityId = computed(() => selectedChannel.value?.selectedConfigFacility?.facilityId || "");
+const { inventoryChannels, selectedChannel, selectedChannelConfigFacilityId, channelError, configureChannel } =
+  useInventoryChannelScope(selectedChannelId);
 const selectedChannelFacilities = computed(() => selectedChannel.value?.selectedFacilities || []);
 const isChannelScope = computed(() => scopeType.value === "channel");
 const currentChannelName = computed(() => selectedChannel.value?.facilityGroupName || selectedChannelId.value);
@@ -1018,7 +1017,6 @@ const facilityMap = computed(() => productStoreFacilities.value.reduce((map: any
 
   return map
 }, {}))
-const productIdentificationPref = computed(() => useProductStore().getProductIdentificationPref)
 const currentFacilityName = computed(() => facilityMap.value[selectedFacilityId.value] || "")
 const currentInventoryScope = computed<InventoryScope>(() => {
   if(scopeType.value === "channel") {return { type: "channel", channelId: selectedChannelId.value };}
@@ -1191,10 +1189,10 @@ watch(pageCount, (count) => {
 
 // Header identity uses the configured product identifier preference, falling back through product identity fields.
 const primaryIdentifier = computed(() =>
-  getPrimaryProductIdentifier(productIdentificationPref.value, product.value));
+  catalog.primaryIdentifier(product.value));
 
 const secondaryIdentifier = computed(() =>
-  getSecondaryProductIdentifier(productIdentificationPref.value, product.value));
+  catalog.secondaryIdentifier(product.value));
 
 const productName = computed(() =>
   product.value?.internalName || product.value?.productName || product.value?.parentProductName || "");
@@ -1287,7 +1285,7 @@ function sortSizes(sizes: string[]): string[] {
 // fetchVariantDetails()'s network call resolves — that gap is the "selector flashing in and out".
 function seedVariantsFromCache(parentId?: string) {
   if(!parentId) {return;}
-  const cachedSiblings = Object.values(useProductCatalogStore().products)
+  const cachedSiblings = Object.values(catalog.products)
     .filter((p: any) => p && p.groupId === parentId);
   if(cachedSiblings.length) {
     variants.value = cachedSiblings;
@@ -1325,7 +1323,7 @@ async function fetchVariantDetails() {
 
         return acc;
       }, {});
-      useProductCatalogStore().rememberProducts(Object.values(variantProductsMap));
+      catalog.rememberProducts(Object.values(variantProductsMap));
 
       updateVariantSelection();
     }
@@ -1455,13 +1453,6 @@ function jobManagerLogUrl(logId: string | number) {
   return buildAppUrl("job-manager", `/file-history/${encodeURIComponent(String(logId))}`) || undefined;
 }
 
-function channelScopeError(channel: any) {
-  if(!channel) {return "The selected channel is not available for this product store.";}
-  if(channel.facilityMembershipLoadState === "error") {return "The channel configuration could not be loaded.";}
-  if(channel.facilityMembershipLoadState === "ambiguous") {return "The selected channel has more than one configuration facility.";}
-
-  return "";
-}
 
 function facilityName(facilityId: string) {
   return facilityMap.value[facilityId] || facilityId || "-"
@@ -1517,7 +1508,7 @@ async function initializeDetailScope(forceScopeRefresh = false) {
       }
     } else if(routeScope.type === "channel") {
       selectedChannelId.value = routeScope.channelId;
-      scopeError.value = channelScopeError(selectedChannel.value);
+      scopeError.value = channelError.value;
       if(!scopeError.value) {
         await syncInventoryDetailScopeUrl();
       }
@@ -1525,10 +1516,10 @@ async function initializeDetailScope(forceScopeRefresh = false) {
 
     // Only show the loading skeleton when the product isn't already cached — on a remount into a
     // cached variant this keeps the header/selector from flashing to skeletons and back.
-    const cachedProduct = useProductCatalogStore().getProduct(productId.value);
+    const cachedProduct = catalog.getProduct(productId.value);
     if(!cachedProduct || !Object.keys(cachedProduct).length) {
       isLoading.value = true;
-      await useProductCatalogStore().fetchProducts([productId.value]);
+      await catalog.fetchProducts([productId.value]);
       isLoading.value = false;
     }
     // Non-blocking fetch of sibling variants!
@@ -1558,10 +1549,10 @@ watch(productId, async (newProductId) => {
   if(!newProductId) {return;}
 
   // Try to load cached product to avoid layout shift / spinner flash
-  const cachedProduct = useProductCatalogStore().getProduct(newProductId);
+  const cachedProduct = catalog.getProduct(newProductId);
   if(!cachedProduct || !Object.keys(cachedProduct).length) {
     isLoading.value = true;
-    await useProductCatalogStore().fetchProducts([newProductId]);
+    await catalog.fetchProducts([newProductId]);
     isLoading.value = false;
   }
 
@@ -1585,7 +1576,7 @@ watch(selectedFacilityId, async (facilityId) => {
 
 watch(selectedChannelId, async (channelId) => {
   if(!channelId || isInitializingScope.value || scopeType.value !== "channel") {return;}
-  scopeError.value = channelScopeError(selectedChannel.value);
+  scopeError.value = channelError.value;
   await syncInventoryDetailScopeUrl();
   await loadScopeData();
 });
@@ -1965,22 +1956,8 @@ async function openChannelSwitcher() {
 }
 
 async function openChannelConfigModal() {
-  if(!selectedChannel.value) {return;}
-
-  await useProductStore().fetchConfigFacilities();
-  const groupId = selectedChannel.value.facilityGroupId;
-  const modal = await modalController.create({
-    component: LinkThresholdFacilitiesToGroupModal,
-    componentProps: {
-      group: selectedChannel.value,
-      selectedConfigFacility: selectedChannel.value.selectedConfigFacility,
-      title: translate("Add Config")
-    }
-  });
-  await modal.present();
-  await modal.onDidDismiss();
-  await channelStore.fetchGroupFacilities(groupId);
-  scopeError.value = channelScopeError(selectedChannel.value);
+  if(!await configureChannel()) {return;}
+  scopeError.value = channelError.value;
   await loadScopeData();
 }
 </script>

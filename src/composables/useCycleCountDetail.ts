@@ -1,7 +1,6 @@
 import { type ActiveDomain, serviceState, useLiveEntity } from "@common";
 import { onIonViewDidLeave, onIonViewWillEnter } from "@ionic/vue";
 import { computed, ref, watch } from "vue";
-import { useCountProducts } from "@/composables/useCountProducts";
 import { activateSyncDomains, createSyncDomainOwner, deactivateSyncDomains } from "@/db/appDbSync";
 import { inventoryDb } from "@/db/inventoryDb";
 import { useProductCatalogStore } from "@/store/productCatalog";
@@ -43,14 +42,13 @@ export function useCycleCountDetail(countId: () => string) {
   }
 
   const catalog = useProductCatalogStore();
-  const countProducts = useCountProducts();
   watch([reviews, active], ([rows, visible]) => {
     if(visible && rows.length) {void catalog.fetchProducts(rows.map(row => row.productId));}
   }, { immediate: true });
   const aggregatedSessionItems = computed(() => reviews.value.map(row => {
     const product = catalog.products[row.productId];
 
-    return { ...row, product, primaryId: countProducts.primaryId(product), secondaryId: countProducts.secondaryId(product) };
+    return { ...row, product, primaryId: catalog.primaryIdentifier(product || row.productId), secondaryId: catalog.secondaryIdentifier(product || row.productId) };
   }));
   const syncError = computed(() => serviceState.errors.cycleCountReview || serviceState.errors.cycleCounts || serviceState.errors.cycleCountProductSessions || serviceState.errors.__start);
   const isLoading = computed(() => !syncError.value && (!hydrated.value ||
@@ -61,5 +59,5 @@ export function useCycleCountDetail(countId: () => string) {
   const firstCountedAt = computed(() => reviews.value.reduce((min, row) => Math.min(min, row.minLastUpdatedAt ?? Infinity), Infinity));
   const lastCountedAt = computed(() => reviews.value.reduce((max, row) => Math.max(max, row.maxLastUpdatedAt ?? 0), 0));
 
-  return { workEffort, sessions, getCountSessions, countProducts, aggregatedSessionItems, totalItems, submittedItemsCount, firstCountedAt, lastCountedAt, isLoading, syncError };
+  return { workEffort, sessions, getCountSessions, aggregatedSessionItems, totalItems, submittedItemsCount, firstCountedAt, lastCountedAt, isLoading, syncError };
 }

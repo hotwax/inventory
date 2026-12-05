@@ -1,22 +1,17 @@
 <template>
   <div class="smart-controls" data-testid="smart-filter-controls">
-    <!-- FILTER ROW -->
     <ion-list lines="full" class="filters" data-testid="smart-filter-list">
-      <!-- SEARCH -->
       <ion-searchbar
-        v-if="showSearch"
-        :inputmode="'search'"
-        :value="search"
-        :placeholder="placeholderSearch"
+        v-model="search"
+        inputmode="search"
+        :placeholder="t('Search product name')"
         data-testid="smart-filter-search-input"
-        @ion-input="handleSearch($event.target.value)"
       />
 
-      <!-- STATUS FILTER -->
-      <ion-item v-if="showStatus">
+      <ion-item v-if="queue !== 'assigned'">
         <ion-select
           :value="filters.status"
-          :label="statusLabel"
+          :label="t('Status')"
           placeholder="All"
           interface="popover"
           data-testid="smart-filter-status-select"
@@ -30,16 +25,15 @@
             :key="opt.value"
             :value="opt.value"
           >
-            {{ opt.label }}
+            {{ t(opt.label) }}
           </ion-select-option>
         </ion-select>
       </ion-item>
 
-      <!-- COMPLIANCE FILTER -->
-      <ion-item v-if="showCompliance">
+      <ion-item v-if="queue !== 'assigned'">
         <ion-select
           :value="filters.compliance"
-          :label="computedComplianceLabel"
+          :label="`${t('Compliance')} (${thresholdLabel})`"
           placeholder="All"
           interface="popover"
           data-testid="smart-filter-compliance-select"
@@ -49,10 +43,10 @@
             {{ t("All") }}
           </ion-select-option>
           <ion-select-option value="acceptable">
-            {{ compliantLabel }}
+            {{ t("Compliant") }} (≤ {{ thresholdLabel }})
           </ion-select-option>
           <ion-select-option value="rejectable">
-            {{ nonCompliantLabel }}
+            {{ t("Uncompliant") }} (> {{ thresholdLabel }})
           </ion-select-option>
           <ion-select-option value="configure">
             {{ t("Configure threshold") }}
@@ -61,30 +55,25 @@
       </ion-item>
     </ion-list>
 
-    <!-- SORT BAR -->
     <ion-item-divider color="light" class="sort-row" data-testid="smart-filter-sort-bar">
-      <!-- SELECT ALL -->
-      <div v-if="showSelect" class="select-left">
+      <div v-if="queue === 'pendingReview'" class="select-left">
         <ion-checkbox
           class="checkbox"
           :checked="isAllSelected"
           data-testid="smart-filter-select-all-checkbox"
-          @ion-change="toggleSelectAll"
+          @ion-change="emit('select-all', $event.detail.checked)"
         />
         <span v-if="selectedItems?.length" class="selected-count">
-          {{ selectedItems.length }} {{ t("selected") }}
+          {{ selectedItems?.length }} {{ t("selected") }}
         </span>
       </div>
 
-      <!-- Placeholder for alignment -->
       <div v-else />
 
-      <!-- SORT -->
       <ion-select
-        v-if="showSort"
         slot="end"
         :value="filters.sort"
-        :label="sortByLabel"
+        :label="t('Sort By')"
         interface="popover"
         data-testid="smart-filter-sort-select"
         @ion-change="updateFilter('sort', $event.detail.value)"
@@ -94,12 +83,11 @@
           :key="opt.value"
           :value="opt.value"
         >
-          {{ opt.label }}
+          {{ t(opt.label) }}
         </ion-select-option>
       </ion-select>
     </ion-item-divider>
 
-    <!-- INTERNAL THRESHOLD CONFIG MODAL -->
     <ion-modal :is-open="isThresholdModalOpen" data-testid="smart-filter-threshold-modal" @did-dismiss="closeThresholdModal">
       <ion-header>
         <ion-toolbar>
@@ -147,7 +135,7 @@
   </div>
 </template>
 
-<script setup>
+<script setup lang="ts">
 import { translate as t } from "@common";
 import {
   IonButton, IonButtons, IonCheckbox, IonContent, IonFab, IonFabButton,
@@ -156,72 +144,30 @@ import {
 } from "@ionic/vue";
 
 import { checkmarkDoneOutline, closeOutline } from "ionicons/icons";
-import { computed, defineEmits, defineProps, reactive, ref, watch } from "vue";
-import { useCountProducts } from "@/composables/useCountProducts";
+import { computed, reactive, ref } from "vue";
 import { useUserStore } from "@/store/user";
+import type { CountQueue } from "@/types/cycleCount";
 
 const userProfile = useUserStore();
-const countProducts = useCountProducts();
 
-/* PROPS */
-const props = defineProps({
-  items: { type: Array, default: () => [] },
-  selectedItems: { type: Array, default: () => [] },
-  showSearch: Boolean,
-  showStatus: Boolean,
-  showCompliance: Boolean,
-  showSort: Boolean,
-  showSelect: Boolean,
-
-  placeholderSearch: { type: String, default: () => t("Search product name") },
-  statusLabel: { type: String, default: () => t("Status") },
-  sortByLabel: { type: String, default: () => t("Sort By") },
-
-  statusOptions: { type: Array, default: () => [] },
-  sortOptions: { type: Array, default: () => [] },
-  thresholdConfig: {
-    type: Object,
-    default: () => ({ unit: "units", value: 2 })
-  },
-});
-
-const emit = defineEmits([
-  "update:filtered",
-  "select-all",
-  "update:threshold"
+const props = defineProps<{ queue: CountQueue; selectedItems?: any[]; visibleItems?: any[] }>();
+const emit = defineEmits<{ "select-all": [checked: boolean] }>();
+const search = defineModel<string>("search", { required: true });
+const filters = computed(() => userProfile.uiFilters.reviewDetail);
+const sortOptions = [
+  { label: "Alphabetic", value: "alphabetic" },
+  { label: "Variance (Low → High)", value: "variance-asc" },
+  { label: "Variance (High → Low)", value: "variance-desc" },
+];
+const statusOptions = computed(() => [
+  ...(props.queue === "pendingReview" ? [{ label: "Open", value: "open" }] : []),
+  { label: "Accepted", value: "accepted" },
+  { label: "Rejected", value: "rejected" },
 ]);
+const thresholdLabel = computed(() => {
+  const { value, unit } = filters.value.threshold;
 
-/* DIRECT STATE REFERENCE */
-const filters = computed(() => userProfile.getDetailPageFilters);
-const search = ref("");
-
-function handleSearch(value) {
-  search.value = value;
-  applyFilters();
-}
-
-/* THRESHOLD CONFIG */
-const internalThreshold = reactive({
-  unit: filters.value.threshold.unit,
-  value: filters.value.threshold.value
-});
-
-const compliantLabel = computed(() => {
-  const unit = internalThreshold.unit === "percent" ? "%" : " units";
-
-  return `${t("Compliant")} (≤ ${internalThreshold.value}${unit})`;
-});
-
-const nonCompliantLabel = computed(() => {
-  const unit = internalThreshold.unit === "percent" ? "%" : " units";
-
-  return `${t("Uncompliant")} (> ${internalThreshold.value}${unit})`;
-});
-
-const computedComplianceLabel = computed(() => {
-  const unit = internalThreshold.unit === "percent" ? "%" : " units";
-
-  return `${t("Compliance")} (${internalThreshold.value}${unit})`;
+  return unit === "percent" ? `${value}%` : `${value} ${t("units")}`;
 });
 
 /* THRESHOLD MODAL */
@@ -229,8 +175,7 @@ const isThresholdModalOpen = ref(false);
 const tempThreshold = reactive({ unit: "units", value: 0 });
 
 function openThresholdModal() {
-  tempThreshold.unit = internalThreshold.unit;
-  tempThreshold.value = internalThreshold.value;
+  Object.assign(tempThreshold, filters.value.threshold);
   isThresholdModalOpen.value = true;
 }
 
@@ -239,93 +184,15 @@ function closeThresholdModal() {
 }
 
 function saveThreshold() {
-  internalThreshold.unit = tempThreshold.unit;
-  internalThreshold.value = tempThreshold.value;
-
-  // persist to store
-  userProfile.updateThreshold({ ...internalThreshold });
-
-  emit("update:threshold", { ...internalThreshold });
-  applyFilters();
+  updateFilter("threshold", { ...tempThreshold });
   closeThresholdModal();
 }
 
-/* SELECT ALL */
-function toggleSelectAll(ev) {
-  emit("select-all", ev.detail.checked);
-}
-
-/* COMPLIANCE CHECKER */
-function isCompliant(item) {
-  const limit = internalThreshold.value;
-  const variance = Math.abs(item.proposedVarianceQuantity);
-
-  if(internalThreshold.unit === "units") {return variance <= limit;}
-
-  if(internalThreshold.unit === "percent") {
-    if(!item.quantityOnHand) {return variance === 0;}
-
-    return Math.abs((variance / item.quantityOnHand) * 100) <= limit;
-  }
-
-  return true;
-}
-
-/* MAIN FILTER ENGINE */
-function applyFilters() {
-  let results = [...props.items];
-
-  // Search
-  const key = search.value.trim().toLowerCase();
-  if(props.showSearch && key) {
-    const getPrimary = (item) => item.primaryId || countProducts.primaryId(item.product);
-    const getSecondary = (item) => item.secondaryId || countProducts.secondaryId(item.product);
-    results = results.filter(item =>
-      item.internalName?.toLowerCase().includes(key) ||
-      item.productIdentifier?.toLowerCase().includes(key) ||
-      getPrimary(item)?.toLowerCase().includes(key) ||
-      getSecondary(item)?.toLowerCase().includes(key));
-  }
-
-  // Status
-  if(props.showStatus) {
-    const status = filters.value.status;
-
-    if(status === "accepted") {results = results.filter(item => item.decisionOutcomeEnumId === "APPLIED");}
-    if(status === "rejected") {results = results.filter(item => item.decisionOutcomeEnumId === "SKIPPED");}
-    if(status === "open") {results = results.filter(item => !item.decisionOutcomeEnumId);}
-  }
-
-  // Compliance
-  if(props.showCompliance) {
-    const compliance = filters.value.compliance;
-
-    if(compliance === "acceptable") {results = results.filter(isCompliant);}
-    if(compliance === "rejectable") {results = results.filter(item => !isCompliant(item));}
-  }
-
-  // Sort
-  if(props.showSort) {
-    const sort = filters.value.sort;
-
-    if(sort === "alphabetic") {
-      const getSortKey = (item) => (item.primaryId || countProducts.primaryId(item.product) || item.internalName || "");
-      results.sort((predecessor, successor) => getSortKey(predecessor).localeCompare(getSortKey(successor)));
-    }
-    if(sort === "variance-asc") {results.sort((predecessor, successor) => Math.abs(predecessor.proposedVarianceQuantity) - Math.abs(successor.proposedVarianceQuantity));}
-    if(sort === "variance-desc") {results.sort((predecessor, successor) => Math.abs(successor.proposedVarianceQuantity) - Math.abs(predecessor.proposedVarianceQuantity));}
-  }
-  emit("update:filtered", results);
-}
-
-function updateFilter(key, value) {
+function updateFilter(key: string, value: unknown) {
   userProfile.updateUiFilter("reviewDetail", key, value);
-  applyFilters();
 }
 
-watch(() => props.items, applyFilters, { immediate: true });
-
-function handleComplianceChange(value) {
+function handleComplianceChange(value: string) {
   if(value === "configure") {
     openThresholdModal();
 
@@ -335,10 +202,12 @@ function handleComplianceChange(value) {
   updateFilter("compliance", value);
 }
 
-/* ALL SELECTED? */
-const isAllSelected = computed(() =>
-  props.items.length > 0 &&
-  props.selectedItems.length === props.items.filter(item => !item.decisionOutcomeEnumId).length);
+const isAllSelected = computed(() => {
+  const eligible = props.visibleItems?.filter(item => !item.decisionOutcomeEnumId) || [];
+  const selected = new Set(props.selectedItems?.map(item => item.productId));
+
+  return eligible.length > 0 && eligible.every(item => selected.has(item.productId));
+});
 </script>
 
 <style scoped>

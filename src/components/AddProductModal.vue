@@ -19,8 +19,8 @@
             <Image :src="product.mainImageUrl" />
           </ion-thumbnail>
           <ion-label>
-            <h2>{{ commonUtil.getProductIdentificationValue(useProductStore().getProductIdentificationPref.primaryId, product) || getProduct(product.productId).productName }}</h2>
-            <p>{{ commonUtil.getProductIdentificationValue(useProductStore().getProductIdentificationPref.secondaryId, product) }}</p>
+            <h2>{{ catalog.primaryIdentifier(product) }}</h2>
+            <p>{{ catalog.secondaryIdentifier(product) }}</p>
           </ion-label>
           <ion-icon v-if="isProductInOrder(product.productId)" color="success" :icon="checkmarkCircle" data-testid="add-product-in-order-${product.productId}" />
           <ion-button v-else data-testid="add-product-btn-${product.productId}" fill="outline" :disabled="pendingProductIds.has(product.productId)" @click="addItemToOrder(product)">
@@ -45,7 +45,7 @@
 </template>
 
 <script setup lang="ts">
-import { commonUtil, logger, translate, useSolrSearch } from "@common";
+import { logger, translate, useSolrSearch } from "@common";
 import {
   IonButton,
   IonButtons,
@@ -68,11 +68,10 @@ import { computed, onMounted, onUnmounted, ref } from "vue";
 import Image from "@/components/Image.vue"
 import { useOrderStore } from "@/store/order";
 import { useProductCatalogStore } from "@/store/productCatalog";
-import { useProductStore } from "@/store/productStore";
 
 const props = defineProps<{ query?: string; addProductToQueue: (item: any) => void; pendingProductIds: Set<string>; isProductInOrder: (id: string) => boolean; onProductAdded?: () => void }>()
 
-const getProduct = computed(() => useProductCatalogStore().getProduct)
+const catalog = useProductCatalogStore();
 const currentOrder = computed(() => useOrderStore().getCurrent)
 
 const queryString = ref(props.query || "")

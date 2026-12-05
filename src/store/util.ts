@@ -1,6 +1,5 @@
 import { api, commonUtil, cookieHelper, logger } from "@common";
 import { defineStore } from "pinia";
-import { useProductStore } from "@/store/productStore";
 
 interface UtilState {
   statusDesc: Record<string, string>;
@@ -8,7 +7,6 @@ interface UtilState {
   dataManagerStatusDesc: Record<string, string>;
   shipmentMethodsByCarrier: Record<string, any[]>;
   carrierDesc: Record<string, string>;
-  sampleProducts: any[];
 }
 
 export const useUtilStore = defineStore("util", {
@@ -18,7 +16,6 @@ export const useUtilStore = defineStore("util", {
     dataManagerStatusDesc: {},
     shipmentMethodsByCarrier: {},
     carrierDesc: {},
-    sampleProducts: [],
   }),
   getters: {
     getShipmentMethodDesc: (state) => (shipmentMethodId: string) =>
@@ -28,7 +25,6 @@ export const useUtilStore = defineStore("util", {
     getShipmentMethodsByCarrier: (state) => state.shipmentMethodsByCarrier,
     getCarrierDesc: (state) => (partyId: string) => (state.carrierDesc[partyId] ? state.carrierDesc[partyId] : partyId),
     getCarriers: (state) => state.carrierDesc,
-    getSampleProducts: (state) => state.sampleProducts,
     getDataManagerStatusDesc: (state) => (statusId: string) =>
       state.dataManagerStatusDesc[statusId] ? state.dataManagerStatusDesc[statusId] : statusId,
   },
@@ -226,39 +222,8 @@ export const useUtilStore = defineStore("util", {
       }
       this.carrierDesc = carrierDesc;
     },
-    async fetchSampleProducts() {
-      let products = this.sampleProducts ? JSON.parse(JSON.stringify(this.sampleProducts)) : [];
-      if(products.length) {return;}
-      try {
-        const resp = (await api({
-          url: "/oms/products",
-          method: "get",
-          params: {
-            internalName_op: "empty",
-            internalName_not: "Y",
-            fieldsToSelect: ["internalName", "productId"],
-            pageSize: 10,
-          },
-        })) as any;
-        if(!commonUtil.hasError(resp) && resp.data?.length) {
-          const currentProductStore = useProductStore().currentProductStore as any;
-          let fieldName = currentProductStore?.productIdentifierEnumId || "SKU";
-          if(fieldName === "SHOPIFY_BARCODE") {fieldName = "UPCA";}
-          products = resp.data.map((product: any) => ({
-            [fieldName]: product.internalName,
-            quantity: 2,
-          }));
-        }
-      } catch (error) {
-        logger.error(error);
-      }
-      this.sampleProducts = products;
-    },
-    clearUtilState() {
-      this.$reset();
-    },
   },
   persist: {
-    pick: ["carrierDesc", "statusDesc", "shipmentMethodTypeDesc", "sampleProducts", "dataManagerStatusDesc"],
+    pick: ["carrierDesc", "statusDesc", "shipmentMethodTypeDesc", "dataManagerStatusDesc"],
   },
 });

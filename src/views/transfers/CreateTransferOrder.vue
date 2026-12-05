@@ -137,7 +137,7 @@
             <ion-list v-else-if="searchedProduct.productId" lines="none">
               <ion-item>
                 <ion-thumbnail slot="start">
-                  <Image :src="getProduct(searchedProduct.productId).mainImageUrl" />
+                  <Image :src="catalog.getProduct(searchedProduct.productId).mainImageUrl" />
                 </ion-thumbnail>
                 <ion-label>
                   <p class="overline">
@@ -185,11 +185,11 @@
             <div v-for="(item, index) in currentOrder.items" :key="index" class="list-item">
               <ion-item lines="none">
                 <ion-thumbnail slot="start">
-                  <Image :src="getProduct(item.productId)?.mainImageUrl" />
+                  <Image :src="catalog.getProduct(item.productId)?.mainImageUrl" />
                 </ion-thumbnail>
                 <ion-label>
-                  {{ commonUtil.getProductIdentificationValue(useProductStore().getProductIdentificationPref.primaryId, getProduct(item.productId)) || getProduct(item.productId).productName }}
-                  <p>{{ commonUtil.getProductIdentificationValue(useProductStore().getProductIdentificationPref.secondaryId, getProduct(item.productId)) }}</p>
+                  {{ catalog.primaryIdentifier(item.productId) }}
+                  <p>{{ catalog.secondaryIdentifier(item.productId) }}</p>
                 </ion-label>
               </ion-item>
               <div class="tablet">
@@ -234,7 +234,6 @@ import Actions from "@/authorization/actions";
 import AddProductModal from "@/components/AddProductModal.vue";
 import Image from "@/components/Image.vue";
 import OrderItemActionsPopover from "@/components/OrderItemActionsPopover.vue";
-import SelectFacilityModal from "@/components/SelectFacilityModal.vue";
 import router from "@/router";
 // Merged emitter into @common import above
 import { useOrderStore } from "@/store/order";
@@ -242,9 +241,10 @@ import { useProductCatalogStore } from "@/store/productCatalog";
 import { useProductStore } from "@/store/productStore";
 import { useUserStore as useAppUserStore } from "@/store/user";
 import { useUtilStore } from "@/store/util";
+import { selectFacilities } from "@/utils/selectFacilities";
 
 const orderStore = useOrderStore();
-const product = useProductCatalogStore();
+const catalog = useProductCatalogStore();
 const productStore = useProductStore();
 const userStore = useAppUserStore();
 const utilStore = useUtilStore();
@@ -299,7 +299,6 @@ const statusFlows = [
   }
 ]
 
-const getProduct = computed(() => product.getProduct)
 const shipmentMethodsByCarrier = computed(() => utilStore.getShipmentMethodsByCarrier)
 const getCarrierDesc = computed(() => utilStore.getCarrierDesc)
 const facilities = ref<any[]>([])
@@ -651,21 +650,17 @@ async function openOrderItemActionsPopover(event: any, selectedItem: any, isBulk
 }
 
 async function openSelectFacilityModal(facilityType: any) {
-  const addressModal = await modalController.create({
-    component: SelectFacilityModal,
-    componentProps: { selectedFacilityId: currentOrder.value[facilityType], facilities: facilities.value }
-  })
-
-  addressModal.onDidDismiss().then((result: any) => {
-    if(result.data?.selectedFacilityId) {
-      currentOrder.value[facilityType] = result.data.selectedFacilityId
-      if(facilityType === "originFacilityId") {
-        if(currentOrder.value.items.length) {refetchAllItemsStock()}
-      }
-    }
-  })
-
-  addressModal.present()
+  const current = currentOrder.value[facilityType];
+  const [id] = await selectFacilities({
+    facilities: () => facilities.value,
+    currentFacilityIds: current ? [current] : [],
+    single: true,
+  }) || [];
+  if(!id || id === current) {return;}
+  currentOrder.value[facilityType] = id;
+  if(facilityType === "originFacilityId" && currentOrder.value.items.length) {
+    await refetchAllItemsStock();
+  }
 }
 
 async function refetchAllItemsStock() {
@@ -705,7 +700,7 @@ async function findProduct() {
     if(resp.products?.length) {
       searchedProduct.value = resp.products[0];
       productSearchCount.value = resp.total;
-      product.rememberProducts([searchedProduct.value]);
+      catalog.rememberProducts([searchedProduct.value]);
     } else {
       searchedProduct.value = {};
       productSearchCount.value = 0;

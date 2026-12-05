@@ -2,7 +2,7 @@
   <ion-content>
     <ion-list>
       <ion-list-header data-testid="order-item-detail-popover-header">
-        {{ commonUtil.getProductIdentificationValue(useProductStore().getProductIdentificationPref.primaryId, getProduct(item.productId)) || getProduct(item.productId).productName }}
+        {{ catalog.primaryIdentifier(item.productId) }}
       </ion-list-header>
       <ion-item v-for="action in OrderActionValidator.getItemActions(currentOrder, item)" :key="action.id" button :color="action.color" :data-testid="`order-item-detail-action-${action.id.replace(/_/g,'-').toLowerCase()}`" @click="handleItemAction(action.id)">
         {{ translate(action.label) }}
@@ -17,13 +17,12 @@ import { IonContent, IonItem, IonList, IonListHeader, alertController, popoverCo
 import { computed } from "vue";
 import { useOrderStore } from "@/store/order";
 import { useProductCatalogStore } from "@/store/productCatalog";
-import { useProductStore } from "@/store/productStore";
 import { OrderActionValidator, OrderItemActionId } from "@/utils/orderActionValidator";
 
 const props = defineProps<{ item: Record<string, any> }>();
 const orderStore = useOrderStore();
 
-const getProduct = computed(() => useProductCatalogStore().getProduct)
+const catalog = useProductCatalogStore();
 const currentOrder = computed(() => orderStore.getCurrent)
 const getOmsBaseUrl = computed(() => commonUtil.getOmsURL().replace("/api/", "/"))
 const oms = cookieHelper().get("oms");

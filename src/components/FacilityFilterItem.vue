@@ -9,9 +9,10 @@
 
 <script setup lang="ts">
 import { translate } from "@common";
-import { IonItem, IonLabel, modalController } from "@ionic/vue";
+import { IonItem, IonLabel } from "@ionic/vue";
 import { computed } from "vue";
-import FacilitySelectModal, { type FacilityOption } from "./FacilitySelectModal.vue";
+import { selectFacilities as openPicker } from "@/utils/selectFacilities";
+import type { FacilityOption } from "./FacilitySelectModal.vue";
 
 const props = defineProps<{
   label?: string;
@@ -35,19 +36,13 @@ const summary = computed(() => {
 
 async function selectFacility() {
   const single = props.facilityIds === undefined;
-  const modal = await modalController.create({
-    component: FacilitySelectModal,
-    componentProps: {
-      currentFacilityIds: selectedIds.value,
-      facilities: () => props.facilities,
-      allowAll: true,
-      single,
-    },
+  const ids = await openPicker({
+    currentFacilityIds: selectedIds.value,
+    facilities: () => props.facilities,
+    allowAll: true,
+    single,
   });
-  await modal.present();
-  const { data } = await modal.onDidDismiss<{ facilityIds: string[] }>();
-  if(!data) {return;}
-  const ids = data.facilityIds;
+  if(!ids) {return;}
   if(ids.length === selectedIds.value.length && ids.every(id => selectedIds.value.includes(id))) {return;}
   if(single) {emit("update:facilityId", ids[0] || "");} else {emit("update:facilityIds", ids);}
 }

@@ -32,75 +32,54 @@
                 <p class="overline">
                   {{ getStatusDesc(currentOrder.statusId) }}
                 </p>
-                <h1>{{ currentOrder.orderName ? currentOrder.orderName : currentOrder.orderId }}</h1>
+                <h1>{{ currentOrder.orderName || currentOrder.orderId }}</h1>
                 <p>{{ statusFlowDesc }}</p>
               </ion-label>
             </ion-item>
           </div>
 
           <div class="info">
-            <ion-card>
+            <ion-card v-for="stop in facilityStops" :key="stop.role">
               <ion-card-header>
-                <ion-card-title>{{ currentOrder.originFacility?.facilityName ? currentOrder.originFacility.facilityName : getFacilityName(currentOrder.facilityId) }}</ion-card-title>
+                <ion-card-title>{{ stop.name }}</ion-card-title>
               </ion-card-header>
-              <ion-item v-if="currentOrder?.facilityId" lines="none">
-                <ion-icon slot="start" :icon="sendOutline" />
-                <ion-label v-if="currentOrder.originFacility?.address1">
-                  <h3>{{ currentOrder.originFacility.address1 }}</h3>
-                  <h3 v-if="currentOrder.originFacility?.address2">
-                    {{ currentOrder.originFacility.address2 }}
+              <ion-item v-if="stop.id" lines="none">
+                <ion-icon slot="start" :icon="stop.icon" />
+                <ion-label v-if="stop.address?.address1">
+                  <h3>{{ stop.address.address1 }}</h3>
+                  <h3 v-if="stop.address.address2">
+                    {{ stop.address.address2 }}
                   </h3>
-                  <p>{{ currentOrder.originFacility?.city ?? "" }}{{ (currentOrder.originFacility?.city && currentOrder.originFacility?.postalCode) && ", " }}{{ currentOrder.originFacility?.postalCode ?? "" }}</p>
-                  <p>{{ currentOrder.originFacility?.stateGeoName ?? "" }}{{ (currentOrder.originFacility?.stateGeoName && currentOrder.originFacility?.countryGeoName) && ", " }}{{ currentOrder.originFacility?.countryGeoName ?? "" }}</p>
+                  <p>{{ stop.city }}</p>
+                  <p>{{ stop.region }}</p>
                 </ion-label>
                 <ion-label v-else>
                   <p>{{ translate("Add address to facility in the Facilities app.") }}</p>
                 </ion-label>
-                <ion-button slot="end" fill="clear" color="medium" @click="viewFacilityInFacilitiesApp(currentOrder.facilityId)">
+                <ion-button slot="end" fill="clear" color="medium" @click="viewFacilityInFacilitiesApp(stop.id)">
                   <ion-icon slot="icon-only" :icon="openOutline" />
                 </ion-button>
               </ion-item>
-              <ion-item>
-                <ion-select data-testid="order-carrier-select" :label="translate('Carrier')" :value="currentOrder.carrierPartyId" interface="popover" :placeholder="translate('Select')" :disabled="isOrderFinished()" @ion-change="updateCarrierAndShipmentMethod($event, $event.detail.value, '')">
-                  <ion-select-option v-for="(carrierPartyId, index) in Object.keys(shipmentMethodsByCarrier)" :key="index" :value="carrierPartyId">
-                    {{ getCarrierDesc(carrierPartyId) ? getCarrierDesc(carrierPartyId) : carrierPartyId }}
-                  </ion-select-option>
-                </ion-select>
-              </ion-item>
-              <ion-item lines="none">
-                <ion-select v-if="carrierMethods?.length" data-testid="order-method-select" :label="translate('Method')" :value="currentOrder.shipmentMethodTypeId" :placeholder="translate('Select')" interface="popover" :disabled="isOrderFinished()" @ion-change="updateCarrierAndShipmentMethod($event, currentOrder.carrierPartyId, $event.detail.value)">
-                  <ion-select-option v-for="(shipmentMethod, index) in carrierMethods" :key="index" :value="shipmentMethod.shipmentMethodTypeId">
-                    {{ shipmentMethod.description ? shipmentMethod.description : shipmentMethod.shipmentMethodTypeId }}
-                  </ion-select-option>
-                </ion-select>
-                <template v-else>
-                  <ion-icon slot="start" :icon="informationCircleOutline" />
-                  <ion-label>{{ "No shipment methods found" }}</ion-label>
-                </template>
-              </ion-item>
-            </ion-card>
-
-            <ion-card>
-              <ion-card-header>
-                <ion-card-title>{{ currentOrder.destinationFacility?.facilityName ? currentOrder.destinationFacility.facilityName : getFacilityName(currentOrder.orderFacilityId) }}</ion-card-title>
-              </ion-card-header>
-              <ion-item v-if="currentOrder?.orderFacilityId" lines="none">
-                <ion-icon slot="start" :icon="downloadOutline" />
-                <ion-label v-if="currentOrder.destinationFacility?.address1">
-                  <h3>{{ currentOrder.destinationFacility.address1 }}</h3>
-                  <h3 v-if="currentOrder.destinationFacility?.address2">
-                    {{ currentOrder.destinationFacility.address2 }}
-                  </h3>
-                  <p>{{ currentOrder.destinationFacility?.city ?? "" }}{{ (currentOrder.destinationFacility?.city && currentOrder.destinationFacility?.postalCode) && ", " }}{{ currentOrder.destinationFacility?.postalCode ?? "" }}</p>
-                  <p>{{ currentOrder.destinationFacility?.stateGeoName ?? "" }}{{ (currentOrder.destinationFacility?.stateGeoName && currentOrder.destinationFacility?.countryGeoName) && ", " }}{{ currentOrder.destinationFacility?.countryGeoName ?? "" }}</p>
-                </ion-label>
-                <ion-label v-else>
-                  <p>{{ translate("Add address to facility in the Facilities app.") }}</p>
-                </ion-label>
-                <ion-button slot="end" fill="clear" color="medium" @click="viewFacilityInFacilitiesApp(currentOrder.orderFacilityId)">
-                  <ion-icon slot="icon-only" :icon="openOutline" />
-                </ion-button>
-              </ion-item>
+              <template v-if="stop.role === 'origin'">
+                <ion-item>
+                  <ion-select data-testid="order-carrier-select" :label="translate('Carrier')" :value="currentOrder.carrierPartyId" interface="popover" :placeholder="translate('Select')" :disabled="isOrderFinished()" @ion-change="updateCarrierAndShipmentMethod($event, $event.detail.value, '')">
+                    <ion-select-option v-for="(carrierPartyId, index) in Object.keys(shipmentMethodsByCarrier)" :key="index" :value="carrierPartyId">
+                      {{ getCarrierDesc(carrierPartyId) }}
+                    </ion-select-option>
+                  </ion-select>
+                </ion-item>
+                <ion-item lines="none">
+                  <ion-select v-if="carrierMethods?.length" data-testid="order-method-select" :label="translate('Method')" :value="currentOrder.shipmentMethodTypeId" :placeholder="translate('Select')" interface="popover" :disabled="isOrderFinished()" @ion-change="updateCarrierAndShipmentMethod($event, currentOrder.carrierPartyId, $event.detail.value)">
+                    <ion-select-option v-for="(shipmentMethod, index) in carrierMethods" :key="index" :value="shipmentMethod.shipmentMethodTypeId">
+                      {{ shipmentMethod.description || shipmentMethod.shipmentMethodTypeId }}
+                    </ion-select-option>
+                  </ion-select>
+                  <template v-else>
+                    <ion-icon slot="start" :icon="informationCircleOutline" />
+                    <ion-label>{{ "No shipment methods found" }}</ion-label>
+                  </template>
+                </ion-item>
+              </template>
             </ion-card>
           </div>
 
@@ -197,7 +176,7 @@
                 <div v-if="item.type === 'header'" class="list-item product-header" :data-testid="`order-product-header-${item.parentProductId}`">
                   <ion-item lines="none">
                     <ion-thumbnail slot="start">
-                      <Image :src="getProduct(item.groupItems[0].productId)?.mainImageUrl" />
+                      <Image :src="catalog.getProduct(item.groupItems[0].productId)?.mainImageUrl" />
                     </ion-thumbnail>
                     <ion-label class="ion-text-wrap">
                       {{ item.parentProductName }}
@@ -232,7 +211,7 @@
                     <ion-checkbox :data-testid="`order-item-checkbox-${item.orderItemSeqId}`" :checked="selectedItemSeqIds.has(item.orderItemSeqId)" :disabled="!OrderActionValidator.isItemSelectable(currentOrder, item)" class="no-pointer-events" />
                     <ion-item lines="none">
                       <ion-thumbnail v-if="!item.hasHeader" slot="start">
-                        <Image :src="getProduct(item.productId)?.mainImageUrl" />
+                        <Image :src="catalog.getProduct(item.productId)?.mainImageUrl" />
                       </ion-thumbnail>
                       <ion-label class="ion-text-wrap">
                         <template v-if="!item.hasHeader">
@@ -240,8 +219,8 @@
                             {{ orderParentProductInfoById[item.parentProductId]?.parentProductName }}
                           </p>
                         </template>
-                        {{ commonUtil.getProductIdentificationValue(useProductStore().getProductIdentificationPref.primaryId, getProduct(item.productId)) || getProduct(item.productId).productName }}
-                        <p>{{ commonUtil.getProductIdentificationValue(useProductStore().getProductIdentificationPref.secondaryId, getProduct(item.productId)) }}</p>
+                        {{ catalog.primaryIdentifier(item.productId) }}
+                        <p>{{ catalog.secondaryIdentifier(item.productId) }}</p>
                         <p v-if="item.unitPrice">
                           {{ commonUtil.formatCurrency(item.unitPrice, currentOrder?.currencyUom) }}
                         </p>
@@ -342,7 +321,10 @@ import router from "@/router";
 import { useOrderStore } from "@/store/order";
 import { useProductCatalogStore } from "@/store/productCatalog";
 import { useProductStore } from "@/store/productStore";
+
 import { useUtilStore } from "@/store/util";
+
+const productStore = useProductStore();
 import { OrderActionValidator, OrderFooterAction } from "@/utils/orderActionValidator";
 
 const orderStore = useOrderStore();
@@ -397,6 +379,19 @@ const orderQueue = useOrderQueue();
 const props = defineProps<{ orderId: string }>();
 
 const currentOrder = computed(() => orderStore.getCurrent)
+const facilityStops = computed(() => {
+  const { facilityId, orderFacilityId, originFacility, destinationFacility } = currentOrder.value;
+
+  return [
+    { role: "origin", id: facilityId, address: originFacility, icon: sendOutline },
+    { role: "destination", id: orderFacilityId, address: destinationFacility, icon: downloadOutline },
+  ].map(stop => ({
+    ...stop,
+    name: stop.address?.facilityName || productStore.getStoreFacilityName(stop.id),
+    city: [stop.address?.city, stop.address?.postalCode].filter(Boolean).join(", "),
+    region: [stop.address?.stateGeoName, stop.address?.countryGeoName].filter(Boolean).join(", "),
+  }));
+});
 const getStatusDesc = computed(() => utilStore.getStatusDesc)
 const selectedItemSeqIds = ref(new Set<string>())
 
@@ -539,9 +534,8 @@ async function openCloseFulfillmentModal() {
   return modal.present();
 }
 const shipmentMethodsByCarrier = computed(() => utilStore.getShipmentMethodsByCarrier)
-const getProduct = computed(() => useProductCatalogStore().getProduct)
+const catalog = useProductCatalogStore();
 const getCarrierDesc = computed(() => utilStore.getCarrierDesc)
-const facilities = computed(() => useProductStore().productStoreFacilities)
 // disable order status updates during product processing
 
 const isFetchingOrderDetail = computed(() => currentOrder.value?.isFetching ?? false);
@@ -569,65 +563,34 @@ const orderFilteredItems = computed(() => {
   });
 });
 
-const orderItemsByParentProductId = computed(() => {
-  const itemsById = {} as Record<string, any[]>;
-  orderFilteredItems.value.forEach((item: any) => {
-    const product = getProduct.value(item.productId);
-    const groupId = product?.groupId || product?.productId || "UNKNOWN";
-    if(!itemsById[groupId]) {itemsById[groupId] = [];}
-    itemsById[groupId].push(item);
-  });
-
-  return itemsById;
-});
-
-const orderParentProductInfoById = computed(() => {
-  const infoById = {} as Record<string, any>;
-  Object.entries(orderItemsByParentProductId.value).forEach(([groupId, items]) => {
-    let totalOrdered = 0, totalReceived = 0, totalShipped = 0;
-    let parentProductName = "";
-    items.forEach((item: any) => {
-      if(item.statusId === "ITEM_CANCELLED") {return;}
-      if(item.quantity) {totalOrdered += item.quantity;}
-      if(item.shippedQty) {totalShipped += item.shippedQty;}
-      if(item.receivedQty) {totalReceived += item.receivedQty;}
-      const product = getProduct.value(item.productId);
-      if(product?.parentProductName) {parentProductName = product.parentProductName;}
-    });
-    infoById[groupId] = { parentProductName, totalOrdered, totalReceived, totalShipped };
-  });
-
-  return infoById;
-});
-
 const flattenedScrollerItems = computed(() => {
-  const items = [] as any[];
-  Object.entries(orderItemsByParentProductId.value).forEach(([parentProductId, groupItems]) => {
-    const hasHeader = (groupItems as any[]).length > 1;
+  const groups = new Map<string, any[]>();
+  for(const item of orderFilteredItems.value) {
+    const product = catalog.getProduct(item.productId);
+    const id = product.groupId || item.productId;
+    if(!groups.has(id)) {groups.set(id, []);}
+    groups.get(id)!.push(item);
+  }
 
-    if(hasHeader) {
-      items.push({
-        type: "header",
-        id: `header-${parentProductId}`,
-        parentProductId,
-        groupItems,
-        ...orderParentProductInfoById.value[parentProductId]
-      });
+  return Array.from(groups).flatMap(([parentProductId, groupItems]) => {
+    const hasHeader = groupItems.length > 1;
+    const rows = groupItems.map((item, index) => ({
+      ...item, type: "item", id: `item-${item.orderItemSeqId}`,
+      parentProductId, hasHeader, isLastInGroup: index === groupItems.length - 1,
+    }));
+    if(!hasHeader) {return rows;}
+    const header = { type: "header", id: `header-${parentProductId}`, parentProductId, groupItems,
+      parentProductName: "", totalOrdered: 0, totalReceived: 0, totalShipped: 0 };
+    for(const item of groupItems) {
+      if(item.statusId === "ITEM_CANCELLED") {continue;}
+      header.totalOrdered += Number(item.quantity || 0);
+      header.totalReceived += Number(item.receivedQty || 0);
+      header.totalShipped += Number(item.shippedQty || 0);
+      header.parentProductName = catalog.getProduct(item.productId).parentProductName || header.parentProductName;
     }
 
-    (groupItems as any[]).forEach((item: any, index: number) => {
-      items.push({
-        type: "item",
-        id: `item-${item.orderItemSeqId}`,
-        parentProductId,
-        hasHeader,
-        isLastInGroup: index === (groupItems as any[]).length - 1,
-        ...item
-      });
-    });
+    return [header, ...rows];
   });
-
-  return items;
 });
 
 const { orderTimeline, fetchOrderTimeline } = useOrderTimeline(computed(() => props.orderId));
@@ -898,11 +861,6 @@ function isOrderFinished(item?: any) {
 
 
 
-function getFacilityName(facilityId: string) {
-  const facility = facilities.value?.find((facility: any) => facility.facilityId === facilityId)
-
-  return facility ? facility.facilityName || facility.facilityId : facilityId
-}
 
 
 async function updateCarrierAndShipmentMethod(event: any, carrierPartyId: any, shipmentMethodTypeId: any) {

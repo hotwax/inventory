@@ -22,14 +22,14 @@
       </ion-list-header>
       <ion-item v-for="(item, index) in event.items" :key="index" lines="none" :data-testid="`cancellation-item-${item.orderItemSeqId || index}`">
         <ion-thumbnail slot="start">
-          <Image :src="getProduct(item.productId)?.mainImageUrl" />
+          <Image :src="catalog.getProduct(item.productId)?.mainImageUrl" />
         </ion-thumbnail>
         <ion-label class="ion-text-wrap">
           <p class="overline">
             {{ item.orderItemSeqId }}
           </p>
-          {{ commonUtil.getProductIdentificationValue(useProductStore().getProductIdentificationPref.primaryId, getProduct(item.productId)) || getProduct(item.productId).productName }}
-          <p>{{ commonUtil.getProductIdentificationValue(useProductStore().getProductIdentificationPref.secondaryId, getProduct(item.productId)) }}</p>
+          {{ catalog.primaryIdentifier(item.productId) }}
+          <p>{{ catalog.secondaryIdentifier(item.productId) }}</p>
           <p v-if="item.statusUserLogin">
             {{ translate("Cancelled by") }}: {{ item.statusUserLogin }}
           </p>
@@ -40,18 +40,16 @@
 </template>
 
 <script setup lang="ts">
-import { commonUtil, translate } from "@common"
+import { translate } from "@common"
 import { IonButton, IonButtons, IonContent, IonHeader, IonIcon, IonItem, IonLabel, IonList, IonListHeader, IonThumbnail, IonTitle, IonToolbar, modalController } from "@ionic/vue";
 import { closeOutline } from "ionicons/icons";
 import { DateTime } from "luxon";
-import { computed } from "vue";
 import Image from "@/components/Image.vue";
 import { useProductCatalogStore } from "@/store/productCatalog";
-import { useProductStore } from "@/store/productStore";
 
 defineProps<{ event: Record<string, any> }>();
 
-const getProduct = computed(() => useProductCatalogStore().getProduct);
+const catalog = useProductCatalogStore();
 
 function closeModal() {
   modalController.dismiss();

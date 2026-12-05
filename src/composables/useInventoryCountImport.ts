@@ -1,7 +1,6 @@
 import { api, commonUtil } from "@common";
 import Papa from "papaparse";
 import { refreshAfterMutation } from "@/db/appDbSync";
-import { getUploadFileParamName } from "@/utils/uiUtils";
 
 const bulkUploadInventoryCounts = (payload: any): Promise<any> => {
   return api({
@@ -33,7 +32,7 @@ const createCycleCountFromProducts = (payload: {
   const fileName = `${(payload.countName || "CycleCount").trim().replace(/[^\w-]+/g, "_")}.csv`;
   const blob = new Blob([Papa.unparse(rows)], { type: "text/csv;charset=utf-8;" });
   const formData = new FormData();
-  formData.append(getUploadFileParamName(), blob, fileName);
+  formData.append("contentFile", blob, fileName);
   formData.append("fileName", fileName.replace(".csv", ""));
 
   return bulkUploadInventoryCounts({

@@ -1,9 +1,12 @@
 import { describe, expect, it } from "vitest";
 import {
   INVENTORY_REPORT_CATALOG,
+  axisCeiling,
   buildDataDocumentPayload,
+  buildInventoryDiagnosticsSummary,
   computeReportSummary,
   formatReportCsv,
+  weekOverWeek,
 } from "@/utils/inventoryReports";
 
 describe("inventoryReports pure helpers", () => {
@@ -51,6 +54,27 @@ describe("inventoryReports pure helpers", () => {
     ]);
     expect(discrepancySummary.discrepancyRows).toBe(1);
     expect(discrepancySummary.totalShortageUnits).toBe(3);
+  });
+
+  it("aggregates weekly inventory, transfer and count metrics", () => {
+    const now = Date.UTC(2026, 5, 10, 12, 0, 0);
+    const diag = buildInventoryDiagnosticsSummary(
+      {
+        InvReportInventoryLevels: [{ productId: "P1", sku: "SKU1", facilityId: "43", quantityOnHand: 10, availableToPromise: 8 }],
+        InvReportCycleCountVariance: [{ facilityId: "43", systemQuantityOnHand: 10, countedQuantity: 8, lastUpdatedStamp: now }],
+        InvReportOpenTransferShipments: [{ destinationFacilityId: "43", quantity: 5 }],
+      },
+      6,
+      (id) => (id === "43" ? "San Francisco" : id),
+      now,
+    );
+    expect(diag.weeks).toHaveLength(6);
+    expect(diag.totals.totalQoh).toBe(10);
+    expect(diag.totals.totalAtp).toBe(8);
+    expect(diag.totals.openTransferUnits).toBe(5);
+    expect(diag.totals.totalCountVar).toBe(2);
+    expect(axisCeiling(14)).toBe(20);
+    expect(weekOverWeek([10, 15])).toBeCloseTo(0.5);
   });
 
   it("escapes commas and quotes accurately when exporting report rows to CSV", () => {

@@ -246,16 +246,16 @@
         {{ translate("No products found") }}
       </p>
       <template v-else-if="!scopeError">
-        <div v-for="product in products" :key="productRowKey(product)" class="list-item" :class="{ 'channel-mode': searchMode === 'channel' }" @click="onRowClick(product)">
+        <div v-for="product in displayRows" :key="productRowKey(product)" class="list-item" :class="{ 'channel-mode': searchMode === 'channel' }" @click="onRowClick(product)">
           <ion-item lines="none">
             <ion-checkbox v-if="selectMode" slot="start" :checked="isSelected(product.productId)" @click.stop="toggleProductSelection(product.productId)" />
             <ion-thumbnail slot="start" data-testid="assigned-detail-product-thumbnail">
-              <DxpShopifyImg :src="getDisplayProduct(product).mainImageUrl" data-testid="assigned-detail-product-img" />
+              <DxpShopifyImg :src="product.mainImageUrl" data-testid="assigned-detail-product-img" />
             </ion-thumbnail>
             <ion-label>
-              <span data-testid="assigned-detail-product-primary-id">{{ getPrimaryProductIdentifier(product) }}</span>
+              <span data-testid="assigned-detail-product-primary-id">{{ product.primaryId }}</span>
               <p data-testid="assigned-detail-product-secondary-id">
-                {{ getSecondaryProductIdentifier(product) }}
+                {{ product.secondaryId }}
               </p>
               <p v-if="multipleFacilitiesSelected" data-testid="inventory-row-facility">
                 {{ facilityName(product.facilityId) || product.facilityId }}
@@ -369,12 +369,11 @@ import { DxpShopifyImg, emitter, translate } from "@common";
 import { IonButton, IonButtons, IonCard, IonCardContent, IonCheckbox, IonContent, IonFooter, IonHeader, IonIcon, IonInput, IonItem, IonLabel, IonList, IonMenuButton, IonNote, IonPage, IonSegment, IonSegmentButton, IonSelect, IonSelectOption, IonSkeletonText, IonThumbnail, IonTitle, IonToolbar, modalController, onIonViewDidEnter, onIonViewDidLeave } from "@ionic/vue";
 import { caretBackOutline, caretForwardOutline, closeCircleOutline } from "ionicons/icons";
 import { computed, nextTick, ref, watch } from "vue";
-import FacilitySelectModal from "@/components/FacilitySelectModal.vue";
-import LinkThresholdFacilitiesToGroupModal from "@/components/LinkThresholdFacilitiesToGroupModal.vue";
 import ProductFacilityConfigEditModal from "@/components/ProductFacilityConfigEditModal.vue";
 import ProductInventoryEdit from "@/components/ProductInventoryEdit.vue";
 import ProductSearchModal from "@/components/ProductSearchModal.vue";
 import { useChannelInventory } from "@/composables/useChannelInventory";
+import { useInventoryChannelScope } from "@/composables/useInventoryChannelScope";
 import { useProductFacility } from "@/composables/useProductFacility";
 import router from "@/router";
 import { useChannelStore } from "@/store/channel";
@@ -382,7 +381,7 @@ import { useProductCatalogStore } from "@/store/productCatalog";
 import { useProductStore } from "@/store/productStore";
 import { inventoryListQuery, inventoryOperationalFilterParams, inventoryScopeErrorMessage, inventoryScopeQuery, parseInventoryListQuery, parseInventoryListScope, resolveInventoryChannelId } from "@/utils/inventoryScope";
 import type { InventoryOperationalFilterState } from "@/utils/inventoryScope";
-import { getPrimaryProductIdentifier as getPrimaryIdentifier, getSecondaryProductIdentifier as getSecondaryIdentifier } from "@/utils/productIdentifier";
+import { selectFacilities } from "@/utils/selectFacilities";
 
 const PAGE_SIZE = 50;
 const pageIndex = ref(0);
@@ -458,9 +457,8 @@ const selectedProductIds = ref<string[]>([]);
 
 const productStoreFacilities = computed(() => useProductStore().productStoreFacilities)
 const channelStore = useChannelStore();
-const inventoryChannels = computed(() => channelStore.inventoryChannels.filter((group: any) => group.facilityGroupTypeId === "CHANNEL_FAC_GROUP"));
-const selectedChannel = computed(() => inventoryChannels.value.find((group: any) => group.facilityGroupId === selectedChannelId.value));
-const selectedChannelConfigFacilityId = computed(() => selectedChannel.value?.selectedConfigFacility?.facilityId || "");
+const { inventoryChannels, selectedChannel, selectedChannelConfigFacilityId, channelError, configureChannel } =
+  useInventoryChannelScope(selectedChannelId);
 const selectedFacilityName = computed(() =>
   selectedFacilityIds.value.length > 1
     ? `${selectedFacilityIds.value.length} ${translate("facilities selected")}`
@@ -472,7 +470,6 @@ const channelNeedsConfig = computed(() => searchMode.value === "channel" &&
   selectedChannel.value.facilityMembershipLoadState === "loaded" &&
   !selectedChannelConfigFacilityId.value);
 const requestFacilityId = activeFacilityId;
-const productIdentificationPref = computed(() => useProductStore().getProductIdentificationPref)
 const pageCount = computed(() => Math.max(Math.ceil(total.value / PAGE_SIZE), 1));
 const sortOptions = computed(() => searchMode.value === "channel" ? CHANNEL_SORT_OPTIONS : LOCATION_SORT_OPTIONS);
 const selectedProductFilterProducts = computed(() => productIdFilter.value
@@ -529,7 +526,7 @@ async function onProductStoreOrConfigChanged({ preservePage = false } = {}) {
     if(searchMode.value === "channel" && routeScope.type === "channel") {
       selectedChannelId.value = routeScope.channelId;
       selectedFacilityIds.value = fallbackFacilityId ? [fallbackFacilityId] : [];
-      scopeError.value = channelScopeError(selectedChannel.value);
+      scopeError.value = channelError.value;
       await nextTick();
     } else if(routeScope.type === "invalid") {
       selectedFacilityIds.value = [];
@@ -623,7 +620,7 @@ watch(selectedFacilityIds, (facilityIds) => {
 
 watch(selectedChannelId, () => {
   if(searchMode.value !== "channel") {return}
-  scopeError.value = channelScopeError(selectedChannel.value)
+  scopeError.value = channelError.value
   selectedProductIds.value = []
   if(isApplyingRouteScope) {return}
   pageIndex.value = 0
@@ -631,13 +628,6 @@ watch(selectedChannelId, () => {
   if(!scopeError.value) {fetchProductFacility({ scopeChanged: true })}
 })
 
-function channelScopeError(channel: any) {
-  if(!channel) {return "The selected channel is not available for this product store.";}
-  if(channel.facilityMembershipLoadState === "error") {return "The channel configuration could not be loaded.";}
-  if(channel.facilityMembershipLoadState === "ambiguous") {return "The selected channel has more than one configuration facility.";}
-
-  return "";
-}
 
 async function updateSearchMode(event: any) {
   const nextMode = event.detail.value as "location" | "channel" | undefined;
@@ -654,7 +644,7 @@ async function updateSearchMode(event: any) {
     }
   }
   scopeError.value = nextMode === "channel" && selectedChannelId.value
-    ? channelScopeError(selectedChannel.value)
+    ? channelError.value
     : "";
   // The plain entity has no InventoryItem aliases, so an ATP/QOH sort carried into channel scope would
   // be silently dropped by EntityFind and look like sorting had stopped working.
@@ -690,27 +680,9 @@ function channelOptionLabel(channel: any) {
 }
 
 async function openChannelConfigModal() {
-  if(!selectedChannel.value) {return;}
-
-  await useProductStore().fetchConfigFacilities();
-  const groupId = selectedChannel.value.facilityGroupId;
-  const modal = await modalController.create({
-    component: LinkThresholdFacilitiesToGroupModal,
-    componentProps: {
-      group: selectedChannel.value,
-      selectedConfigFacility: selectedChannel.value.selectedConfigFacility,
-      title: translate("Add Config")
-    }
-  });
-
-  modal.onDidDismiss().then(async () => {
-    await channelStore.fetchGroupFacilities(groupId);
-    scopeError.value = channelScopeError(selectedChannel.value);
-    // Linking a config facility changes which facility backs this channel, so the rows are re-scoped.
-    await fetchProductFacility({ scopeChanged: true });
-  });
-
-  await modal.present();
+  if(!await configureChannel()) {return;}
+  scopeError.value = channelError.value;
+  await fetchProductFacility({ scopeChanged: true });
 }
 
 function enterSelectMode() {
@@ -866,20 +838,12 @@ async function hydrateChannelOnlineAtp(requestId: number, productIds: string[]) 
 // The list supports a multi-facility filter; InventoryDetail keeps its own single-facility switcher.
 // No productId here: this is the list, so the modal only needs the store's facility list.
 async function openFacilitySwitcher() {
-  const modal = await modalController.create({
-    component: FacilitySelectModal,
-    componentProps: {
-      currentFacilityIds: selectedFacilityIds.value,
-      facilities: productStoreFacilities.value
-    }
+  const ids = await selectFacilities({
+    currentFacilityIds: selectedFacilityIds.value,
+    facilities: () => productStoreFacilities.value,
   });
-  await modal.present();
-  const { data } = await modal.onDidDismiss();
-  if(Array.isArray(data?.facilityIds) && data.facilityIds.length) {
-    const nextFacilityIds = [...new Set<string>(data.facilityIds.map((facilityId: any) => String(facilityId)))];
-    if(nextFacilityIds.join(",") !== selectedFacilityIds.value.join(",")) {
-      selectedFacilityIds.value = nextFacilityIds;
-    }
+  if(ids?.length && ids.join(",") !== selectedFacilityIds.value.join(",")) {
+    selectedFacilityIds.value = ids;
   }
 }
 
@@ -977,24 +941,17 @@ function productRowKey(product: any) {
   return `${product.productId}-${product.facilityId || "no-facility"}`;
 }
 
-// Entity row first, then whatever Solr knows about the product. A row with no Solr document still
-// renders — it is a real ProductFacility row for this facility, so hiding it would recreate the
-// mismatch between the list and what the facility actually stocks.
-function getDisplayProduct(product: any) {
-  return { ...product, ...catalog.getProduct(product.productId) };
-}
+// An unindexed product still has real inventory at this facility.
+const displayRows = computed(() => products.value.map((row: any) => {
+  const product = { ...row, ...catalog.getProduct(row.productId) };
 
-function getPrimaryProductIdentifier(product: any) {
-  const displayProduct = getDisplayProduct(product);
-
-  return getPrimaryIdentifier(productIdentificationPref.value, displayProduct);
-}
-
-function getSecondaryProductIdentifier(product: any) {
-  const displayProduct = getDisplayProduct(product);
-
-  return getSecondaryIdentifier(productIdentificationPref.value, displayProduct);
-}
+  return {
+    ...row,
+    mainImageUrl: product.mainImageUrl,
+    primaryId: catalog.primaryIdentifier(product),
+    secondaryId: catalog.secondaryIdentifier(product),
+  };
+}));
 
 async function openBulkInventoryEditModal() {
   if(searchMode.value !== "location" || selectedFacilityIds.value.length !== 1 || !selectedProducts.value.length) {return;}

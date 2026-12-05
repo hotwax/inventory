@@ -7,34 +7,11 @@ import { mergeSchemas } from "@common/db/model/defineSchema";
 import { commonSchema } from "@common/db/schema/commonSchema";
 import { inventorySchema } from "./inventorySchema";
 
-export const INVENTORY_SEED_TABLES = [
-  "productStores",
-  "statuses",
-  "enums",
-  "enumTypes",
-  "facilities",
-  "facilityTypes",
-  "facilityGroups",
-  "groupFacilities",
-  "geos",
-  "carriers",
-  "shipmentMethodTypes",
-  "paymentMethodTypes",
-  "roleTypes",
-  "shopifyShops",
-  "carrierShipmentMethods",
-  "statusFlowTransitions",
-  "productStoreFacilities",
-  "productStoreFacilityGroups",
-  "productStoreShipmentMethods",
-  "products",
-] as const;
-
 export const inventoryDb = defineAppDb({
   suffix: "InventoryDB",
-  version: 2,
+  version: 3,
   schema: mergeSchemas(
-    commonSchema.pick(INVENTORY_SEED_TABLES),
+    commonSchema.pick(["facilities", "statuses", "productStores"]),
     inventorySchema,
   ),
 });

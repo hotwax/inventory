@@ -24,7 +24,6 @@ interface OrderState {
   ordersCount: number;
   query: OrderQueryState;
   current: any;
-  orderReceipts: any[];
   isFetching: boolean;
 }
 
@@ -47,7 +46,6 @@ export const useOrderStore = defineStore("order", {
       itemStatusId: "",
     },
     current: {},
-    orderReceipts: [],
     isFetching: false,
   }),
   getters: {
@@ -56,7 +54,6 @@ export const useOrderStore = defineStore("order", {
     getQuery: (state) => state.query,
     getCurrent: (state) => state.current,
     getCurrentOrder: (state) => state.current,
-    getOrderReceipts: (state) => state.orderReceipts,
   },
   actions: {
     fetchOrderStatusHistory(params: any): Promise<any> {
@@ -329,32 +326,6 @@ export const useOrderStore = defineStore("order", {
     updateOrdersList(payload: { orders: any[]; ordersCount: number }) {
       this.orders = payload.orders;
       this.ordersCount = payload.ordersCount;
-    },
-    clearOrderState() {
-      this.$reset();
-    },
-    async fetchOrderReceipts(orderId: string) {
-      const payload = {
-        orderId,
-        orderByField: "-datetimeReceived",
-        pageSize: Number(import.meta.env.VITE_VIEW_SIZE) || 20,
-      };
-      let resp: any;
-      try {
-        resp = await api({ url: `poorti/transferOrders/${payload.orderId}/receipts`, method: "GET", params: payload });
-        if(!commonUtil.hasError(resp)) {
-          this.orderReceipts = resp.data;
-        } else {
-          throw resp.data;
-        }
-      } catch (error: any) {
-        this.orderReceipts = [];
-        logger.error("error", error);
-
-        return Promise.reject(error);
-      }
-
-      return resp;
     },
   },
 });

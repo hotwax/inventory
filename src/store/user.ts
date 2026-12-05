@@ -44,24 +44,15 @@ export const useUserStore = defineStore("user", {
     uiFilters: {
       assigned: { status: "", countType: "", facilityIds: [] as string[] },
       pendingReview: { countType: "", facilityIds: [] as string[] },
-      closed: { countType: "", facilityIds: [] as string[], createdFrom: "", createdTo: "", closedFrom: "", closedTo: "" },
+      closed: { countType: "", facilityIds: [] as string[], createdDateFrom: "", createdDateTo: "", closedDate: "", closedDateTo: "" },
       reviewDetail: { status: "all", compliance: "all", sort: "alphabetic", threshold: { unit: "units", value: 2 } },
-      sessionDetail: { sort: "assigned" },
     } as Record<string, any>,
   }),
 
   getters: {
-    isAuthenticated: () => useAuth().isAuthenticated.value,
     getUserProfile: (state) => state.current,
-    getUserTimeZone: (state) => state.current?.timeZone,
-    getCurrentTimeZone: (state) => state.current?.timeZone,
-    getUserPermissions: (state) => state.permissions,
     permissionsStatus: (state) => state.fetchStatus.permissions,
-    getAppVersion: (state) => state.appVersion,
-    getInstanceUrl: (state) => state.instanceUrl,
     getListPageFilters: (state) => (segment: string) => state.uiFilters[segment] || {},
-    getDetailPageFilters: (state) => state.uiFilters.reviewDetail,
-    getSessionDetailFilters: (state) => state.uiFilters.sessionDetail,
     hasPermission: (state) => (permissionId: string): boolean => {
       const checkPermission = (id: string): boolean => {
         if(!id) {return true;}
@@ -85,9 +76,6 @@ export const useUserStore = defineStore("user", {
       this.uiFilters[page][key] = value;
     },
 
-    updateThreshold(newConfig: any) {
-      this.uiFilters.reviewDetail.threshold = newConfig;
-    },
 
     setPermissions(perms: string[]) {
       const normalized = Array.isArray(perms) ? perms : [];

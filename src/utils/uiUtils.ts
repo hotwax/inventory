@@ -20,7 +20,3 @@ export const loader = {
     }
   },
 };
-
-export function getUploadFileParamName() {
-  return "contentFile";
-}

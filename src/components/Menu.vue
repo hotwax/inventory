@@ -8,45 +8,17 @@
 
     <ion-content>
       <ion-list id="inventory-list">
-        <ion-menu-toggle v-for="(p, i) in visiblePrimaryPages" :key="`primary-${i}`" :auto-hide="false">
-          <ion-item button router-direction="root" :router-link="p.url" class="hydrated" :class="{ selected: isSelected(p) }">
-            <ion-icon slot="start" :ios="p.iosIcon" :md="p.mdIcon" />
-            <ion-label>{{ translate(p.title) }}</ion-label>
-          </ion-item>
-        </ion-menu-toggle>
-
-        <ion-item-divider color="light">
-          <ion-label>{{ translate("Cycle Count Admin") }}</ion-label>
-        </ion-item-divider>
-
-        <ion-menu-toggle v-for="(p, i) in visibleCycleCountPages" :key="`cycle-count-${i}`" :auto-hide="false">
-          <ion-item button router-direction="root" :router-link="p.url" class="hydrated" :class="{ selected: isSelected(p) }">
-            <ion-icon slot="start" :ios="p.iosIcon" :md="p.mdIcon" />
-            <ion-label>{{ translate(p.title) }}</ion-label>
-          </ion-item>
-        </ion-menu-toggle>
-
-        <ion-item-divider color="light">
-          <ion-label>{{ translate("Transfers") }}</ion-label>
-        </ion-item-divider>
-
-        <ion-menu-toggle v-for="(p, i) in visibleTransferPages" :key="`transfers-${i}`" :auto-hide="false">
-          <ion-item button router-direction="root" :router-link="p.url" class="hydrated" :class="{ selected: isSelected(p) }">
-            <ion-icon slot="start" :ios="p.iosIcon" :md="p.mdIcon" />
-            <ion-label>{{ translate(p.title) }}</ion-label>
-          </ion-item>
-        </ion-menu-toggle>
-
-        <ion-item-divider color="light">
-          <ion-label>{{ translate("Configuration") }}</ion-label>
-        </ion-item-divider>
-
-        <ion-menu-toggle v-for="(p, i) in settingsPages" :key="`settings-${i}`" :auto-hide="false">
-          <ion-item button router-direction="root" :router-link="p.url" class="hydrated" :class="{ selected: isSelected(p) }">
-            <ion-icon slot="start" :ios="p.iosIcon" :md="p.mdIcon" />
-            <ion-label>{{ translate(p.title) }}</ion-label>
-          </ion-item>
-        </ion-menu-toggle>
+        <template v-for="section in visibleSections" :key="section.title">
+          <ion-item-divider v-if="section.title" color="light">
+            <ion-label>{{ translate(section.title) }}</ion-label>
+          </ion-item-divider>
+          <ion-menu-toggle v-for="page in section.pages" :key="page.url" :auto-hide="false">
+            <ion-item button router-direction="root" :router-link="page.url" :class="{ selected: isSelected(page) }">
+              <ion-icon slot="start" :icon="page.icon" />
+              <ion-label>{{ translate(page.title) }}</ion-label>
+            </ion-item>
+          </ion-menu-toggle>
+        </template>
       </ion-list>
     </ion-content>
 
@@ -96,8 +68,7 @@ interface MenuPage {
   url: string;
   childRoutes?: string[];
   permission?: string;
-  iosIcon: string;
-  mdIcon: string;
+  icon: string;
 }
 
 const HOTWAX_HOST_SUFFIX = ".hotwax.io";
@@ -129,126 +100,34 @@ function omsInstanceLabel() {
   return host.endsWith(HOTWAX_HOST_SUFFIX) ? host.slice(0, -HOTWAX_HOST_SUFFIX.length) : host;
 }
 
-const primaryPages: MenuPage[] = [
-  {
-    title: "Inventory Reports",
-    url: "/reports",
-    permission: Actions.APP_REPORTS_VIEW,
-    iosIcon: barChartOutline,
-    mdIcon: barChartOutline,
-  },
-  {
-    title: "Inventory Lookup",
-    url: "/inventory",
-    childRoutes: ["/inventory/"],
-    permission: Actions.APP_INVENTORY_VIEW,
-    iosIcon: cubeOutline,
-    mdIcon: cubeOutline,
-  },
+const sections: { title: string; pages: MenuPage[] }[] = [
+  { title: "", pages: [
+    { title: "Inventory Reports", url: "/reports", permission: Actions.APP_REPORTS_VIEW, icon: barChartOutline },
+    { title: "Inventory Lookup", url: "/inventory", permission: Actions.APP_INVENTORY_VIEW, childRoutes: ["/inventory/"], icon: cubeOutline },
+  ] },
+  { title: "Cycle Count Admin", pages: [
+    { title: "Assigned Counts", url: "/assigned", permission: Actions.APP_COUNT_ASSIGNED_VIEW, childRoutes: ["/assigned/", "/create-cycle-count"], icon: clipboardOutline },
+    { title: "Pending Review", url: "/pending-review", permission: Actions.APP_COUNT_PENDING_REVIEW_VIEW, childRoutes: ["/pending-review/"], icon: warningOutline },
+    { title: "Closed Counts", url: "/closed", permission: Actions.APP_COUNT_CLOSED_VIEW, childRoutes: ["/closed/"], icon: checkmarkDoneOutline },
+    { title: "Export History", url: "/export-history", permission: Actions.APP_COUNT_EXPORT_HISTORY, icon: downloadOutline },
+    { title: "Store Permissions", url: "/store-permissions", permission: Actions.APP_COUNT_STORE_PERMISSIONS, icon: lockClosedOutline },
+    { title: "Bulk Upload Counts", url: "/cycle-count-bulk-upload", permission: Actions.APP_COUNT_BULK_UPLOAD, icon: cloudUploadOutline },
+  ] },
+  { title: "Transfers", pages: [
+    { title: "Transfer Dashboard", url: "/transfers/dashboard", permission: Actions.APP_TRANSFERS_VIEW, icon: speedometerOutline },
+    { title: "Transfer Orders", url: "/transfers/orders", permission: Actions.APP_TRANSFERS_VIEW, childRoutes: ["/transfers/orders/", "/transfers/create-order"], icon: swapHorizontalOutline },
+    { title: "Inventory Transfers", url: "/transfers/inventory", permission: Actions.APP_TRANSFERS_VIEW, icon: swapVerticalOutline },
+    { title: "Receiving Discrepancies", url: "/transfers/discrepancies", permission: Actions.APP_TRANSFERS_VIEW, icon: warningOutline },
+    { title: "Bulk Upload Orders", url: "/transfers/bulk-upload", permission: Actions.APP_TRANSFER_ORDER_CREATE, icon: cloudUploadOutline },
+  ] },
+  { title: "Configuration", pages: [
+    { title: "Settings", url: "/settings", icon: settingsOutline },
+  ] },
 ];
-
-const cycleCountPages: MenuPage[] = [
-  {
-    title: "Assigned Counts",
-    url: "/assigned",
-    childRoutes: ["/assigned/", "/create-cycle-count"],
-    permission: Actions.APP_COUNT_ASSIGNED_VIEW,
-    iosIcon: clipboardOutline,
-    mdIcon: clipboardOutline,
-  },
-  {
-    title: "Pending Review",
-    url: "/pending-review",
-    childRoutes: ["/pending-review/"],
-    permission: Actions.APP_COUNT_PENDING_REVIEW_VIEW,
-    iosIcon: warningOutline,
-    mdIcon: warningOutline,
-  },
-  {
-    title: "Closed Counts",
-    url: "/closed",
-    childRoutes: ["/closed/"],
-    permission: Actions.APP_COUNT_CLOSED_VIEW,
-    iosIcon: checkmarkDoneOutline,
-    mdIcon: checkmarkDoneOutline,
-  },
-  {
-    title: "Export History",
-    url: "/export-history",
-    permission: Actions.APP_COUNT_EXPORT_HISTORY,
-    iosIcon: downloadOutline,
-    mdIcon: downloadOutline,
-  },
-  {
-    title: "Store Permissions",
-    url: "/store-permissions",
-    permission: Actions.APP_COUNT_STORE_PERMISSIONS,
-    iosIcon: lockClosedOutline,
-    mdIcon: lockClosedOutline,
-  },
-  {
-    title: "Bulk Upload Counts",
-    url: "/cycle-count-bulk-upload",
-    permission: Actions.APP_COUNT_BULK_UPLOAD,
-    iosIcon: cloudUploadOutline,
-    mdIcon: cloudUploadOutline,
-  },
-];
-
-const transferPages: MenuPage[] = [
-  {
-    title: "Transfer Dashboard",
-    url: "/transfers/dashboard",
-    permission: Actions.APP_TRANSFERS_VIEW,
-    iosIcon: speedometerOutline,
-    mdIcon: speedometerOutline,
-  },
-  {
-    title: "Transfer Orders",
-    url: "/transfers/orders",
-    childRoutes: ["/transfers/orders/", "/transfers/create-order"],
-    permission: Actions.APP_TRANSFERS_VIEW,
-    iosIcon: swapHorizontalOutline,
-    mdIcon: swapHorizontalOutline,
-  },
-  {
-    title: "Inventory Transfers",
-    url: "/transfers/inventory",
-    permission: Actions.APP_TRANSFERS_VIEW,
-    iosIcon: swapVerticalOutline,
-    mdIcon: swapVerticalOutline,
-  },
-  {
-    title: "Receiving Discrepancies",
-    url: "/transfers/discrepancies",
-    permission: Actions.APP_TRANSFERS_VIEW,
-    iosIcon: warningOutline,
-    mdIcon: warningOutline,
-  },
-  {
-    title: "Bulk Upload Orders",
-    url: "/transfers/bulk-upload",
-    permission: Actions.APP_TRANSFER_ORDER_CREATE,
-    iosIcon: cloudUploadOutline,
-    mdIcon: cloudUploadOutline,
-  },
-];
-
-const settingsPages: MenuPage[] = [
-  {
-    title: "Settings",
-    url: "/settings",
-    iosIcon: settingsOutline,
-    mdIcon: settingsOutline,
-  },
-];
-
-const visiblePrimaryPages = computed(() =>
-  primaryPages.filter((p) => !p.permission || userStore.hasPermission(p.permission)),);
-const visibleCycleCountPages = computed(() =>
-  cycleCountPages.filter((p) => !p.permission || userStore.hasPermission(p.permission)),);
-const visibleTransferPages = computed(() =>
-  transferPages.filter((p) => !p.permission || userStore.hasPermission(p.permission)),);
+const visibleSections = computed(() => sections.map(section => ({
+  title: section.title,
+  pages: section.pages.filter(page => !page.permission || userStore.hasPermission(page.permission)),
+})).filter(section => section.pages.length));
 
 function isSelected(page: MenuPage) {
   const path = router.currentRoute.value.path;

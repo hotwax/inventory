@@ -85,20 +85,20 @@
               </ion-item>
               <ion-item lines="none">
                 <ion-thumbnail slot="start">
-                  <Image :src="getProduct(item.productId)?.mainImageUrl" />
+                  <Image :src="catalog.getProduct(item.productId)?.mainImageUrl" />
                 </ion-thumbnail>
                 <ion-label class="ion-text-wrap">
-                  {{ commonUtil.getProductIdentificationValue(useProductStore().getProductIdentificationPref.primaryId, getProduct(item.productId)) || getProduct(item.productId).productName || item.productId }}
-                  <p>{{ commonUtil.getProductIdentificationValue(useProductStore().getProductIdentificationPref.secondaryId, getProduct(item.productId)) }}</p>
+                  {{ catalog.primaryIdentifier(item.productId) }}
+                  <p>{{ catalog.secondaryIdentifier(item.productId) }}</p>
                 </ion-label>
               </ion-item>
               <ion-chip outline>
                 <ion-icon :icon="sendOutline" />
-                <ion-label>{{ item.originFacilityName || getFacilityName(item.originFacilityId) }}</ion-label>
+                <ion-label>{{ item.originFacilityName || productStore.getStoreFacilityName(item.originFacilityId) }}</ion-label>
               </ion-chip>
               <ion-chip outline>
                 <ion-icon :icon="downloadOutline" />
-                <ion-label>{{ item.destinationFacilityName || getFacilityName(item.destinationFacilityId || item.facilityId) }}</ion-label>
+                <ion-label>{{ item.destinationFacilityName || productStore.getStoreFacilityName(item.destinationFacilityId || item.facilityId) }}</ion-label>
               </ion-chip>
               <ion-label>
                 {{ formatDate(item.orderDate || item.datetimeReceived) }}
@@ -131,7 +131,10 @@ import router from "@/router";
 import { useOrderStore } from "@/store/order";
 import { useProductCatalogStore } from "@/store/productCatalog";
 import { useProductStore } from "@/store/productStore";
+
 import { useUserStore } from "@/store/user";
+
+const productStore = useProductStore();
 
 const selectedTab = ref("TransferOrderOverReceived");
 const originFacilityId = ref("");
@@ -142,8 +145,8 @@ const isScrollable = ref(true);
 const orderStore = useOrderStore();
 const userStore = useUserStore();
 
-const getProduct = computed(() => useProductCatalogStore().getProduct);
-const facilities = computed(() => useProductStore().productStoreFacilities);
+const catalog = useProductCatalogStore();
+const facilities = computed(() => productStore.productStoreFacilities);
 
 const fetchDiscrepancies = async (vSize?: any, vIndex?: any) => {
   const viewSize = vSize || import.meta.env.VITE_VIEW_SIZE;
@@ -235,11 +238,6 @@ const formatDate = (date: any) => {
   return commonUtil.formatUtcDate(date, userStore.getUserProfile.userTimeZone, "dd MMM yyyy");
 };
 
-const getFacilityName = (facilityId: string) => {
-  const facility = facilities.value?.find((facility: any) => facility.facilityId === facilityId);
-
-  return facility ? facility.facilityName || facility.facilityId : facilityId;
-};
 
 const viewOrder = (orderId: string) => {
   if(orderId) {

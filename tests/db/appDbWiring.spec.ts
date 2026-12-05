@@ -3,7 +3,7 @@ import path from "path";
 import { checkDomainWiring, checkSyncLifecycle } from "@common/db/testing/appDbWiring";
 import { describe, expect, it } from "vitest";
 import { inventoryDb } from "@/db/inventoryDb";
-import { DOMAIN, appSyncDomains } from "@/workers/appSyncDomains";
+import { appSyncDomains } from "@/workers/appSyncDomains";
 
 const readAppSource = (relativePath: string) =>
   readFileSync(path.resolve(__dirname, "../../", relativePath), "utf8");
@@ -13,10 +13,7 @@ describe("Inventory app DB wiring", () => {
     const errors = checkDomainWiring({
       tables: Object.keys(inventoryDb.tables),
       domains: appSyncDomains,
-      filledBy: {
-        cycleCountItems: DOMAIN.cycleCountSessions,
-        transferOrderShipments: DOMAIN.transferOrderDetail,
-      },
+      filledBy: {},
       unfilled: {},
     });
     expect(errors).toEqual([]);

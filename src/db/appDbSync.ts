@@ -7,10 +7,7 @@ import { inventoryDb } from "./inventoryDb";
 const appDbSync = setupAppDbSync({
   db: inventoryDb,
   getWorkerUrl: () => new URL(workerUrl, import.meta.url),
-  createSyncService: options => createSyncService({
-    ...options,
-    domains: [{ name: "facility" }, { name: "status" }, { name: "productStore" }],
-  }),
+  createSyncService,
 });
 
 export const {

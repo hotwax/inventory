@@ -49,8 +49,15 @@ export const useProductStore = defineStore("productStore", {
   }),
 
   getters: {
-    getFacilityName: (state) => (facilityId: string) =>
-      state.facilities.find((f: any) => f.facilityId === facilityId)?.facilityName || facilityId,
+    facilitiesById: state => new Map(state.facilities.map(facility => [facility.facilityId, facility])),
+    getFacilityName() {
+      return (id: string): string => this.facilitiesById.get(id)?.facilityName || id;
+    },
+    getStoreFacilityName() {
+      const names = new Map(this.productStoreFacilities.map((facility: any) => [facility.facilityId, facility.facilityName]));
+
+      return (id: string): string => String(names.get(id) || id || "");
+    },
     productStoreFacilities: (state) => state.currentProductStore?.facilities || state.facilities || [],
     getCurrentFacility: (state) => state.currentFacility || state.facilities?.[0] || {},
     getPrimaryId: (state) => state.settings.productIdentifier?.productIdentificationPref?.primaryId || "SKU",
@@ -100,13 +107,6 @@ export const useProductStore = defineStore("productStore", {
       this.facilities = facilities;
     },
 
-    getFacilityDetails(payload: any): Promise<any> {
-      return api({
-        url: `/oms/facilities/${payload.facilityId}`,
-        method: "GET",
-        params: payload,
-      });
-    },
 
     async fetchFacilitiesByProductStore(productStoreId: string): Promise<any[]> {
       let facilities: any[] = [];

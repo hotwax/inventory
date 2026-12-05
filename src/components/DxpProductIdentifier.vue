@@ -38,10 +38,10 @@
           <DxpShopifyImg size="small" :src="currentSampleProduct.mainImageUrl" />
         </ion-thumbnail>
         <ion-label>
-          {{ getProductIdentificationValue(productIdentificationPref.primaryId, currentSampleProduct) ? getProductIdentificationValue(productIdentificationPref.primaryId, currentSampleProduct) : currentSampleProduct.productId }}
-          <p>{{ getProductIdentificationValue(productIdentificationPref.secondaryId, currentSampleProduct) }}</p>
+          {{ catalog.primaryIdentifier(currentSampleProduct) }}
+          <p>{{ catalog.secondaryIdentifier(currentSampleProduct) }}</p>
         </ion-label>
-        <ion-button size="default" fill="clear" @click="shuffle">
+        <ion-button size="default" fill="clear" @click="productStore.shuffleProduct()">
           <ion-icon slot="icon-only" :icon="shuffleOutline" />
         </ion-button>
       </ion-item>
@@ -50,18 +50,19 @@
 </template>
 
 <script setup lang="ts">
-import { DxpShopifyImg, commonUtil, translate } from "@common";
+import { DxpShopifyImg, translate } from "@common";
 import { IonButton, IonCard, IonCardContent, IonCardHeader, IonCardTitle, IonIcon, IonItem, IonLabel, IonSelect, IonSelectOption, IonThumbnail } from "@ionic/vue";
 import { shuffleOutline } from "ionicons/icons";
 import { computed, onMounted } from "vue";
 import Actions from "@/authorization/actions";
+import { useProductCatalogStore } from "@/store/productCatalog";
 import { useProductStore } from "@/store/productStore";
 import { useUserStore } from "@/store/user";
 
 const productStore = useProductStore();
 const userStore = useUserStore();
 
-const getProductIdentificationValue = commonUtil.getProductIdentificationValue;
+const catalog = useProductCatalogStore();
 const currentProductStore = computed(() => productStore.currentProductStore);
 const productIdentificationPref = computed(() => productStore.getProductIdentificationPref);
 const productIdentificationOptions = computed(() => productStore.getProductIdentificationOptions);
@@ -77,12 +78,9 @@ onMounted(() => {
 
 function setProductIdentificationPref(value: any, id: string) {
   if(!currentProductStore.value?.productStoreId) {return;}
-  const updatedPreference = JSON.parse(JSON.stringify(productIdentificationPref.value)) as any;
+  const updatedPreference = { ...productIdentificationPref.value };
   updatedPreference[id] = value;
   productStore.setProductStoreSetting(currentProductStore.value.productStoreId, "PRDT_IDEN_PREF", updatedPreference);
 }
 
-function shuffle() {
-  productStore.shuffleProduct();
-}
 </script>

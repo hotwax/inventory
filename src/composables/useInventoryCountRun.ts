@@ -25,13 +25,6 @@ const updateWorkEffort = async (payload: any): Promise<any> => {
 };
 
 /** System message–level operations (imports, errors, uploads) */
-const getCycleCountImportSystemMessages = (payload: any): Promise<any> => {
-  return api({
-    url: "inventory-cycle-count/cycleCounts/systemMessages",
-    method: "get",
-    params: payload
-  });
-};
 
 const cancelCycleCountFileProcessing = (payload: any): Promise<any> => {
   return api({
@@ -134,20 +127,10 @@ export function useInventoryCountRun() {
     return resp;
   }
 
-  async function getDiagnostics(): Promise<any> {
-    const resp = await api({
-      url: "inventory-cycle-count/diagnostics",
-      method: "get"
-    });
-
-    return resp;
-  }
 
   return {
-    getDiagnostics,
     getWorkEfforts,
     updateWorkEffort,
-    getCycleCountImportSystemMessages,
     cancelCycleCountFileProcessing,
     getCycleCountUploadedFileData,
     getCycleCountImportErrors,

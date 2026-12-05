@@ -18,7 +18,7 @@
             {{ translate("Cycle count") }}
           </ion-label>
           <ion-label class="ion-text-right ion-padding-end" data-testid="bulk-upload-filename">
-            {{ uploadedFile.name }}
+            {{ fileName }}
           </ion-label>
           <input id="inventoryCountInputFile" ref="file" class="ion-hide" type="file" data-testid="bulk-upload-input" @change="parse">
           <label for="inventoryCountInputFile" data-testid="bulk-upload-label">{{ translate("Upload") }}</label>
@@ -31,44 +31,7 @@
 
 
 
-        <ion-list class="field-mappings">
-          <ion-item-divider color="light" data-testid="bulk-upload-required-divider">
-            <ion-label>{{ translate("Required") }} </ion-label>
-          </ion-item-divider>
-          <ion-item v-for="(fieldValues, field) in getFilteredFields(fields, true)" :key="field" :data-testid="'bulk-upload-required-field-' + field">
-            <ion-select v-model="fieldMapping[field]" interface="popover" :disabled="!content.length" :placeholder="translate('Select')" :data-testid="'bulk-upload-required-field-select-' + field">
-              <ion-label slot="label" class="ion-text-wrap" :data-testid="'bulk-upload-required-field-label-' + field">
-                {{ translate(fieldValues.label) }}
-                <p :data-testid="'bulk-upload-required-field-desc-' + field">
-                  {{ fieldValues.description }}
-                </p>
-              </ion-label>
-              <ion-select-option v-if="field === 'productSku'" value="skip" data-testid="bulk-upload-field-option-skip">
-                {{ translate("Skip") }}
-              </ion-select-option>
-              <ion-select-option v-for="(prop, index) in fileColumns" :key="index" :value="prop" :data-testid="'bulk-upload-required-field-option-' + field + '-' + index">
-                {{ prop }}
-              </ion-select-option>
-            </ion-select>
-          </ion-item>
-
-          <ion-item-divider color="light" data-testid="bulk-upload-optional-divider">
-            <ion-label>{{ translate("Optional") }} </ion-label>
-          </ion-item-divider>
-          <ion-item v-for="(fieldValues, field) in getFilteredFields(fields, false)" :key="field" :data-testid="'bulk-upload-optional-field-' + field">
-            <ion-select v-model="fieldMapping[field]" interface="popover" :disabled="!content.length" :placeholder="translate('Select')" :data-testid="'bulk-upload-optional-field-select-' + field">
-              <ion-label slot="label" class="ion-text-wrap" :data-testid="'bulk-upload-optional-field-label-' + field">
-                {{ translate(fieldValues.label) }}
-                <p :data-testid="'bulk-upload-optional-field-desc-' + field">
-                  {{ fieldValues.description }}
-                </p>
-              </ion-label>
-              <ion-select-option v-for="(prop, index) in fileColumns" :key="index" :value="prop" :data-testid="'bulk-upload-optional-field-option-' + field + '-' + index">
-                {{ prop }}
-              </ion-select-option>
-            </ion-select>
-          </ion-item>
-        </ion-list>
+        <CsvFieldMapping v-model="fieldMapping" :fields="fields" :columns="fileColumns" skippable-field="productSku" />
 
         <ion-button :disabled="!content.length" expand="block" data-testid="bulk-upload-submit-btn" @click="save">
           {{ translate("Submit") }}
@@ -171,15 +134,14 @@
 
 <script setup>
 import { commonUtil, logger, translate } from "@common";
-import { IonButton, IonButtons, IonContent, IonHeader, IonIcon, IonItem, IonItemDivider, IonLabel, IonList, IonListHeader, IonMenuButton, IonModal, IonNote, IonPage, IonPopover, IonSelect, IonSelectOption, IonTitle, IonToolbar, onIonViewDidEnter } from "@ionic/vue";
-import { saveAs } from "file-saver";
+import { IonButton, IonButtons, IonContent, IonHeader, IonIcon, IonItem, IonLabel, IonList, IonListHeader, IonMenuButton, IonModal, IonNote, IonPage, IonPopover, IonTitle, IonToolbar, onIonViewDidEnter } from "@ionic/vue";
 import { bookOutline, close, cloudUploadOutline, downloadOutline, ellipsisVerticalOutline, openOutline } from "ionicons/icons";
 import { DateTime } from "luxon";
-import Papa from "papaparse"
 import { onBeforeUnmount, ref } from "vue";
+import CsvFieldMapping from "@/components/CsvFieldMapping.vue";
+import { useCsvUpload } from "@/composables/useCsvUpload";
 import { useInventoryCountImport } from "@/composables/useInventoryCountImport";
 import { useInventoryCountRun } from "@/composables/useInventoryCountRun";
-import { getUploadFileParamName } from "@/utils/uiUtils";
 
 
 
@@ -228,12 +190,6 @@ function startCountdownTimer() {
   }, 1000);
 }
 /* ---------- Existing BulkUpload Data ---------- */
-const file = ref(null);
-const uploadedFile = ref({});
-const fileName = ref(null);
-const content = ref([]);
-const fieldMapping = ref({});
-const fileColumns = ref([]);
 
 const DEFAULT_INVCOUNT_FIELDS = {
   countImportName: { label: "Count name", required: true },
@@ -303,7 +259,7 @@ async function getCycleCountImportErrorsFromServer() {
 async function viewFile() {
   try {
     const resp = await useInventoryCountRun().getCycleCountUploadedFileData({ systemMessageId: selectedSystemMessage.value?.systemMessageId });
-    if(!commonUtil.hasError(resp)) {downloadCsv(resp.data.csvData, extractFilename(selectedSystemMessage.value.messageText));} else {throw resp.data;}
+    if(!commonUtil.hasError(resp)) {commonUtil.downloadCsv(resp.data.csvData, extractFilename(selectedSystemMessage.value.messageText) || "CycleCountImport.csv");} else {throw resp.data;}
   } catch (err) {
     commonUtil.showToast(translate("Failed to download uploaded cycle count file."));
     logger.error(err);
@@ -325,13 +281,6 @@ async function cancelUpload() {
 }
 
 /* ---------- Bulk Upload Logic ---------- */
-function getFilteredFields(fields, required = true) {
-  return Object.keys(fields).reduce((row, key) => {
-    if(fields[key].required === required) {row[key] = fields[key];}
-
-    return row;
-  }, {});
-}
 function extractFilename(path) {
   if(!path) {return;}
   const fn = path.substring(path.lastIndexOf("/") + 1);
@@ -346,51 +295,11 @@ function getFileProcessingStatus(systemMessage) {
 
   return "pending";
 }
-function resetFieldMapping() { fieldMapping.value = Object.fromEntries(Object.keys(fields).map(key => [key, ""])); }
-function resetDefaults() {
-  resetFieldMapping();
-  uploadedFile.value = {};
-  content.value = [];
-  fileName.value = null;
-  file.value.value = "";
+const { file, fileName, content, fieldMapping, mapped, fileColumns, resetDefaults, downloadTemplate, parse } =
+  useCsvUpload(fields, templateRows, "CycleCountTemplate.csv");
 
-}
-
-function downloadTemplate() {
-  const columns = Object.keys(fields);
-  const rowsWithColumns = templateRows.map(row => {
-    if(!columns.length) {return row;}
-
-    return columns.reduce((result, key) => ({ ...result, [key]: row[key] || "" }), {});
-  });
-
-  jsonToCsv(rowsWithColumns, {
-    parse: {},
-    download: true,
-    name: "CycleCountTemplate.csv"
-  });
-}
-
-async function parse(event) {
-  const file = event.target.files[0];
-  try {
-    if(file) {
-      uploadedFile.value = file;
-      fileName.value = file.name;
-      content.value = await parseCsv(file);
-      fileColumns.value = Object.keys(content.value[0]);
-      commonUtil.showToast(translate("File uploaded successfully"));
-      resetFieldMapping();
-    }
-  } catch {
-    content.value = [];
-    commonUtil.showToast(translate("Please upload a valid csv to continue"));
-  }
-}
 async function save() {
-  const required = Object.keys(getFilteredFields(fields, true));
-  const selected = Object.keys(fieldMapping.value).filter(key => fieldMapping.value[key]);
-  if(!required.every(field => selected.includes(field))) {return commonUtil.showToast(translate("Select all required fields to continue"));}
+  if(!mapped.value) {return commonUtil.showToast(translate("Select all required fields to continue"));}
   const uploadedData = content.value.map(row => ({
     countImportName: row[fieldMapping.value.countImportName],
     purposeType: row[fieldMapping.value.purposeType] || "DIRECTED_COUNT",
@@ -401,13 +310,13 @@ async function save() {
     facilityId: row[fieldMapping.value.facility],
     externalFacilityId: row[fieldMapping.value.externalFacility],
   }));
-  const data = jsonToCsv(uploadedData, {
+  const data = commonUtil.jsonToCsv(uploadedData, {
     parse: {},
     download: false,
     name: fileName.value
   });
   const fd = new FormData();
-  fd.append(getUploadFileParamName(), data, fileName.value);
+  fd.append("contentFile", data, fileName.value);
   fd.append("fileName", fileName.value.replace(".csv", ""));
   try {
     const resp = await useInventoryCountImport().bulkUploadInventoryCounts({ data: fd, headers: { "Content-Type": "multipart/form-data;" } });
@@ -422,44 +331,6 @@ async function save() {
   }
 }
 
-const parseCsv = (file, options) => {
-  return new Promise ((resolve, reject) => {
-    Papa.parse(file, {
-      header: true,
-      skipEmptyLines: true,
-      complete(results) {
-        if(results.errors.length) {
-          reject(results.error)
-        } else {
-          resolve(results.data)
-        }
-      },
-      ...options
-    });
-  })
-}
-
-const jsonToCsv = (file, options) => {
-  const csv = Papa.unparse(file, {
-    ...options.parse
-  });
-
-  const blob = new Blob([csv], { type: "text/csv;charset=utf-8;" });
-
-  if(options.download) {
-    saveAs(blob, options.name ? options.name : "default.csv");
-  }
-
-  return blob;
-};
-
-const downloadCsv = (csv, fileName) => {
-  const blob = new Blob([csv], { type: "text/csv;charset=utf-8;" });
-  saveAs(blob, fileName || "CycleCountImport.csv");
-
-  return blob;
-};
-
 </script>
 
 <style scoped>
@@ -467,28 +338,6 @@ const downloadCsv = (csv, fileName) => {
   max-width: 560px;
   margin: var(--spacer-sm) auto 0;
 }
-.field-mappings {
-  border: 1px solid var(--ion-color-medium);
-  border-radius: 8px;
-  margin-block: var(--spacer-lg);
-}
-
-.field-mappings ion-select::part(label) {
-  max-width: 80%;
-}
-
-.field-mappings ion-select.select-disabled::part(placeholder), .field-mappings ion-select.select-disabled::part(icon) {
-  opacity: .3;
-}
-
-.field-mappings ion-select ion-label {
-  padding-block: var(--spacer-xs)
-}
-
-.field-mappings ion-item ion-label[slot="label"], .field-mappings ion-item ion-select.select-disabled {
-  opacity: 1;
-}
-
 .system-message-section {
   margin-bottom: var(--spacer-sm);
 }

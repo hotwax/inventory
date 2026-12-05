@@ -2,7 +2,7 @@
   <ion-content>
     <ion-list>
       <ion-list-header v-if="item?.productId" data-testid="order-item-actions-popover-header">
-        {{ commonUtil.getProductIdentificationValue(useProductStore().getProductIdentificationPref.primaryId, getProduct(item.productId)) || getProduct(item.productId).productName }}
+        {{ catalog.primaryIdentifier(item.productId) }}
       </ion-list-header>
       <ion-item button data-testid="order-item-action-book-qoh" @click="handleItemAction('bookQOH')">
         {{ translate("Book QoH") }}
@@ -18,14 +18,13 @@
 </template>
 
 <script setup lang="ts">
-import { commonUtil, translate } from "@common"
+import { translate } from "@common"
 import { IonContent, IonItem, IonList, IonListHeader, popoverController } from "@ionic/vue"
-import { computed , defineProps } from "vue";
+import { defineProps } from "vue";
 import { useProductCatalogStore } from "@/store/productCatalog";
-import { useProductStore } from "@/store/productStore";
 
 defineProps<{ item: Record<string, any> }>();
-const getProduct = computed(() => useProductCatalogStore().getProduct)
+const catalog = useProductCatalogStore();
 
 function handleItemAction(action: string) {
   popoverController.dismiss({ action })

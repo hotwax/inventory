@@ -1,11 +1,24 @@
 import { api, commonUtil, logger, useSolrSearch } from "@common";
 import { defineStore } from "pinia";
 
+import { useProductStore } from "@/store/productStore";
+import { getPrimaryProductIdentifier, getSecondaryProductIdentifier } from "@/utils/productIdentifier";
+
 const batchSize = 200;
 
 export const useProductCatalogStore = defineStore("product", {
   state: () => ({ products: {} as Record<string, any> }),
   getters: {
+    primaryIdentifier: state => (product: string | Record<string, any>) => {
+      const record = typeof product === "string" ? state.products[product] || { productId: product } : product;
+
+      return getPrimaryProductIdentifier(useProductStore().getProductIdentificationPref, record);
+    },
+    secondaryIdentifier: state => (product: string | Record<string, any>) => {
+      const record = typeof product === "string" ? state.products[product] || { productId: product } : product;
+
+      return getSecondaryProductIdentifier(useProductStore().getProductIdentificationPref, record);
+    },
     getProduct: (state) => (productId: string) => state.products[productId] || {},
   },
   actions: {
