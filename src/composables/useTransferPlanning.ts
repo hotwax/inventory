@@ -4,6 +4,7 @@ import { DateTime } from "luxon";
 import { useDataDocument } from "@/composables/useDataDocument";
 import { useInventoryFacilities } from "@/composables/useInventoryFacilities";
 import { useReportData } from "@/composables/useReportData";
+import { useProductCatalogStore } from "@/store/productCatalog";
 import { useProductStore } from "@/store/productStore";
 import { useUserStore } from "@/store/user";
 import { type ExpectedReturn, type ModelStock, type SupplyLine, type SupplyReceipt, confirmedLine, key, planningSupply } from "@/utils/planningSupply";
@@ -48,7 +49,7 @@ async function readSupply(products: string[], stores: string[], models: ModelSto
     }, "orderId,orderItemSeqId", signal);
   const activeItems = "ITEM_APPROVED,ITEM_PENDING_FULFILL,ITEM_PENDING_RECEIPT";
   const [transfers, purchases, returns] = await Promise.all([
-    readLines("TRANSFER_ORDER", "ORDER_CREATED,ORDER_APPROVED,ORDER_HOLD", "ITEM_CREATED," + activeItems),
+    readLines("TRANSFER_ORDER", "ORDER_CREATED,ORDER_APPROVED,ORDER_HOLD", `ITEM_CREATED,${ activeItems}`),
     readLines("PURCHASE_ORDER", "ORDER_APPROVED,ORDER_SENT", activeItems),
     batches<ExpectedReturn>("InvPlanReturns", "productId", products, {
       facilityId: stores.join(","), facilityId_op: "in", headerStatusId: "RETURN_REQUESTED,RETURN_ACCEPTED", headerStatusId_op: "in",
@@ -88,8 +89,15 @@ async function readVariants(seeds: string[], now: number, signal: AbortSignal) {
     "styleId,productId,fromDate", signal
   )).filter((v) => activeAt(v, now));
   const linked = new Set(variants.map((v) => v.productId));
-  for(const id of new Set(seeds)) {
-    if(!linked.has(id)) {variants.push({ styleId: id, styleName: id, productId: id, sku: id, fromDate: 0 });}
+  const standalone = [...new Set(seeds)].filter((id) => !linked.has(id));
+  if(standalone.length) {
+    const catalog = useProductCatalogStore();
+    await catalog.fetchProducts(standalone);
+    signal.throwIfAborted();
+    for(const id of standalone) {
+      const product = catalog.getProduct(id);
+      variants.push({ styleId: id, styleName: product.productName || product.internalName || id, productId: id, sku: product.internalName || id, fromDate: 0 });
+    }
   }
 
   return variants;
