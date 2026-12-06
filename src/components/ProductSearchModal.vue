@@ -31,15 +31,28 @@
     <!-- Catalog results -->
     <template v-if="!selectedStyle">
       <ion-list v-if="results.length" lines="full">
-        <ion-item v-for="product in results" :key="product.productId" button :detail="!singleSelect" @click="selectResult(product)">
-          <ion-thumbnail slot="start">
-            <DxpShopifyImg :src="product.mainImageUrl" />
-          </ion-thumbnail>
-          <ion-label class="ion-text-wrap">
-            {{ (singleSelect && product.parentProductName) || product.productName || product.productId }}
-            <p>{{ singleSelect ? productIdentifiers(product) : product.sku || product.productId }}</p>
-          </ion-label>
-        </ion-item>
+        <ion-radio-group v-if="singleSelect" v-model="selectedProduct" :aria-label="translate('Product')">
+          <ion-item v-for="product in results" :key="product.productId">
+            <ion-thumbnail slot="start">
+              <DxpShopifyImg :src="product.mainImageUrl" />
+            </ion-thumbnail>
+            <ion-radio :value="product" label-placement="end" justify="start">
+              <ion-label class="ion-text-wrap">
+                {{ product.parentProductName || product.productName || product.productId }}<p>{{ productIdentifiers(product) }}</p>
+              </ion-label>
+            </ion-radio>
+          </ion-item>
+        </ion-radio-group>
+        <template v-else>
+          <ion-item v-for="product in results" :key="product.productId" button detail @click="openStyle(product)">
+            <ion-thumbnail slot="start">
+              <DxpShopifyImg :src="product.mainImageUrl" />
+            </ion-thumbnail>
+            <ion-label class="ion-text-wrap">
+              {{ product.productName || product.productId }}<p>{{ product.sku || product.productId }}</p>
+            </ion-label>
+          </ion-item>
+        </template>
       </ion-list>
       <div v-else-if="isLoading" class="modal-state">
         <ion-spinner name="crescent" />
@@ -103,12 +116,12 @@
         {{ translate("Retry") }}
       </ion-button>
     </ion-item>
-    <ion-fab v-if="!singleSelect" slot="fixed" vertical="bottom" horizontal="end">
+    <ion-fab slot="fixed" vertical="bottom" horizontal="end">
       <ion-fab-button
         data-testid="apply-product-filter"
-        :disabled="isLoading || !!loadError || !selectedProductIds.length"
-        :aria-label="translate('Show {count} products', { count: selectedProductIds.length })"
-        :title="translate('Show {count} products', { count: selectedProductIds.length })"
+        :disabled="isLoading || !!loadError || (singleSelect ? !selectedProduct : !selectedProductIds.length)"
+        :aria-label="singleSelect ? translate('Apply') : translate('Show {count} products', { count: selectedProductIds.length })"
+        :title="singleSelect ? translate('Apply') : translate('Show {count} products', { count: selectedProductIds.length })"
         @click="applyFilter"
       >
         <ion-icon :icon="checkmarkOutline" />
@@ -121,7 +134,7 @@
 import { DxpShopifyImg, translate } from "@common";
 import {
   IonButton, IonButtons, IonCheckbox, IonContent, IonFab, IonFabButton, IonHeader, IonIcon, IonInfiniteScroll, IonInfiniteScrollContent, IonItem, IonLabel,
-  IonList, IonSearchbar, IonSpinner, IonThumbnail, IonTitle, IonToolbar, modalController
+  IonList, IonRadio, IonRadioGroup, IonSearchbar, IonSpinner, IonThumbnail, IonTitle, IonToolbar, modalController
 } from "@ionic/vue";
 import type { InfiniteScrollCustomEvent } from "@ionic/vue";
 import { checkmarkOutline, closeOutline } from "ionicons/icons";
@@ -137,6 +150,7 @@ const results = ref<ProductSummary[]>([]);
 const hasMore = ref(false);
 let resultPageIndex = 0;
 const variants = ref<ProductSummary[]>([]);
+const selectedProduct = ref<ProductSummary>();
 const selectedStyle = ref<ProductSummary | null>(null);
 const selectedProductIds = ref<string[]>([...(props.selectedProductIds || [])]);
 const isLoading = ref(false);
@@ -183,18 +197,13 @@ async function loadMore(event: InfiniteScrollCustomEvent) {
 }
 
 async function updateKeyword(event: CustomEvent<{ value?: string | null }>) {
+  selectedProduct.value = undefined;
   keyword.value = event.detail.value || "";
   await loadResults();
 }
 
 function productIdentifiers(product: ProductSummary) {
   return [...new Set([product.sku || product.internalName, product.productId].filter(Boolean))].join(" · ");
-}
-
-function selectResult(product: ProductSummary) {
-  if(props.singleSelect) {return modalController.dismiss({ product }, "confirm");}
-
-  return openStyle(product);
 }
 
 async function openStyle(style: ProductSummary) {
@@ -254,6 +263,7 @@ function toggleAllVariants() {
 }
 
 function applyFilter() {
+  if(props.singleSelect) {return modalController.dismiss({ product: selectedProduct.value }, "confirm");}
   modalController.dismiss({ productIds: selectedProductIds.value });
 }
 

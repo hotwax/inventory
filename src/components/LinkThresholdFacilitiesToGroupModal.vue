@@ -11,16 +11,18 @@
   </ion-header>
 
   <ion-content>
-    <ion-radio-group v-if="configFacilities.length" v-model="selectedFacilityId">
-      <ion-item v-for="facility in configFacilities" :key="facility.facilityId">
-        <ion-radio :value="facility.facilityId">
-          <ion-label>
-            {{ facility.facilityName }}
-            <p>{{ facility.facilityId }}</p>
-          </ion-label>
-        </ion-radio>
-      </ion-item>
-    </ion-radio-group>
+    <ion-list v-if="configFacilities.length">
+      <ion-radio-group v-model="selectedFacilityId">
+        <ion-item v-for="facility in configFacilities" :key="facility.facilityId">
+          <ion-radio :value="facility.facilityId">
+            <ion-label>
+              {{ facility.facilityName }}
+              <p>{{ facility.facilityId }}</p>
+            </ion-label>
+          </ion-radio>
+        </ion-item>
+      </ion-radio-group>
+    </ion-list>
 
     <div v-else class="empty-state">
       <p>{{ translate("No facility found.") }}</p>
@@ -36,7 +38,7 @@
 
 <script setup lang="ts">
 import { commonUtil, emitter, logger, translate } from "@common";
-import { IonButton, IonButtons, IonContent, IonFab, IonFabButton, IonHeader, IonIcon, IonItem, IonLabel, IonRadio, IonRadioGroup, IonTitle, IonToolbar, modalController } from "@ionic/vue";
+import { IonButton, IonButtons, IonContent, IonFab, IonFabButton, IonHeader, IonIcon, IonItem, IonLabel, IonList, IonRadio, IonRadioGroup, IonTitle, IonToolbar, modalController } from "@ionic/vue";
 import { closeOutline, saveOutline } from "ionicons/icons";
 import { DateTime } from "luxon";
 import { onMounted, ref } from "vue";
