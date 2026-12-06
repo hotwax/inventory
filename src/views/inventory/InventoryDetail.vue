@@ -1883,17 +1883,25 @@ async function resolveMovementImpact(m: any): Promise<MovementImpact | null> {
 
 async function openInventoryEditModal() {
   if(scopeType.value !== "location" || !selectedFacilityId.value) {return;}
+  const id = productId.value;
+  const facility = selectedFacilityId.value;
+  const currentRow = () => {
+    const row = productFacilityRecord.value;
+
+    return row?.productId === id && row.facilityId === facility ? row : null;
+  };
+  if(!currentRow()) {await fetchInventoryConfig();}
+  if(scopeType.value !== "location" || productId.value !== id || selectedFacilityId.value !== facility) {return;}
   const modal = await modalController.create({
     component: ProductInventoryEdit,
     componentProps: {
-      selectedFacility: selectedFacilityId.value,
-      selectedProducts: [{ productId: productId.value }],
-      currentConfig: productFacilityRecord.value
+      selectedFacility: facility,
+      selectedProducts: [currentRow() ?? { productId: id }]
     }
   });
   await modal.present();
-  await modal.onDidDismiss();
-  await fetchInventoryConfig();
+  const { data } = await modal.onDidDismiss();
+  if(data?.updated) {await fetchInventoryConfig();}
 }
 
 async function openConfigEditModal() {

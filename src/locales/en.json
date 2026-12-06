@@ -1,4 +1,10 @@
 {
+  "Quantity on hand": "Quantity on hand",
+  "Current on hand": "Current on hand",
+  "Projected on hand": "Projected on hand",
+  "Adjustment direction": "Adjustment direction",
+  "Show all {count} products": "Show all {count} products",
+  "Show fewer": "Show fewer",
   "Unable to load users": "Unable to load users",
   "No users found": "No users found",
   "All users": "All users",

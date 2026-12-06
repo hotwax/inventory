@@ -488,7 +488,6 @@ const showLoadingState = computed(() => isLoading.value && (isScopeSwitching.val
 const showEmptyState = computed(() => !isLoading.value && !products.value?.length && !unstockedFilteredProducts.value.length);
 const loadingRows = [1, 2, 3, 4, 5, 6];
 
-const selectedProducts = computed(() => products.value.filter((product: any) => selected.value.has(product.productId)));
 
 async function onProductStoreOrConfigChanged({ preservePage = false } = {}) {
   isApplyingRouteScope = true;
@@ -913,6 +912,8 @@ const displayRows = computed(() => products.value.map((row: any) => {
     secondaryId: catalog.secondaryIdentifier(product),
   };
 }));
+
+const selectedProducts = computed(() => displayRows.value.filter((product: any) => selected.value.has(product.productId)));
 
 async function openBulkInventoryEditModal() {
   if(searchMode.value !== "location" || selectedFacilityIds.value.length !== 1 || !selectedProducts.value.length) {return;}

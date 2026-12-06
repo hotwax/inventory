@@ -252,15 +252,21 @@ test("variance find and adjustment show only the cached, configured reasons", as
   await modal.getByRole("button", { name: "Close" }).click();
 });
 
-test("bulk adjustments send one optional comment per selected product", async ({ page, isMobile }) => {
+test("bulk adjustments preview each balance and send the signed change and optional comment", async ({ page, isMobile }) => {
   // Inspect what the form submits without changing the connected OMS's inventory.
   const endpoint = "**/inventory-cycle-count/recordVariance";
   await page.route(endpoint, route => route.abort());
   await page.goto("/inventory");
   await page.getByTestId("inventory-list-header").getByRole("button", { name: "Select", exact: true }).click();
-  const rows = page.getByTestId("inventory-product-primary-id");
-  await rows.nth(0).click();
-  await rows.nth(1).click();
+  const rows = page.locator(".list-item").filter({ has: page.getByTestId("inventory-product-primary-id") });
+  const balances = [];
+  for(let index = 0; index < 4; index++) {
+    const row = rows.nth(index);
+    const product = row.getByTestId("inventory-product-primary-id");
+    const qoh = await row.locator("div > ion-label").filter({ has: page.getByText("QOH", { exact: true }) }).innerText();
+    balances.push({ label: await product.innerText(), qoh: qoh.replace("QOH", "").trim() });
+    await product.click();
+  }
   if(isMobile) {await page.getByRole("button", { name: "More actions" }).click();}
   await page.getByRole("button", { name: "Adjust inventory", exact: true }).click();
   const modal = page.locator("ion-modal.show-modal");
@@ -268,17 +274,33 @@ test("bulk adjustments send one optional comment per selected product", async ({
   await expect(comment).toHaveValue("");
   await expect(comment).toHaveAttribute("maxlength", "255");
   await expect(modal.getByText("Applies to every selected product.")).toBeVisible();
+  const preview = modal.getByRole("table", { name: "Quantity on hand" });
+  await expect(preview.locator("tbody tr")).toHaveCount(3);
+  await modal.getByRole("button", { name: "Show all 4 products" }).click();
+  await expect(preview.locator("tbody tr")).toHaveCount(4);
+  await expect(modal.getByRole("radio", { name: "Add", exact: true })).toBeChecked();
   await modal.locator("ion-select").click();
-  await page.getByRole("radio").first().click();
+  await page.locator("ion-popover").getByRole("radio").first().click();
   await modal.getByRole("spinbutton").fill("1");
-  for(const note of ["", "Shelf recount\nConfirmed by receiving", "   "]) {
+  const format = (value: number) => value.toLocaleString("en-US", { maximumFractionDigits: 6 });
+  for(const [index, note] of ["", "Shelf recount\nConfirmed by receiving", "   "].entries()) {
+    const delta = index === 1 ? -1 : 1;
+    await modal.getByRole("radio", { name: delta < 0 ? "Remove" : "Add", exact: true }).click();
+    for(const [i, { label, qoh }] of balances.entries()) {
+      const line = preview.locator("tbody tr").nth(i);
+      await expect(line.getByRole("rowheader")).toContainText(label);
+      await expect(line.getByRole("cell")).toHaveText(qoh === "-" ? ["Not available", "Not available"] : [format(Number(qoh)), format(Number(qoh) + delta)]);
+    }
     await comment.fill(note);
     const submission = page.waitForRequest(endpoint);
     await modal.getByRole("button", { name: "Save", exact: true }).click();
     const { varianceList } = (await submission).postDataJSON();
-    expect(varianceList).toHaveLength(2);
-    expect(new Set(varianceList.map((row: { productId: string }) => row.productId)).size).toBe(2);
-    for(const row of varianceList) {expect(row.comments).toBe(note.trim() || undefined);}
+    expect(varianceList).toHaveLength(balances.length);
+    expect(new Set(varianceList.map((row: { productId: string }) => row.productId)).size).toBe(balances.length);
+    for(const row of varianceList) {
+      expect(row.comments).toBe(note.trim() || undefined);
+      expect(row.quantity).toBe(delta);
+    }
   }
 });
 
