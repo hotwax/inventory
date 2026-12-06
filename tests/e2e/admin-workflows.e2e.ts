@@ -243,7 +243,8 @@ test("variances combine the selected SKU, facility, reason and date range", asyn
   await page.getByTestId("variance-product").click();
   const modal = page.locator("ion-modal").last();
   await modal.getByPlaceholder("Product name, SKU, or product ID").fill(record.productId);
-  await modal.locator("ion-item").filter({ hasText: record.sku }).first().click();
+  await modal.getByRole("radio").filter({ hasText: record.sku }).first().click();
+  await modal.getByRole("button", { name: "Apply" }).click();
   await page.getByTestId("variance-facility").click();
   await modal.getByPlaceholder("Search facilities").fill(record.facilityId);
   await modal.getByTestId(`facility-filter-radio-${ record.facilityId}`).click();
@@ -284,7 +285,8 @@ test("inventory transfer product search scrolls to more SKUs, selects one and cl
   const loaded = await rows.allTextContents();
   expect(loaded.slice(0, firstPage.length)).toEqual(firstPage);
   expect(new Set(loaded).size).toBe(loaded.length);
-  await nextProduct.click();
+  await nextProduct.getByRole("radio").click();
+  await modal.getByRole("button", { name: "Apply" }).click();
   await expect(modal).toHaveCount(0);
   await expect(picker).not.toContainText("All products");
   await page.getByRole("button", { name: "Clear product filter" }).click();
@@ -322,7 +324,8 @@ test("the order picker filters inventory transfers using the selected sales orde
   await search.press("Enter");
   const order = dialog.locator("ion-list ion-item").first();
   const id = (await order.locator("p").innerText()).trim();
-  await order.click();
+  await order.getByRole("radio").click();
+  await dialog.getByRole("button", { name: "Apply" }).click();
   await expect(page.getByRole("button", { name: new RegExp(`Sales order.*${id}`) })).toBeVisible();
   await page.getByRole("button", { name: "Clear order filter" }).click();
   await expect(picker).toBeVisible();

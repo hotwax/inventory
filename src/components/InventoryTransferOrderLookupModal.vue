@@ -23,28 +23,38 @@
       </ion-button>
     </div>
     <ion-list v-else-if="orders.length">
-      <ion-item v-for="order in orders" :key="order.orderId" button :detail="false" @click="selectOrder(order)">
-        <ion-label>{{ order.orderName || order.orderId }}<p>{{ order.orderId }}</p></ion-label>
-      </ion-item>
+      <ion-radio-group v-model="selectedOrderId" :aria-label="translate('Sales order')">
+        <ion-item v-for="order in orders" :key="order.orderId">
+          <ion-radio :value="order.orderId" label-placement="end" justify="start">
+            <ion-label>{{ order.orderName || order.orderId }}<p>{{ order.orderId }}</p></ion-label>
+          </ion-radio>
+        </ion-item>
+      </ion-radio-group>
     </ion-list>
     <div v-else-if="searched" class="empty-state">
       <p>{{ translate('No orders found') }}</p>
     </div>
+    <ion-fab slot="fixed" vertical="bottom" horizontal="end">
+      <ion-fab-button :disabled="!selectedOrderId" :aria-label="translate('Apply')" @click="selectOrder">
+        <ion-icon :icon="checkmarkOutline" />
+      </ion-fab-button>
+    </ion-fab>
   </ion-content>
 </template>
 
 <script setup lang="ts">
 import { translate } from "@common";
 import {
-  IonButton, IonButtons, IonContent, IonHeader, IonIcon, IonItem, IonLabel, IonList,
-  IonSearchbar, IonSpinner, IonTitle, IonToolbar, modalController,
+  IonButton, IonButtons, IonContent, IonFab, IonFabButton, IonHeader, IonIcon, IonItem, IonLabel, IonList,
+  IonRadio, IonRadioGroup, IonSearchbar, IonSpinner, IonTitle, IonToolbar, modalController,
 } from "@ionic/vue";
-import { closeOutline } from "ionicons/icons";
+import { checkmarkOutline, closeOutline } from "ionicons/icons";
 import { ref, watch } from "vue";
 import { useInventoryTransferStore } from "@/store/inventoryTransfer";
 
 const transferStore = useInventoryTransferStore();
 const query = ref("");
+const selectedOrderId = ref("");
 const orders = ref<any[]>([]);
 const isSearching = ref(false);
 
@@ -55,6 +65,7 @@ let request = 0;
 watch(query, () => {
   request++;
   orders.value = [];
+  selectedOrderId.value = "";
   isSearching.value = false;
   failed.value = false;
   searched.value = false;
@@ -79,8 +90,8 @@ async function searchOrders() {
   }
 }
 
-function selectOrder(order: any) {
-  modalController.dismiss({ orderId: order.orderId }, "confirm");
+function selectOrder() {
+  modalController.dismiss({ orderId: selectedOrderId.value }, "confirm");
 }
 </script>
 
