@@ -28,14 +28,6 @@
   </ion-header>
 
   <ion-content ref="content">
-    <ion-item v-if="loadError" lines="none" role="alert">
-      <ion-label class="ion-text-wrap">
-        {{ translate(loadError) }}
-      </ion-label>
-      <ion-button slot="end" fill="clear" @click="selectedStyle ? openStyle(selectedStyle) : loadResults()">
-        {{ translate("Retry") }}
-      </ion-button>
-    </ion-item>
     <!-- Catalog results -->
     <template v-if="!selectedStyle">
       <ion-list v-if="results.length" lines="full">
@@ -55,9 +47,9 @@
       <p v-else-if="!loadError" class="modal-state" data-testid="style-empty-state">
         {{ singleSelect ? translate("No products found") : keyword ? translate("No styles found") : translate("Search for a style to see its variants") }}
       </p>
-      <ion-button v-if="results.length < resultTotal" expand="block" fill="clear" :disabled="isLoading" @click="loadResults(true)">
-        {{ translate("Load more") }}
-      </ion-button>
+      <ion-infinite-scroll v-if="hasMore && !loadError" threshold="100px" @ion-infinite="loadMore">
+        <ion-infinite-scroll-content loading-spinner="crescent" :loading-text="translate('Loading')" />
+      </ion-infinite-scroll>
     </template>
 
     <!-- Variant picker -->
@@ -103,6 +95,14 @@
         {{ translate("No variants found") }}
       </p>
     </template>
+    <ion-item v-if="loadError" lines="none" role="alert">
+      <ion-label class="ion-text-wrap">
+        {{ translate(loadError) }}
+      </ion-label>
+      <ion-button slot="end" fill="clear" @click="selectedStyle ? openStyle(selectedStyle) : loadResults(!!results.length)">
+        {{ translate("Retry") }}
+      </ion-button>
+    </ion-item>
     <ion-fab v-if="!singleSelect" slot="fixed" vertical="bottom" horizontal="end">
       <ion-fab-button
         data-testid="apply-product-filter"
@@ -120,9 +120,10 @@
 <script setup lang="ts">
 import { DxpShopifyImg, translate } from "@common";
 import {
-  IonButton, IonButtons, IonCheckbox, IonContent, IonFab, IonFabButton, IonHeader, IonIcon, IonItem, IonLabel,
+  IonButton, IonButtons, IonCheckbox, IonContent, IonFab, IonFabButton, IonHeader, IonIcon, IonInfiniteScroll, IonInfiniteScrollContent, IonItem, IonLabel,
   IonList, IonSearchbar, IonSpinner, IonThumbnail, IonTitle, IonToolbar, modalController
 } from "@ionic/vue";
+import type { InfiniteScrollCustomEvent } from "@ionic/vue";
 import { checkmarkOutline, closeOutline } from "ionicons/icons";
 import { computed, onMounted, ref } from "vue";
 import { type ProductSummary, useProductSearch } from "@/composables/useProductSearch";
@@ -133,7 +134,7 @@ const { fetchVariants, searchStyles, searchStockProducts } = useProductSearch();
 
 const keyword = ref("");
 const results = ref<ProductSummary[]>([]);
-const resultTotal = ref(0);
+const hasMore = ref(false);
 let resultPageIndex = 0;
 const variants = ref<ProductSummary[]>([]);
 const selectedStyle = ref<ProductSummary | null>(null);
@@ -153,7 +154,7 @@ async function loadResults(append = false) {
   const pageIndex = append ? resultPageIndex + 1 : 0;
   if(!append) {
     results.value = [];
-    resultTotal.value = 0;
+    hasMore.value = false;
     content.value?.$el?.scrollToTop?.();
   }
   try {
@@ -163,13 +164,21 @@ async function loadResults(append = false) {
     const products = "products" in result ? result.products : result.styles;
     if(currentRequest !== requestId) {return;}
     results.value = append ? [...results.value, ...products] : products;
-    resultTotal.value = result.total;
+    hasMore.value = products.length > 0 && results.value.length < result.total;
     resultPageIndex = pageIndex;
   } catch {
     if(currentRequest !== requestId) {return;}
     loadError.value = "Unable to load products. Please try again.";
   } finally {
     if(currentRequest === requestId) {isLoading.value = false;}
+  }
+}
+
+async function loadMore(event: InfiniteScrollCustomEvent) {
+  try {
+    if(hasMore.value && !isLoading.value && !loadError.value) {await loadResults(true);}
+  } finally {
+    await event.target.complete();
   }
 }
 

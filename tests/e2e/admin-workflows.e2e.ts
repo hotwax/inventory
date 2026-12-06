@@ -131,16 +131,23 @@ test("variances combine the selected SKU, facility, reason and date range", asyn
   await expect(page.getByTestId("variance-empty")).toBeVisible();
 });
 
-test("inventory transfer product search selects a real SKU and clears it", async ({ page }) => {
+test("inventory transfer product search scrolls to more SKUs, selects one and clears it", async ({ page }) => {
   await page.goto("/transfers/inventory");
   const picker = page.getByTestId("inventory-transfers-product-search-btn");
   await expect(picker).toHaveJSProperty("tagName", "ION-ITEM");
   await expect(picker.locator("ion-label > p")).toHaveText("All products");
   await picker.click();
   const modal = page.locator("ion-modal").last();
-  const row = modal.locator("ion-list ion-item").first();
-  await expect(row).toBeVisible();
-  await row.click();
+  const rows = modal.locator("ion-list ion-item");
+  await expect(rows.first()).toBeVisible();
+  const firstPage = await rows.allTextContents();
+  await rows.last().scrollIntoViewIfNeeded();
+  const nextProduct = rows.nth(firstPage.length);
+  await expect(nextProduct).toBeAttached();
+  const loaded = await rows.allTextContents();
+  expect(loaded.slice(0, firstPage.length)).toEqual(firstPage);
+  expect(new Set(loaded).size).toBe(loaded.length);
+  await nextProduct.click();
   await expect(modal).toHaveCount(0);
   await expect(picker).not.toContainText("All products");
   await page.getByRole("button", { name: "Clear product filter" }).click();
