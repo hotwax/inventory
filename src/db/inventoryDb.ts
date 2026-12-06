@@ -9,9 +9,9 @@ import { inventorySchema } from "./inventorySchema";
 
 export const inventoryDb = defineAppDb({
   suffix: "InventoryDB",
-  version: 7,
+  version: 8,
   schema: mergeSchemas(
-    commonSchema.pick(["facilities", "statuses", "enums", "productStores", "productStoreFacilities", "carriers", "shipmentMethodTypes", "productStoreShipmentMethods"])
+    commonSchema.pick(["facilities", "statuses", "enums", "enumTypes", "productStores", "productStoreFacilities", "carriers", "shipmentMethodTypes", "productStoreShipmentMethods"])
       .extendEntities({ productStoreShipmentMethods: { fields: { roleTypeId: "text", fromDate: "date", thruDate: "date" } } }),
     inventorySchema,
   ),

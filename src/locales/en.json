@@ -1039,5 +1039,19 @@
   "You are about to bulk receive": "You are about to bulk receive",
   "You do not have permission to access the app.": "You do not have permission to access the app.",
   "You do not have permission to view this page.": "You do not have permission to view this page.",
-  "Your export has been queued. You can find it in Export history.": "Your export has been queued. You can find it in Export history."
+  "Your export has been queued. You can find it in Export history.": "Your export has been queued. You can find it in Export history.",
+  "Edit variance reason": "Edit variance reason",
+  "New variance reason": "New variance reason",
+  "Could not save variance reason.": "Could not save variance reason.",
+  "Manage variance reasons": "Manage variance reasons",
+  "This OMS needs the variance reason upgrade before you can manage reasons. Legacy inventory reasons remain available.": "This OMS needs the variance reason upgrade before you can manage reasons. Legacy inventory reasons remain available.",
+  "Add your first variance reason to replace the legacy inventory reasons in the picker.": "Add your first variance reason to replace the legacy inventory reasons in the picker.",
+  "Variance reasons": "Variance reasons",
+  "Delete": "Delete",
+  "Past variances will show the reason ID in place of its label. Removing the last reason brings back the legacy inventory reasons in the picker.": "Past variances will show the reason ID in place of its label. Removing the last reason brings back the legacy inventory reasons in the picker.",
+  "Past variances will show the reason ID in place of its label.": "Past variances will show the reason ID in place of its label.",
+  "Delete variance reason?": "Delete variance reason?",
+  "Could not delete variance reason.": "Could not delete variance reason.",
+  "Enter a variance reason.": "Enter a variance reason.",
+  "This variance reason is unavailable.": "This variance reason is unavailable."
 }
