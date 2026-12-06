@@ -18,16 +18,16 @@ test("review suggested replenishments and prepare a draft", async ({ page }) => 
   await filter.click();
   await expect.poll(async () => Number.parseInt(await count.innerText())).toBeGreaterThan(suggested);
   await filter.click();
-  const reason = current.locator("ion-select").filter({ has: page.locator("ion-select-option[value=\"model\"]") });
-  await reason.click();
+  const reason = current.locator(".find-filters ion-select");
+  await reason.click({ timeout: 12000 });
   await page.getByRole("radio", { name: "Below model stock", exact: true }).click();
   await expect(reason).toHaveJSProperty("value", "model");
   for(const row of await current.getByTestId("plan-opportunity").all()) {
     await expect(row).toContainText("SKUs below model stock");
   }
-  await reason.click();
+  await reason.click({ timeout: 12000 });
   await page.getByRole("radio", { name: "All opportunities", exact: true }).click();
-  await opportunity.click();
+  await opportunity.click({ timeout: 12000 });
   await expect(current.getByText("Stock across stores", { exact: true })).toBeVisible();
   await expect(current.getByText("Available stock by size", { exact: true })).toBeVisible();
   const width = await current.locator("ion-content").evaluate(async (el) => {

@@ -10,7 +10,7 @@ import { useUserStore } from "@/store/user";
 import { type ExpectedReturn, type ModelStock, type SupplyLine, type SupplyReceipt, confirmedLine, key, planningSupply } from "@/utils/planningSupply";
 import { type Balance, type Feature, type Move, type Movement, type Origin, type Variant, activeAt, localSale, planStyles } from "@/utils/transferPlanning";
 
-const { batches } = useDataDocument();
+const { batches, allRows } = useDataDocument();
 // Moqui exposes an inclusive lower bound. ProductFacility.reorderPoint has six decimal places.
 const minimumPositiveModel = "0.000001";
 
@@ -42,21 +42,26 @@ interface OrderRoute {
   orderFacilityId?: string;
 }
 
-async function readSupply(products: string[], stores: string[], models: ModelStock[], signal: AbortSignal) {
-  const readLines = (orderTypeId: string, statuses: string, itemStatuses: string) =>
-    batches<OrderSupplyRow>("InvPlanOrderSupply", "productId", products, {
-      orderTypeId, orderStatusId: statuses, orderStatusId_op: "in", itemStatusId: itemStatuses, itemStatusId_op: "in",
-    }, "orderId,orderItemSeqId", signal);
+async function readSupply(products: string[], stores: string[], models: ModelStock[], signal: AbortSignal, focused: boolean) {
+  if(!products.length || !stores.length) {return planningSupply(models, [], [], []);}
+  const readLines = (orderTypeId: string, statuses: string, itemStatuses: string) => {
+    const params = { orderTypeId, orderStatusId: statuses, orderStatusId_op: "in", itemStatusId: itemStatuses, itemStatusId_op: "in" };
+    const order = "orderId,orderItemSeqId";
+
+    return focused ? batches<OrderSupplyRow>("InvPlanOrderSupply", "productId", products, params, order, signal)
+      : allRows<OrderSupplyRow>("InvPlanOrderSupply", params, order, signal);
+  };
   const activeItems = "ITEM_APPROVED,ITEM_PENDING_FULFILL,ITEM_PENDING_RECEIPT";
   const [transfers, purchases, returns] = await Promise.all([
-    readLines("TRANSFER_ORDER", "ORDER_CREATED,ORDER_APPROVED,ORDER_HOLD", `ITEM_CREATED,${ activeItems}`),
+    readLines("TRANSFER_ORDER", "ORDER_CREATED,ORDER_APPROVED,ORDER_HOLD", `ITEM_CREATED,${activeItems}`),
     readLines("PURCHASE_ORDER", "ORDER_APPROVED,ORDER_SENT", activeItems),
-    batches<ExpectedReturn>("InvPlanReturns", "productId", products, {
-      facilityId: stores.join(","), facilityId_op: "in", headerStatusId: "RETURN_REQUESTED,RETURN_ACCEPTED", headerStatusId_op: "in",
+    batches<ExpectedReturn>("InvPlanReturns", "facilityId", stores, {
+      ...(focused && { productId: products.join(","), productId_op: "in" }), headerStatusId: "RETURN_REQUESTED,RETURN_ACCEPTED", headerStatusId_op: "in",
       returnHeaderTypeId: "CUSTOMER_RETURN",
     }, "returnId,returnItemSeqId", signal),
   ]);
-  const lines = [...transfers, ...purchases];
+  const skus = new Set(products);
+  const lines = [...transfers, ...purchases].filter((line) => skus.has(line.productId));
   const groups = await batches<OrderRoute>("InvPlanRoutes", "orderId", lines.map((l) => l.orderId), {}, "orderId,shipGroupSeqId", signal);
   const routes = new Map(groups.map((group) => [key(group.orderId, group.shipGroupSeqId), group]));
   const relevant: SupplyLine[] = [];
@@ -135,7 +140,7 @@ export function useTransferPlanReader() {
       ),
       batches<Balance>("InvPlanStock", "productId", products, scope, "productId,facilityId", signal, "productId,facilityId,qoh,atp"),
       batches<Origin>("InvPlanOrigins", "orderId", movements.flatMap((m) => m.returnId && m.orderId ? [m.orderId] : []), {}, "orderId", signal),
-      readSupply(products, ids, models, signal),
+      readSupply(products, ids, models, signal, !!focus),
     ]);
 
     return {
