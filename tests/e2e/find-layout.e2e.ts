@@ -7,6 +7,7 @@ const pages = [
   { name: "Assigned counts", path: "/assigned", fields: 5 },
   { name: "Pending review counts", path: "/pending-review", fields: 4 },
   { name: "Closed counts", path: "/closed", fields: 4 },
+  { name: "Variances", path: "/variances", fields: 5 },
 ];
 
 function desktopMisalignments(rows: Locator, requiredFields: number) {

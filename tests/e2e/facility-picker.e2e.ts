@@ -13,6 +13,7 @@ const findPages = [
   { path: "/transfers/orders", ids: ["transfer-filter-origin-select", "transfer-filter-destination-select"] },
   { path: "/transfers/inventory", ids: ["inventory-transfers-source-facility", "inventory-transfers-destination-facility"] },
   { path: "/reports", ids: ["report-facility-select"] },
+  { path: "/variances", ids: ["variance-facility"] },
   { path: "/transfers/discrepancies", ids: ["discrepancies-origin-select", "discrepancies-destination-select"] },
 ];
 

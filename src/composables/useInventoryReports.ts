@@ -13,13 +13,18 @@ interface ReportResult {
   rows: Record<string, any>[];
 }
 
+async function fetchInventoryReportRows(data: ReturnType<typeof buildDashboardPayload>) {
+  const response = await api({ url: "oms/dataDocumentView", method: "post", data });
+  if(commonUtil.hasError(response) || !Array.isArray(response.data?.entityValueList)) {throw response;}
+
+  return response.data.entityValueList;
+}
+
 function requestReport(dataDocumentId: InventoryReportId, facilityId: string) {
   const result = reactive<ReportResult>({ status: "loading", rows: [] });
   async function load() {
     try {
-      const response = await api({ url: "oms/dataDocumentView", method: "post", data: buildDashboardPayload(dataDocumentId, facilityId) });
-      if(commonUtil.hasError(response) || !Array.isArray(response.data?.entityValueList)) {throw response;}
-      result.rows = response.data.entityValueList;
+      result.rows = await fetchInventoryReportRows(buildDashboardPayload(dataDocumentId, facilityId));
       result.status = "ready";
     } catch (error) {
       result.status = "error";
@@ -64,5 +69,5 @@ export function useInventoryReports() {
     return buildInventoryDiagnosticsSummary(datasets, weekCount, facilityName);
   }
 
-  return { dashboardStatus, loadDashboard, getDiagnostics };
+  return { dashboardStatus, loadDashboard, getDiagnostics, fetchInventoryReportRows };
 }

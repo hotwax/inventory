@@ -17,6 +17,7 @@ describe("Inventory app router", () => {
     expect(paths).toContain("/pending-review/:workEffortId");
     expect(paths).toContain("/closed");
     expect(paths).toContain("/closed/:workEffortId");
+    expect(paths).toContain("/variances");
     expect(paths).toContain("/create-cycle-count");
     expect(paths).toContain("/cycle-count-bulk-upload");
     expect(paths).toContain("/export-history");

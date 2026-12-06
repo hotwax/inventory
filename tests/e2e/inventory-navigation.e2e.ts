@@ -3,17 +3,19 @@ import { test } from "./fixtures";
 
 test("the menu switches count queues and opens cache settings", async ({ page, isMobile }) => {
   await page.goto("/reports");
-  await expect(page.getByText("Open Transfer Units", { exact: true })).toBeVisible();
+  await expect(page.locator(".ion-page:not(.ion-page-hidden) ion-title").last()).toHaveText("Inventory Reports");
   for(const [link, path, marker] of [
     ["Assigned Counts", "/assigned", "assigned-list"],
     ["Pending Review", "/pending-review", "pending-review-list"],
     ["Closed Counts", "/closed", "closed-export-history-btn"],
+    ["Variances", "/variances", "variance-search"],
     ["Settings", "/settings", "db-status-card"],
   ]) {
     if(isMobile) {await page.locator(".ion-page:not(.ion-page-hidden) ion-menu-button").last().click();}
     const menu = page.locator("ion-menu").first();
     if(path === "/assigned") {
       await expect(menu.locator("ion-item-divider")).toHaveText(["Cycle Count Admin", "Transfers", "Configuration"]);
+      await expect(menu.locator("ion-menu-toggle").filter({ hasText: /^Closed Counts$/ }).locator("+ ion-menu-toggle")).toHaveText("Variances");
       await expect(menu.locator("ion-footer")).toBeVisible();
     }
     await menu.locator("ion-item").filter({ hasText: new RegExp(`^${link}$`) }).click();

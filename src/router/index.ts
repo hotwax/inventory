@@ -67,6 +67,7 @@ const routes: Array<RouteRecordRaw> = [
   { path: "/pending-review/:workEffortId", name: "PendingReviewDetail", component: PendingReviewDetail, props: true, beforeEnter: requirePermission(Actions.APP_COUNT_PENDING_REVIEW_VIEW) },
   { path: "/closed", name: "Closed", component: CycleCountFind, props: { queue: "closed" }, beforeEnter: requirePermission(Actions.APP_COUNT_CLOSED_VIEW) },
   { path: "/closed/:workEffortId", name: "ClosedDetail", component: ClosedDetail, props: true, beforeEnter: requirePermission(Actions.APP_COUNT_CLOSED_VIEW) },
+  { path: "/variances", name: "Variances", component: () => import("@/views/cycle-count/Variances.vue"), beforeEnter: requirePermission(Actions.APP_VARIANCE_VIEW) },
   { path: "/create-cycle-count", name: "CreateCycleCount", component: CreateCycleCount, beforeEnter: requirePermission(Actions.APP_COUNT_CREATE) },
   { path: "/cycle-count-bulk-upload", name: "CycleCountBulkUpload", component: CycleCountBulkUpload, beforeEnter: requirePermission(Actions.APP_COUNT_BULK_UPLOAD) },
   { path: "/export-history", name: "ExportHistory", component: ExportHistory, beforeEnter: requirePermission(Actions.APP_COUNT_EXPORT_HISTORY) },

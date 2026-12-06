@@ -1,4 +1,4 @@
-import { logger, useSolrSearch } from "@common";
+import { api, commonUtil, logger, useSolrSearch } from "@common";
 import { useProductCatalogStore } from "@/store/productCatalog";
 import { useProductStore } from "@/store/productStore";
 
@@ -104,6 +104,19 @@ export function useProductSearch() {
     );
     const grouped = resp?.data?.grouped?.productId;
     if(!grouped) {throw new Error("Missing grouped product search results");}
+    // Historical stock adjustments can refer to products absent from the search index.
+    if(!Number(grouped.ngroups) && keyword.trim()) {
+      for(const field of ["productId", "internalName"]) {
+        const response = await api({
+          url: "oms/products", method: "GET",
+          params: { [field]: keyword.trim(), isVirtual: "Y", isVirtual_not: "Y", pageIndex, pageSize, orderByField: "productId" }
+        });
+        if(commonUtil.hasError(response) || !Array.isArray(response.data)) {throw response;}
+        if(response.data.length) {
+          return { products: response.data.map(toSummary), total: Number(response.headers["x-total-count"] ?? response.data.length) };
+        }
+      }
+    }
     const products: ProductSummary[] = [];
     for(const group of grouped.groups) {
       const doc = group.doclist.docs[0];

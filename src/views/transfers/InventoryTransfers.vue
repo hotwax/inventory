@@ -29,14 +29,7 @@
           label-placement="stacked"
           @ion-change="applyFilter('orderItemSeqId', $event.detail.value || '')"
         />
-        <div class="lookup-filter">
-          <ion-button fill="outline" data-testid="inventory-transfers-product-search-btn" @click="selectProduct">
-            {{ productFilterLabel }}
-          </ion-button>
-          <ion-button v-if="filters.productId" fill="clear" :aria-label="translate('Clear product filter')" @click="applyFilter('productId', '')">
-            <ion-icon slot="icon-only" :icon="closeOutline" />
-          </ion-button>
-        </div>
+        <ProductFilterItem :product-id="filters.productId" test-id="inventory-transfers-product-search-btn" @update:product-id="applyFilter('productId', $event)" />
         <FacilityFilterItem
           data-testid="inventory-transfers-source-facility"
           :label="translate('Source facility')"
@@ -129,17 +122,16 @@ import {
   IonListHeader, IonMenuButton, IonNote, IonPage, IonProgressBar, IonSelect, IonSelectOption, IonTitle, IonToolbar,
   alertController, modalController, onIonViewWillEnter,
 } from "@ionic/vue";
-import { addOutline, closeOutline, swapHorizontalOutline } from "ionicons/icons";
+import { addOutline, swapHorizontalOutline } from "ionicons/icons";
 import { DateTime } from "luxon";
-import { computed, ref } from "vue";
+import { computed } from "vue";
 import Actions from "@/authorization/actions";
 import FacilityFilterItem from "@/components/FacilityFilterItem.vue";
 import FindFilterCard from "@/components/FindFilterCard.vue";
 import InventoryTransferModal from "@/components/InventoryTransferModal.vue";
 import InventoryTransferOrderLookupModal from "@/components/InventoryTransferOrderLookupModal.vue";
-import ProductSearchModal from "@/components/ProductSearchModal.vue";
+import ProductFilterItem from "@/components/ProductFilterItem.vue";
 import { useInventoryFacilities } from "@/composables/useInventoryFacilities";
-import type { ProductSummary } from "@/composables/useProductSearch";
 import { type InventoryTransferFilters, useInventoryTransferStore } from "@/store/inventoryTransfer";
 import { useProductCatalogStore } from "@/store/productCatalog";
 import { useUserStore } from "@/store/user";
@@ -150,15 +142,6 @@ const productCache = useProductCatalogStore();
 const userStore = useUserStore();
 const transfers = computed(() => transferStore.transfers);
 const filters = computed(() => transferStore.filters);
-const pickedProduct = ref<ProductSummary>();
-const productFilterLabel = computed(() => {
-  const id = filters.value.productId;
-  if(!id) {return translate("Search products");}
-  const product = pickedProduct.value?.productId === id ? pickedProduct.value : productCache.getProduct(id);
-  const name = product.parentProductName || product.productName;
-
-  return [name, product.sku || product.internalName || id].filter(Boolean).join(" · ");
-});
 const { facilities } = useInventoryFacilities();
 const canManage = computed(() => userStore.hasPermission(Actions.APP_INVENTORY_TRANSFER_MANAGE));
 const statuses = [
@@ -197,19 +180,6 @@ async function loadMore(event: any) {
 async function resetFilters() {
   transferStore.resetFilters();
   await loadTransfers();
-}
-
-async function selectProduct() {
-  const modal = await modalController.create({
-    component: ProductSearchModal,
-    componentProps: { singleSelect: true },
-  });
-  await modal.present();
-  const { data, role } = await modal.onWillDismiss();
-  if(role === "confirm" && data?.product?.productId) {
-    pickedProduct.value = data.product;
-    await applyFilter("productId", data.product.productId);
-  }
 }
 
 async function selectOrder() {

@@ -75,6 +75,67 @@ test("a dashboard stage opens transfer orders with the matching status", async (
   await expect(page.getByTestId("transfer-filter-status-select")).toHaveJSProperty("value", "ORDER_CREATED");
 });
 
+test("variances can be found by a store's adjustment reference", async ({ page }) => {
+  await page.goto("/variances");
+  const references = page.getByTestId("variance-list").locator(".list-item > ion-label:first-child p");
+  await expect(references.first()).toBeVisible({ timeout: 40_000 });
+  const reference = (await references.first().innerText()).split(" · ")[1];
+  expect(reference).toBeTruthy();
+  const search = page.getByPlaceholder("Search by adjustment reference");
+  await search.fill("NO-SUCH-QA-VARIANCE");
+  await search.press("Enter");
+  await expect(page.getByTestId("variance-empty")).toBeVisible();
+  await search.fill(reference);
+  await search.press("Enter");
+  await expect(references.first()).toHaveText(`Reference · ${ reference}`);
+  expect(await references.allTextContents()).toEqual(Array(await references.count()).fill(`Reference · ${ reference}`));
+});
+
+test("variances combine the selected SKU, facility, reason and date range", async ({ page }) => {
+  const firstPage = page.waitForResponse(response => {
+    if(!response.ok()) {return false;}
+    const request = response.request();
+
+    return response.url().includes("/oms/inventoryVariances") ||
+      (response.url().endsWith("/oms/dataDocumentView") && request.postDataJSON()?.dataDocumentId === "InvReportRecordedVariances");
+  });
+  await page.goto("/variances");
+  const payload = await (await firstPage).json();
+  const record = (payload.entityValueList || payload).find((line: Record<string, string>) =>
+    line.sku && line.productId && line.facilityId && line.reasonEnumId);
+  expect(record, "The OMS has a posted variance with a current reason").toBeTruthy();
+
+  const search = page.getByPlaceholder("Search by adjustment reference");
+  await search.fill(record.physicalInventoryId);
+  await search.press("Enter");
+  await page.getByTestId("variance-product").click();
+  const modal = page.locator("ion-modal").last();
+  await modal.getByPlaceholder("Product name, SKU, or product ID").fill(record.productId);
+  await modal.locator("ion-item").filter({ hasText: record.sku }).first().click();
+  await page.getByTestId("variance-facility").click();
+  await modal.getByPlaceholder("Search facilities").fill(record.facilityId);
+  await modal.getByTestId(`facility-filter-radio-${ record.facilityId}`).click();
+  await modal.getByRole("button", { name: "Apply", exact: true }).click();
+  const reason = page.getByTestId("variance-reason");
+  const reasonName = (await reason.locator("ion-select-option").evaluateAll((options, id) =>
+    options.find(option => "value" in option && option.value === id)?.textContent, record.reasonEnumId))?.trim();
+  expect(reasonName).toBeTruthy();
+  await reason.click();
+  await page.getByRole("radio", { name: reasonName, exact: true }).click();
+
+  const from = page.getByTestId("variance-from").locator("input");
+  const through = page.getByTestId("variance-through").locator("input");
+  await from.fill("2000-01-01");
+  await through.fill("2099-12-31");
+  await through.blur();
+  const match = page.getByTestId("variance-list").locator(".list-item").filter({ hasText: record.sku });
+  await expect(match.first()).toContainText(record.physicalInventoryId);
+  await expect(match.first()).toContainText(reasonName!);
+  await from.fill("2099-12-30");
+  await from.blur();
+  await expect(page.getByTestId("variance-empty")).toBeVisible();
+});
+
 test("inventory transfer product search selects a real SKU and clears it", async ({ page }) => {
   await page.goto("/transfers/inventory");
   const picker = page.getByTestId("inventory-transfers-product-search-btn");

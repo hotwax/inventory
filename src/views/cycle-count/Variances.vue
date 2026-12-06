@@ -1,0 +1,165 @@
+<template>
+  <ion-page>
+    <ion-header>
+      <ion-toolbar>
+        <ion-menu-button slot="start" />
+        <ion-title>{{ translate("Variances") }}</ion-title>
+      </ion-toolbar>
+    </ion-header>
+    <ion-content>
+      <FindFilterCard
+        :model-value="filters.physicalInventoryId"
+        :placeholder="translate('Search by adjustment reference')"
+        search-test-id="variance-search"
+        @search="setFilter('physicalInventoryId', $event)"
+        @clear="clear"
+      >
+        <ProductFilterItem :product-id="filters.productId" test-id="variance-product" @update:product-id="setFilter('productId', $event)" />
+        <FacilityFilterItem :facilities="facilities" :facility-id="filters.facilityId" data-testid="variance-facility" @update:facility-id="setFilter('facilityId', $event)" />
+        <ion-select
+          :value="filters.reasonEnumId"
+          :label="translate('Reason')"
+          fill="outline"
+          label-placement="stacked"
+          interface="popover"
+          data-testid="variance-reason"
+          @ion-change="setFilter('reasonEnumId', $event.detail.value)"
+        >
+          <ion-select-option value="">
+            {{ translate("All") }}
+          </ion-select-option>
+          <ion-select-option v-for="[id, label] in reasons" :key="id" :value="id">
+            {{ label }}
+          </ion-select-option>
+        </ion-select>
+        <ion-input
+          type="date"
+          :label="translate('From date')"
+          label-placement="stacked"
+          fill="outline"
+          :value="filters.createdStamp_from"
+          :max="filters.createdStamp_thru || undefined"
+          data-testid="variance-from"
+          @ion-change="setFilter('createdStamp_from', String($event.detail.value || ''))"
+        />
+        <ion-input
+          type="date"
+          :label="translate('Through date')"
+          label-placement="stacked"
+          fill="outline"
+          :value="filters.createdStamp_thru"
+          :min="filters.createdStamp_from || undefined"
+          data-testid="variance-through"
+          @ion-change="setFilter('createdStamp_thru', String($event.detail.value || ''))"
+        />
+      </FindFilterCard>
+
+      <p v-if="legacyReasonFilter" class="ion-padding-horizontal">
+        {{ translate("On this OMS, use the adjustment reference to find older variances that used a legacy reason code.") }}
+      </p>
+      <ion-progress-bar v-if="loading" type="indeterminate" data-testid="variance-loading" />
+      <ion-list v-if="rows.length" class="find-results variance-results" data-testid="variance-list">
+        <div v-for="row in rows" :key="row.physicalInventoryId + '/' + row.inventoryItemId" class="list-item">
+          <ion-label>
+            {{ row.sku || row.productId || row.inventoryItemId }}
+            <p>{{ translate("Reference") }} · {{ row.physicalInventoryId }}</p>
+          </ion-label>
+          <ion-label>{{ seed.facilityName(row.facilityId) || '—' }}<p>{{ translate("Facility") }}</p></ion-label>
+          <ion-label>{{ reasonLabel(row.reasonEnumId || row.varianceReasonId) }}<p>{{ translate("Reason") }}</p></ion-label>
+          <ion-label>{{ signedUnits(row.quantityOnHandVar) }}<p>{{ translate("Quantity change") }}</p></ion-label>
+          <ion-label class="metadata">
+            {{ commonUtil.formatDateTimeValue(row.createdStamp) || '—' }}<p>{{ row.changeByUserLoginId || '—' }}</p>
+          </ion-label>
+        </div>
+      </ion-list>
+      <div v-if="failure" class="ion-padding ion-text-center" role="alert" data-testid="variance-error">
+        <p>{{ failure === "missing" ? translate("Variances are not configured on this OMS.") : translate("Could not load variances from this OMS.") }}</p>
+        <ion-button fill="outline" data-testid="variance-retry" @click="retry">
+          {{ translate("Retry") }}
+        </ion-button>
+      </div>
+      <p v-else-if="invalidDates" class="ion-padding ion-text-center" role="alert">
+        {{ translate("From date must be on or before through date.") }}
+      </p>
+      <p v-else-if="!loading && !rows.length" class="ion-padding ion-text-center" data-testid="variance-empty">
+        {{ translate("No matching variances") }}
+      </p>
+      <ion-infinite-scroll v-if="hasMore && !failure" @ion-infinite="loadMore">
+        <ion-infinite-scroll-content />
+      </ion-infinite-scroll>
+    </ion-content>
+  </ion-page>
+</template>
+
+<script setup lang="ts">
+import { commonUtil, logger, translate } from "@common";
+import { useSeedData } from "@common/db";
+import type { InfiniteScrollCustomEvent } from "@ionic/vue";
+import { IonButton, IonContent, IonHeader, IonInfiniteScroll, IonInfiniteScrollContent, IonInput, IonLabel, IonList, IonMenuButton, IonPage, IonProgressBar, IonSelect, IonSelectOption, IonTitle, IonToolbar, onIonViewWillEnter } from "@ionic/vue";
+import { computed, ref } from "vue";
+import FacilityFilterItem from "@/components/FacilityFilterItem.vue";
+import FindFilterCard from "@/components/FindFilterCard.vue";
+import ProductFilterItem from "@/components/ProductFilterItem.vue";
+import { useInventory } from "@/composables/useInventory";
+import { useInventoryFacilities } from "@/composables/useInventoryFacilities";
+import { useVarianceFind } from "@/composables/useVarianceFind";
+
+const { rows, filters, failure, loading, hasMore, invalidDates, legacyReasonFilter, load, setFilter, clear, retry } = useVarianceFind();
+const { facilities } = useInventoryFacilities();
+const seed = useSeedData();
+const { fetchInventoryReasonEnums } = useInventory();
+const reasonLabels = ref(new Map<string, string>());
+const reasons = computed(() => {
+  const options = new Map(reasonLabels.value);
+  for(const id of [filters.value.reasonEnumId, ...rows.value.map(row => row.reasonEnumId || row.varianceReasonId)]) {
+    if(id && !options.has(id)) {options.set(id, id);}
+  }
+
+  return [...options].sort((a, b) => a[1].localeCompare(b[1]));
+});
+
+onIonViewWillEnter(() => {
+  void load(false, true);
+  if(!reasonLabels.value.size) {
+    void fetchInventoryReasonEnums().then(enums => {
+      reasonLabels.value = new Map(enums.map(item => [item.enumId, item.description || item.enumId]));
+    }).catch(error => logger.error("Could not load inventory reason labels", error));
+  }
+});
+
+function reasonLabel(id?: string) {
+  return id ? reasonLabels.value.get(id) || id : "—";
+}
+
+function signedUnits(quantity?: number) {
+  if(quantity == null) {return "—";}
+
+  return quantity > 0 ? `+${quantity}` : String(quantity);
+}
+
+async function loadMore(event: InfiniteScrollCustomEvent) {
+  await load(true);
+  await event.target.complete();
+}
+</script>
+
+<style scoped>
+.variance-results .list-item {
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+}
+.variance-results .list-item > ion-label {
+  display: block;
+  overflow-wrap: anywhere;
+  white-space: normal;
+}
+.variance-results .metadata {
+  grid-column: 1 / -1;
+  text-align: end;
+}
+@container (min-width: 48rem) {
+  .variance-results .list-item {
+    grid-template-columns: minmax(0, 1.4fr) minmax(0, 1fr) minmax(0, 1.1fr) minmax(0, .7fr) minmax(0, 1.4fr);
+  }
+  .variance-results .metadata { grid-column: auto; }
+}
+</style>
