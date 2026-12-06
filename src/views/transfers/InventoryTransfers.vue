@@ -17,7 +17,7 @@
         <div class="lookup-filter">
           <ion-item lines="none" button detail @click="selectOrder">
             <ion-label>
-              {{ translate('Order ID') }}
+              {{ translate('Sales order') }}
               <p>{{ filters.orderId || translate('All orders') }}</p>
             </ion-label>
           </ion-item>

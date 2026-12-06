@@ -170,7 +170,7 @@ test("mis-shipped receipts open the order reported by the OMS", async ({ page, i
 
 test("the order picker filters inventory transfers using the selected sales order", async ({ page }) => {
   await page.goto("/transfers/inventory");
-  const picker = page.getByRole("button", { name: /Order ID.*All orders/i });
+  const picker = page.getByRole("button", { name: /Sales order.*All orders/i });
   await picker.click();
   const dialog = page.locator("ion-modal").filter({ has: page.getByPlaceholder("Search sales orders") });
   const search = dialog.getByPlaceholder("Search sales orders");
@@ -179,7 +179,7 @@ test("the order picker filters inventory transfers using the selected sales orde
   const order = dialog.locator("ion-list ion-item").first();
   const id = (await order.locator("p").innerText()).trim();
   await order.click();
-  await expect(page.getByRole("button", { name: new RegExp(`Order ID.*${id}`) })).toBeVisible();
+  await expect(page.getByRole("button", { name: new RegExp(`Sales order.*${id}`) })).toBeVisible();
   await page.getByRole("button", { name: "Clear order filter" }).click();
   await expect(picker).toBeVisible();
 });
