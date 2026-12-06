@@ -51,7 +51,10 @@ export function useVarianceReasons() {
     const description = label.trim();
     if(!description) {throw new Error(translate("Enter a variance reason."));}
 
-    return id ? write("put", id, { description }) : write("post", undefined, { enumTypeId: reasonType, description });
+    // Company displays enumName, while Inventory uses description for its pickers.
+    const fields = { enumName: description, description };
+
+    return id ? write("put", id, fields) : write("post", undefined, { enumTypeId: reasonType, ...fields });
   }
   const deleteReason = (id: string) => write("delete", id);
 
