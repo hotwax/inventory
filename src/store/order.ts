@@ -199,46 +199,6 @@ export const useOrderStore = defineStore("order", {
     uploadTransferOrders(payload: any): Promise<any> {
       return api({ url: "admin/uploadDataManagerFile", method: "post", ...payload });
     },
-    async fetchReceiptDiscrepancies(category: string, origin: string, destination: string, pageIndex: number) {
-      const misShipped = category === "TransferOrderMisshipped";
-      const response = await api({
-        url: "oms/dataDocumentView",
-        method: "POST",
-        data: {
-          dataDocumentId: "InvReportReceivingDiscrepancy",
-          customParametersMap: {
-            orderTypeId: "TRANSFER_ORDER",
-            orderItemSeqId_op: "empty",
-            ...(misShipped ? { shipmentId_op: "empty" } : { orderItemSeqId_not: "Y" }),
-            ...(destination ? { facilityId: destination } : {}),
-            orderByField: "-datetimeReceived,receiptId",
-            pageIndex,
-            pageSize,
-          },
-        },
-      });
-      if(commonUtil.hasError(response) || !Array.isArray(response.data?.entityValueList)) {throw new Error("Failed to load receipts");}
-      const receipts: any[] = response.data.entityValueList;
-      const matching = receipts.map(receipt => ({
-        ...receipt, varianceQuantity: Number(receipt.quantityAccepted || 0) - Number(receipt.orderedQuantity || 0),
-      })).filter(line => misShipped || (category === "TransferOrderOverReceived" ? line.varianceQuantity > 0 : line.varianceQuantity < 0));
-      if(!matching.length) {return { rows: [], hasMore: receipts.length === pageSize };}
-      // Receipts identify the destination. The transfer ship group owns the origin.
-      const ids = [...new Set(matching.map(line => line.orderId))];
-      const orders = await api({
-        url: "oms/orders", method: "GET", params: { orderId: ids.join(","), orderId_op: "in", pageSize: ids.length },
-      });
-      if(commonUtil.hasError(orders) || !Array.isArray(orders.data)) {throw new Error("Failed to load receipt orders");}
-      const groups = new Map<string, any[]>(orders.data.map((order: any) => [order.orderId, order.shipGroups || []]));
-      const rows = matching.map(line => {
-        const shipGroups = groups.get(line.orderId) || [];
-        const shipGroup = shipGroups.find(group => group.orderFacilityId === line.facilityId);
-
-        return { ...line, originFacilityId: shipGroup?.facilityId };
-      }).filter(line => !origin || line.originFacilityId === origin);
-
-      return { rows, hasMore: receipts.length === pageSize };
-    },
     async findTransferOrders(append = false) {
       if(append && (this.isFetching || !this.hasMoreOrders)) {return;}
       // A new search owns a fresh result list. A late page must never append to its replacement.

@@ -1,0 +1,85 @@
+<?xml version='1.0' encoding='utf-8'?>
+<entity-facade-xml type="ext-seed">
+    <dataDocuments dataDocumentId="InvOpsCountDecisions" documentName="Finalized cycle count lines" documentTitle="Finalized cycle count lines" primaryEntityName="co.hotwax.warehouse.InventoryVarDcsnRsn">
+        <fields fieldSeqId="01" fieldPath="workEffortId" fieldNameAlias="workEffortId" sequenceNum="1" />
+        <fields fieldSeqId="02" fieldPath="facilityId" fieldNameAlias="facilityId" sequenceNum="2" />
+        <fields fieldSeqId="03" fieldPath="productId" fieldNameAlias="productId" sequenceNum="3" />
+        <fields fieldSeqId="04" fieldPath="countedQuantity" fieldNameAlias="countedQuantity" sequenceNum="4" />
+        <fields fieldSeqId="05" fieldPath="systemQuantity" fieldNameAlias="systemQuantity" sequenceNum="5" />
+        <fields fieldSeqId="06" fieldPath="org.apache.ofbiz.workeffort.workeffort.WorkEffort:actualCompletionDate" fieldNameAlias="closedAt" sequenceNum="6" />
+        <fields fieldSeqId="07" fieldPath="org.apache.ofbiz.workeffort.workeffort.WorkEffort:statusId" fieldNameAlias="countStatus" sequenceNum="7" />
+        <fields fieldSeqId="08" fieldPath="org.apache.ofbiz.workeffort.workeffort.WorkEffort:workEffortTypeId" fieldNameAlias="effortType" sequenceNum="8" />
+        <fields fieldSeqId="09" fieldPath="productId" fieldNameAlias="lineCount" functionName="count" sequenceNum="9" />
+        <conditions conditionSeqId="01" fieldNameAlias="countStatus" fieldValue="CYCLE_CNT_CLOSED" />
+        <conditions conditionSeqId="02" fieldNameAlias="effortType" fieldValue="CYCLE_COUNT_RUN" />
+    </dataDocuments>
+    <dataDocuments dataDocumentId="InvOpsCountDue" documentName="Cycle count deadlines" documentTitle="Cycle count deadlines" primaryEntityName="org.apache.ofbiz.workeffort.workeffort.WorkEffort">
+        <fields fieldSeqId="01" fieldPath="workEffortId" fieldNameAlias="workEffortId" sequenceNum="1" />
+        <fields fieldSeqId="02" fieldPath="facilityId" fieldNameAlias="facilityId" sequenceNum="2" />
+        <fields fieldSeqId="03" fieldPath="statusId" fieldNameAlias="statusId" sequenceNum="3" />
+        <fields fieldSeqId="04" fieldPath="workEffortTypeId" fieldNameAlias="workEffortTypeId" sequenceNum="4" />
+        <fields fieldSeqId="05" fieldPath="estimatedCompletionDate" fieldNameAlias="dueAt" sequenceNum="5" />
+        <fields fieldSeqId="06" fieldPath="actualCompletionDate" fieldNameAlias="closedAt" sequenceNum="6" />
+        <conditions conditionSeqId="01" fieldNameAlias="workEffortTypeId" fieldValue="CYCLE_COUNT_RUN" />
+    </dataDocuments>
+    <dataDocuments dataDocumentId="InvOpsTransferStages" documentName="Open transfer order items" documentTitle="Open transfer order items" primaryEntityName="org.apache.ofbiz.order.order.OrderItem">
+        <fields fieldSeqId="01" fieldPath="orderId" fieldNameAlias="orderId" sequenceNum="1" />
+        <fields fieldSeqId="02" fieldPath="orderItemSeqId" fieldNameAlias="orderItemSeqId" sequenceNum="2" />
+        <fields fieldSeqId="03" fieldPath="statusId" fieldNameAlias="itemStatus" sequenceNum="3" />
+        <fields fieldSeqId="04" fieldPath="org.apache.ofbiz.order.order.OrderHeader:orderDate" fieldNameAlias="orderDate" sequenceNum="4" />
+        <fields fieldSeqId="05" fieldPath="org.apache.ofbiz.order.order.OrderHeader:orderName" fieldNameAlias="orderName" sequenceNum="5" />
+        <fields fieldSeqId="06" fieldPath="org.apache.ofbiz.order.order.OrderHeader:statusFlowId" fieldNameAlias="statusFlowId" sequenceNum="6" />
+        <fields fieldSeqId="07" fieldPath="org.apache.ofbiz.order.order.OrderHeader:productStoreId" fieldNameAlias="productStoreId" sequenceNum="7" />
+        <fields fieldSeqId="08" fieldPath="org.apache.ofbiz.order.order.OrderHeader:orderTypeId" fieldNameAlias="orderTypeId" sequenceNum="8" />
+        <fields fieldSeqId="09" fieldPath="org.apache.ofbiz.order.order.OrderHeader:statusId" fieldNameAlias="orderStatus" sequenceNum="9" />
+        <conditions conditionSeqId="01" fieldNameAlias="orderTypeId" fieldValue="TRANSFER_ORDER" />
+    </dataDocuments>
+    <dataDocuments dataDocumentId="InvOpsTransferDispatch" documentName="Transfer shipment status history" documentTitle="Transfer shipment status history" primaryEntityName="org.apache.ofbiz.shipment.shipment.ShipmentStatus">
+        <fields fieldSeqId="01" fieldPath="shipmentStatusId" fieldNameAlias="shipmentStatusId" sequenceNum="1" />
+        <fields fieldSeqId="02" fieldPath="statusDate" fieldNameAlias="statusDate" sequenceNum="2" />
+        <fields fieldSeqId="03" fieldPath="statusId" fieldNameAlias="statusId" sequenceNum="3" />
+        <fields fieldSeqId="04" fieldPath="shipmentId" fieldNameAlias="shipmentId" sequenceNum="4" />
+        <fields fieldSeqId="05" fieldPath="org.apache.ofbiz.shipment.shipment.Shipment:primaryOrderId" fieldNameAlias="orderId" sequenceNum="5" />
+        <fields fieldSeqId="06" fieldPath="org.apache.ofbiz.shipment.shipment.Shipment:shipmentTypeId" fieldNameAlias="shipmentTypeId" sequenceNum="6" />
+        <fields fieldSeqId="07" fieldPath="org.apache.ofbiz.shipment.shipment.Shipment:Primary#org.apache.ofbiz.order.order.OrderHeader:productStoreId" fieldNameAlias="productStoreId" sequenceNum="7" />
+        <fields fieldSeqId="08" fieldPath="org.apache.ofbiz.shipment.shipment.Shipment:Primary#org.apache.ofbiz.order.order.OrderHeader:orderTypeId" fieldNameAlias="orderTypeId" sequenceNum="8" />
+        <fields fieldSeqId="09" fieldPath="org.apache.ofbiz.shipment.shipment.Shipment:Primary#org.apache.ofbiz.order.order.OrderHeader:statusFlowId" fieldNameAlias="statusFlowId" sequenceNum="9" />
+        <conditions conditionSeqId="01" fieldNameAlias="orderTypeId" fieldValue="TRANSFER_ORDER" />
+    </dataDocuments>
+    <dataDocuments dataDocumentId="InvOpsTransferShipped" documentName="Transfer shipment allocations" documentTitle="Transfer shipment allocations" primaryEntityName="org.apache.ofbiz.order.order.OrderShipment">
+        <fields fieldSeqId="01" fieldPath="orderId" fieldNameAlias="orderId" sequenceNum="1" />
+        <fields fieldSeqId="02" fieldPath="orderItemSeqId" fieldNameAlias="orderItemSeqId" sequenceNum="2" />
+        <fields fieldSeqId="03" fieldPath="shipGroupSeqId" fieldNameAlias="shipGroupSeqId" sequenceNum="3" />
+        <fields fieldSeqId="04" fieldPath="shipmentId" fieldNameAlias="shipmentId" sequenceNum="4" />
+        <fields fieldSeqId="05" fieldPath="shipmentItemSeqId" fieldNameAlias="shipmentItemSeqId" sequenceNum="5" />
+        <fields fieldSeqId="06" fieldPath="quantity" fieldNameAlias="quantity" sequenceNum="6" />
+        <fields fieldSeqId="07" fieldPath="org.apache.ofbiz.shipment.shipment.Shipment:originFacilityId" fieldNameAlias="originFacilityId" sequenceNum="7" />
+        <fields fieldSeqId="08" fieldPath="org.apache.ofbiz.shipment.shipment.Shipment:destinationFacilityId" fieldNameAlias="destinationFacilityId" sequenceNum="8" />
+        <fields fieldSeqId="09" fieldPath="org.apache.ofbiz.shipment.shipment.Shipment:shipmentTypeId" fieldNameAlias="shipmentTypeId" sequenceNum="9" />
+        <fields fieldSeqId="10" fieldPath="org.apache.ofbiz.shipment.shipment.Shipment:externalId" fieldNameAlias="externalId" sequenceNum="10" />
+        <fields fieldSeqId="11" fieldPath="org.apache.ofbiz.shipment.shipment.Shipment:statusId" fieldNameAlias="shipmentStatus" sequenceNum="11" />
+        <fields fieldSeqId="12" fieldPath="org.apache.ofbiz.order.order.OrderItem:statusId" fieldNameAlias="itemStatus" sequenceNum="12" />
+        <fields fieldSeqId="13" fieldPath="org.apache.ofbiz.shipment.shipment.ShipmentItem:productId" fieldNameAlias="productId" sequenceNum="13" />
+        <fields fieldSeqId="14" fieldPath="org.apache.ofbiz.order.order.OrderHeader:orderTypeId" fieldNameAlias="orderTypeId" sequenceNum="14" />
+        <fields fieldSeqId="15" fieldPath="org.apache.ofbiz.order.order.OrderHeader:statusFlowId" fieldNameAlias="statusFlowId" sequenceNum="15" />
+        <fields fieldSeqId="16" fieldPath="org.apache.ofbiz.order.order.OrderHeader:productStoreId" fieldNameAlias="productStoreId" sequenceNum="16" />
+        <fields fieldSeqId="17" fieldPath="org.apache.ofbiz.order.order.OrderHeader:orderName" fieldNameAlias="orderName" sequenceNum="17" />
+        <conditions conditionSeqId="01" fieldNameAlias="orderTypeId" fieldValue="TRANSFER_ORDER" />
+    </dataDocuments>
+    <dataDocuments dataDocumentId="InvOpsTransferReceipts" documentName="Transfer receipt events" documentTitle="Transfer receipt events" primaryEntityName="org.apache.ofbiz.shipment.receipt.ShipmentReceipt">
+        <fields fieldSeqId="01" fieldPath="receiptId" fieldNameAlias="receiptId" sequenceNum="1" />
+        <fields fieldSeqId="02" fieldPath="orderId" fieldNameAlias="orderId" sequenceNum="2" />
+        <fields fieldSeqId="03" fieldPath="orderItemSeqId" fieldNameAlias="orderItemSeqId" sequenceNum="3" />
+        <fields fieldSeqId="04" fieldPath="shipmentId" fieldNameAlias="shipmentId" sequenceNum="4" />
+        <fields fieldSeqId="05" fieldPath="shipmentItemSeqId" fieldNameAlias="shipmentItemSeqId" sequenceNum="5" />
+        <fields fieldSeqId="06" fieldPath="productId" fieldNameAlias="productId" sequenceNum="6" />
+        <fields fieldSeqId="07" fieldPath="datetimeReceived" fieldNameAlias="datetimeReceived" sequenceNum="7" />
+        <fields fieldSeqId="08" fieldPath="quantityAccepted" fieldNameAlias="quantityAccepted" sequenceNum="8" />
+        <fields fieldSeqId="09" fieldPath="quantityRejected" fieldNameAlias="quantityRejected" sequenceNum="9" />
+        <fields fieldSeqId="10" fieldPath="rejectionId" fieldNameAlias="rejectionId" sequenceNum="10" />
+        <fields fieldSeqId="11" fieldPath="org.apache.ofbiz.order.order.OrderHeader:orderTypeId" fieldNameAlias="orderTypeId" sequenceNum="11" />
+        <fields fieldSeqId="12" fieldPath="org.apache.ofbiz.order.order.OrderHeader:statusFlowId" fieldNameAlias="statusFlowId" sequenceNum="12" />
+        <fields fieldSeqId="13" fieldPath="org.apache.ofbiz.order.order.OrderHeader:productStoreId" fieldNameAlias="productStoreId" sequenceNum="13" />
+        <fields fieldSeqId="14" fieldPath="org.apache.ofbiz.product.inventory.InventoryItem:facilityId" fieldNameAlias="facilityId" sequenceNum="14" />
+    </dataDocuments>
+</entity-facade-xml>

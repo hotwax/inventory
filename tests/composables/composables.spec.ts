@@ -1,6 +1,5 @@
-import { beforeEach, describe, expect, it, vi } from "vitest";
+import { describe, expect, it, vi } from "vitest";
 import { useInventoryCountRun } from "@/composables/useInventoryCountRun";
-import { useTransferDashboard } from "@/composables/useTransferDashboard";
 import { useTransferItemBatch } from "@/composables/useTransferItemBatch";
 import { refreshAfterMutation } from "@/db/appDbSync";
 
@@ -16,28 +15,6 @@ vi.mock("@common", () => ({
   translate: (k: string) => k,
   logger: { info: vi.fn(), warn: vi.fn(), error: vi.fn() },
 }));
-
-describe("useTransferDashboard composable", () => {
-  beforeEach(() => {
-    mockApi.mockReset();
-  });
-
-  it("queries TransferDashOpenOrders and TransferDashInTransit DataDocuments", async () => {
-    mockApi.mockResolvedValue({
-      status: 200,
-      data: {
-        entityValueList: [
-          { itemStatusId: "ITEM_CREATED", orderCount: "3", originFacilityId: "43", oldestOrderDate: Date.now() - 86400000, oldestShippedDate: Date.now() - 10 * 86400000 },
-        ],
-      },
-    });
-
-    const dash = useTransferDashboard();
-    await dash.refresh("");
-    const approval = dash.stages.value.find((s) => s.id === "approval");
-    expect(approval?.count).toBe(3);
-  });
-});
 
 describe("submitting count review batches", () => {
   it("refreshes accepted decisions even if a later batch fails", async () => {

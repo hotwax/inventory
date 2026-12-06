@@ -1,7 +1,9 @@
 import { commonUtil, logger, translate } from "@common";
+import { DateTime } from "luxon";
 import { computed, reactive, ref } from "vue";
-import { useInventoryReports } from "@/composables/useInventoryReports";
+import { useDataDocument } from "@/composables/useDataDocument";
 import { type UserLogin, useUserLoginSearch } from "@/composables/useUserLoginSearch";
+import { useUserStore } from "@/store/user";
 
 export interface Variance {
   inventoryItemId: string;
@@ -43,9 +45,11 @@ function initialFilters() {
 }
 
 export function useVarianceFind() {
+  const { reportPage } = useDataDocument();
   const { loginsForParties } = useUserLoginSearch();
-  const { fetchInventoryReportRows } = useInventoryReports();
   const filters = ref(initialFilters());
+  const user = useUserStore();
+  const reportDrill = ref(false);
   const sort = ref<keyof typeof sortOptions>("newest");
   const rows = ref<Variance[]>([]);
   const loading = ref(false);
@@ -54,7 +58,7 @@ export function useVarianceFind() {
   const hasMore = ref(false);
   const invalidDates = computed(() => Boolean(filters.value.createdStamp_thru && filters.value.createdStamp_from > filters.value.createdStamp_thru));
   const pageSize = Number(import.meta.env.VITE_VIEW_SIZE) || 20;
-  type Source = { params: Record<string, string>; nextPage: number; pending: Variance[]; done: boolean };
+  type Source = { params: Record<string, string | number>; nextPage: number; pending: Variance[]; done: boolean };
   let sources: Source[] = [];
   let generation = 0;
   let selectedPartyId: string | undefined;
@@ -86,20 +90,31 @@ export function useVarianceFind() {
   }
 
   async function querySources(): Promise<Source[]> {
-    const { userLoginId, ...filtersByField } = filters.value;
-    const params = Object.fromEntries(Object.entries(filtersByField).filter(([, value]) => value));
-    const source = (extra: Record<string, string> = {}): Source => ({ params: { ...params, ...extra }, nextPage: 0, pending: [], done: false });
-    if(!userLoginId) {return [source()];}
-
-    const result = [source({ changeByUserLoginId: userLoginId })];
-    // Older lines have only the header party. Include those only when it identifies this login uniquely.
-    const partyId = selectedPartyId;
-    if(partyId) {
-      await resolvePartyLogins([partyId]);
-      if(partyLogins.get(partyId) === userLoginId) {result.push(source({ adjustmentPartyId: partyId, changeByUserLoginId_op: "empty" }));}
+    const { userLoginId, reasonEnumId, createdStamp_from: from, createdStamp_thru: through, ...rest } = filters.value;
+    const params: Record<string,string | number> = Object.fromEntries(Object.entries(rest).filter(([, value]) => value));
+    const zone = user.current.userTimeZone || undefined;
+    if(from) {params.createdStamp_from = reportDrill.value ? DateTime.fromISO(from, { zone }).startOf("day").toMillis() : from;}
+    if(through) {params.createdStamp_thru = reportDrill.value ? DateTime.fromISO(through, { zone }).endOf("day").toMillis() : through;}
+    let reasons: Record<string, string>[] = reasonEnumId ? [{ reasonEnumId }] : [{}];
+    if(reportDrill.value) {
+      Object.assign(params, { quantityOnHandVar: "0", quantityOnHandVar_not: "Y" });
+      if(reasonEnumId === "__unrecorded__") {
+        reasons = [{ reasonEnumId_op: "empty", varianceReasonId_op: "empty" }];
+      } else if(reasonEnumId) {
+        reasons.push({ reasonEnumId_op: "empty", varianceReasonId: reasonEnumId });
+      }
+    }
+    const users: Record<string, string>[] = userLoginId ? [{ changeByUserLoginId: userLoginId }] : [{}];
+    if(userLoginId && selectedPartyId) {
+      await resolvePartyLogins([selectedPartyId]);
+      if(partyLogins.get(selectedPartyId) === userLoginId) {
+        users.push({ adjustmentPartyId: selectedPartyId, changeByUserLoginId_op: "empty" });
+      }
     }
 
-    return result;
+    return reasons.flatMap(reason => users.map(login => ({
+      params: { ...params, ...reason, ...login }, nextPage: 0, pending: [], done: false
+    })));
   }
 
   async function load(append = false, keepRows = false) {
@@ -121,7 +136,7 @@ export function useVarianceFind() {
       // Each disjoint query must supply a full candidate page before choosing the next rows globally.
       const pages = await Promise.all(current.map(async source => {
         if(source.done || source.pending.length >= pageSize) {return source;}
-        const batch: Variance[] = await fetchInventoryReportRows({
+        const batch: Variance[] = await reportPage<Variance>({
           dataDocumentId: "InvReportRecordedVariances", pageIndex: source.nextPage, pageSize,
           customParametersMap: { ...source.params, orderByField: `${sortOptions[order].order},physicalInventoryId,inventoryItemId` }
         });
@@ -170,12 +185,22 @@ export function useVarianceFind() {
     return load();
   }
 
+  function openReport(query: Record<string,unknown>) {
+    reportDrill.value = true;
+    selectedPartyId = undefined;
+    const string = (k:string) => typeof query[k]==="string" ? query[k] as string : "";
+    filters.value = { ...initialFilters(), productId:string("productId"),facilityId:string("facilityId"),reasonEnumId: query.report==="reason" ? string("reason") || "__unrecorded__" : "",createdStamp_from:string("from"),createdStamp_thru:string("through") };
+
+    return load();
+  }
+
   function clear() {
+    reportDrill.value = false;
     selectedPartyId = undefined;
     filters.value = initialFilters();
 
     return load();
   }
 
-  return { rows, filters, sort, sortOptions, setSort, setUser, failure, loading, hasMore, invalidDates, load, setFilter, clear, recordedBy, retry: () => load(retryAppend, true) };
+  return { openReport, reportDrill, rows, filters, sort, sortOptions, setSort, setUser, failure, loading, hasMore, invalidDates, load, setFilter, clear, recordedBy, retry: () => load(retryAppend, true) };
 }

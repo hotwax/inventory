@@ -2,7 +2,6 @@ import { describe, expect, it } from "vitest";
 import { OrderActionValidator } from "@/utils/orderActionValidator";
 import { getPrimaryProductIdentifier, getSecondaryProductIdentifier } from "@/utils/productIdentifier";
 import { buildTrendPoints, calculateSalesVelocityBreakdown, replenishmentChanges } from "@/utils/replenishmentMetrics";
-import { ageInDays, facilityBacklog, rowsForStage, sumCount } from "@/utils/transferDashboard";
 import { receiptQuantity, remainingFulfillment } from "@/utils/transferQuantities";
 
 describe("OrderActionValidator", () => {
@@ -44,25 +43,6 @@ describe("OrderActionValidator", () => {
     const item = { statusId: "ITEM_PENDING_FULFILL" };
     expect(OrderActionValidator.validateItemAction(order, item, "RECEIVE").allowed).toBe(false);
     expect(OrderActionValidator.validateItemAction(order, item, "FULFILL").allowed).toBe(true);
-  });
-});
-
-describe("transferDashboard helpers", () => {
-  it("groups stage counts and builds facility backlog sorted by aged count", () => {
-    const now = Date.UTC(2026, 5, 10);
-    const rows = [
-      { itemStatusId: "ITEM_CREATED", orderCount: "4", originFacilityId: "FAC_A", oldestOrderDate: now - 5 * 86400000 },
-      { itemStatusId: "ITEM_PENDING_FULFILL", orderCount: "2", originFacilityId: "FAC_B", oldestOrderDate: now - 1 * 86400000 },
-    ];
-    expect(sumCount(rowsForStage(rows, "approval"))).toBe(4);
-    expect(ageInDays(now - 3 * 86400000, now)).toBe(3);
-
-    const backlog = facilityBacklog([
-      { itemStatusId: "ITEM_CREATED", originFacilityId: "FAC_A", orderCount: 4 },
-      { itemStatusId: "ITEM_PENDING_FULFILL", originFacilityId: "FAC_B", orderCount: 2 },
-    ]);
-    expect(backlog[0].facilityId).toBe("FAC_A");
-    expect(backlog[0].total).toBe(4);
   });
 });
 

@@ -1,36 +1,98 @@
 import { describe, expect, it } from "vitest";
-import {
-  axisCeiling,
-  buildDashboardPayload,
-  buildInventoryDiagnosticsSummary,
-  weekOverWeek,
-} from "@/utils/inventoryReports";
+import { inventorySummary } from "@/utils/inventoryReports";
+import { type Receipt, type ShipmentLine, receivingSummary, reconcileTransfers, transferQueues } from "@/utils/transferAnalytics";
 
-describe("inventoryReports pure helpers", () => {
-  it("scopes dashboard requests to the selected facility or inbound destination", () => {
-    expect(buildDashboardPayload("InvReportInventoryLevels", "").customParametersMap).toEqual({});
-    expect(buildDashboardPayload("InvReportInventoryLevels", "43").customParametersMap).toEqual({ facilityId: "43" });
-    expect(buildDashboardPayload("InvReportOpenTransferShipments", "83").customParametersMap).toEqual({ destinationFacilityId: "83" });
+const now = Date.UTC(2026, 4, 6),
+  period = { from: now - 14 * 86400000, thru: now, zone: "America/Chicago" };
+const line: ShipmentLine = {
+  orderId: "O",
+  orderItemSeqId: "1",
+  shipmentId: "S",
+  shipmentItemSeqId: "1",
+  quantity: 10,
+  productId: "A",
+  shipmentTypeId: "OUT_TRANSFER",
+  shipmentStatus: "SHIPMENT_SHIPPED",
+  statusFlowId: "TO_Fulfill_And_Receive",
+  itemStatus: "ITEM_PENDING_RECEIPT",
+  originFacilityId: "A",
+  destinationFacilityId: "B",
+};
+const receipt = (id: string, qty: number, extra: Partial<Receipt> = {}): Receipt => ({
+  receiptId: id,
+  shipmentId: "S",
+  shipmentItemSeqId: "1",
+  productId: "A",
+  quantityAccepted: qty,
+  datetimeReceived: now,
+  ...extra,
+});
+const dates = [{ shipmentId: "S", orderId: "O", statusDate: now - 8 * 86400000 }];
+describe("shipment reconciliation", () => {
+  it("keeps an open six-of-ten receipt outstanding, then reconciles six plus four exactly once", () => {
+    const first = receipt("1", 6),
+      second = receipt("2", 4);
+    const open = reconcileTransfers([line], [first], dates);
+    expect(open.lines[0]).toMatchObject({ short: 0, outstanding: 4 });
+    expect(transferQueues([], open, period.zone, now).aging).toEqual([["B", [0, 0, 4, 0]]]);
+    expect(receivingSummary(open, period).lanes).toEqual([]);
+    const rejected = reconcileTransfers([line], [receipt("partial", 4, { quantityRejected: 2 })], dates);
+    expect(receivingSummary(rejected, period).openExceptions[0]).toMatchObject({ short: 0, rejected: 2, outstanding: 4 });
+    const done = reconcileTransfers([{ ...line, itemStatus: "ITEM_COMPLETED" }], [first, second, first], dates);
+    expect(receivingSummary(done, period).lanes[0]).toMatchObject({ finalized: 1, affected: 0 });
   });
-
-  it("aggregates weekly inventory, transfer and count metrics", () => {
-    const now = Date.UTC(2026, 5, 10, 12, 0, 0);
-    const diag = buildInventoryDiagnosticsSummary(
-      {
-        InvReportInventoryLevels: [{ productId: "P1", sku: "SKU1", facilityId: "43", quantityOnHand: 10, availableToPromise: 8 }],
-        InvReportCycleCountVariance: [{ facilityId: "43", systemQuantityOnHand: 10, countedQuantity: 8, lastUpdatedStamp: now }],
-        InvReportOpenTransferShipments: [{ destinationFacilityId: "43", quantity: 5 }],
-      },
-      6,
-      (id) => (id === "43" ? "San Francisco" : id),
-      now,
+  it("does not turn carrier delivery or a receipt with a stale line reference into a shortage", () => {
+    const delivered = reconcileTransfers([{ ...line, shipmentStatus: "SHIPMENT_DELIVERED" }], [receipt("partial", 6)], dates);
+    expect(delivered.lines[0]).toMatchObject({ closed: false, outstanding: 4, short: 0 });
+    const unresolved = reconcileTransfers([{ ...line, itemStatus: "ITEM_COMPLETED" }], [receipt("stale", 10, { shipmentItemSeqId: "unknown" })], dates);
+    expect(unresolved.lines[0]).toMatchObject({ uncertain: true, short: 0 });
+    expect(receivingSummary(unresolved, period)).toMatchObject({ excluded: 1, lanes: [] });
+  });
+  it("counts resolved short, rejected and wrong-item units separately and one affected line", () => {
+    const r = reconcileTransfers(
+      [{ ...line, itemStatus: "ITEM_COMPLETED" }],
+      [receipt("1", 4, { quantityRejected: 2 }), receipt("2", 3, { productId: "B" })],
+      dates
     );
-    expect(diag.weeks).toHaveLength(6);
-    expect(diag.totals.totalQoh).toBe(10);
-    expect(diag.totals.totalAtp).toBe(8);
-    expect(diag.totals.openTransferUnits).toBe(5);
-    expect(diag.totals.totalCountVar).toBe(2);
-    expect(axisCeiling(14)).toBe(20);
-    expect(weekOverWeek([10, 15])).toBeCloseTo(0.5);
+    expect(receivingSummary(r, period).lanes[0]).toMatchObject({ finalized: 1, affected: 1, short: 1, rejected: 2, wrong: 3 });
   });
+  it("links the legacy receiving leg to the outbound allocation and does not collapse split shipments", () => {
+    const legacy = { ...line, shipmentId: "R", externalId: "INTRS", shipmentTypeId: "IN_TRANSFER", shipmentStatus: "PURCH_SHIP_RECEIVED" };
+    const split = { ...line, shipmentId: "S2" };
+    const r = reconcileTransfers([line, legacy, split], [receipt("1", 11, { shipmentId: "R" })], dates);
+    expect(r.lines).toHaveLength(2);
+    expect(r.lines[0]).toMatchObject({ over: 1, short: 0, closed: true });
+    expect(r.lines[1]).toMatchObject({ outstanding: 10, closed: false });
+    const ambiguous = reconcileTransfers(
+      [line, split],
+      [receipt("3", 4, { orderId: "O", orderItemSeqId: "1", shipmentId: undefined, shipmentItemSeqId: undefined })],
+      dates
+    );
+    expect(ambiguous.unmatched).toHaveLength(1);
+    expect(ambiguous.lines.every((l) => l.uncertain)).toBe(true);
+  });
+});
+it("reports missing snapshots, separates signs, and counts distinct adjustments per SKU and facility", () => {
+  const base = {
+    inventoryItemId: "i",
+    physicalInventoryId: "p",
+    productId: "a",
+    facilityId: "f",
+    createdStamp: now,
+    quantityOnHandVar: -1,
+  };
+  const s = inventorySummary(
+    [
+      { closedAt: now, countedQuantity: 0, systemQuantity: 0, lineCount: 2 },
+      { closedAt: now, countedQuantity: 1, lineCount: 1 },
+    ],
+    [{ facilityId: "f", statusId: "CYCLE_CNT_IN_PRGS", dueAt: now - 1 }],
+    [base, { ...base, inventoryItemId: "j", quantityOnHandVar: 2 }, { ...base, physicalInventoryId: "p2" }],
+    period,
+    now
+  );
+  expect(s.weeks.at(-1)).toMatchObject({ measured: 2, exact: 2, missing: 1 });
+  expect(s.facilities[0].overdue).toBe(1);
+  expect(s.reasons[0]).toMatchObject({ added: 2, removed: 2 });
+  expect(s.repeat[0].adjustments.size).toBe(2);
 });

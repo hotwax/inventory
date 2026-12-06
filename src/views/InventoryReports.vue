@@ -2,324 +2,140 @@
   <ion-page data-testid="reports-page">
     <ion-header>
       <ion-toolbar>
-        <ion-menu-button slot="start" />
-        <ion-title>{{ translate("Inventory Reports") }}</ion-title>
+        <ion-menu-button slot="start" /><ion-title>{{ t("Inventory Reports") }}</ion-title>
         <ion-buttons slot="end">
-          <ion-button data-testid="report-refresh-btn" :aria-label="translate('Refresh')" @click="loadDashboard(selectedFacilityId)">
+          <ion-button
+            :aria-label="t('Refresh')"
+            data-testid="report-refresh-btn"
+            @click="load"
+          >
             <ion-icon slot="icon-only" :icon="refreshOutline" />
           </ion-button>
         </ion-buttons>
       </ion-toolbar>
     </ion-header>
-
     <ion-content>
-      <main class="diagnostics">
-        <!-- Week range and facility scope controls matching Order Routing Dashboard -->
-        <section class="range">
-          <ion-chip
-            v-for="count in WEEK_OPTIONS"
-            :key="count"
-            :outline="count !== weekCount"
-            :color="count === weekCount ? 'primary' : undefined"
-            @click="changeWeeks(count)"
-          >
-            <ion-label>{{ translate("{count} weeks", { count }) }}</ion-label>
-          </ion-chip>
-          <div class="range-filter">
-            <FacilityFilterItem
-              data-testid="report-facility-select"
-              :facilities="reportFacilities"
-              :facility-id="selectedFacilityId"
-              @update:facility-id="filterByFacility"
-            />
-          </div>
-        </section>
-
-        <ion-note>{{ translate("Dashboard totals use up to {count} rows per report.", { count: DASHBOARD_SIZE }) }}</ion-note>
-        <section class="kpis">
-          <StatCard v-if="dashboardStatus.inventory === 'ready'" :title="translate('Stocked Units (QOH)')" :stat="formatNumber(diag.totals.totalQoh)">
-            <template #subtitle>
-              <ion-note>{{ translate("{atp} ATP ({share})", { atp: formatNumber(diag.totals.totalAtp), share: formatPercent(diag.totals.atpShare) }) }}</ion-note>
-            </template>
-          </StatCard>
-          <StatCard v-if="dashboardStatus.accuracy === 'ready'" :title="translate('Cycle Count Accuracy')" :stat="formatPercent(diag.totals.countAccuracyShare)">
-            <template #subtitle>
-              <ion-note>{{ translate("{units} variance units across counts", { units: formatNumber(diag.totals.totalCountVar) }) }}</ion-note>
-            </template>
-            <Sparkline :points="diag.countVarianceByWeek" color="secondary" :label="translate('Cycle count variance by week')" />
-          </StatCard>
-          <StatCard v-if="dashboardStatus.adjustments === 'ready'" :title="translate('Posted Adjustments')" :stat="formatNumber(diag.varianceByWeek[selected] ?? 0)">
-            <template #subtitle>
-              <DeltaNote :values="diag.varianceByWeek" :index="selected" />
-            </template>
-            <Sparkline :points="diag.varianceByWeek" :label="translate('Recorded variances by week')" />
-          </StatCard>
-          <StatCard v-if="dashboardStatus.transfers === 'ready'" :title="translate('Open Transfer Units')" :stat="formatNumber(diag.totals.openTransferUnits)">
-            <template #subtitle>
-              <ion-note>{{ translate("{lines} active shipment lines", { lines: formatNumber(diag.totals.openTransferLines) }) }}</ion-note>
-            </template>
-          </StatCard>
-          <StatCard v-if="dashboardStatus.discrepancies === 'ready'" :title="translate('Receiving Discrepancies')" :stat="formatNumber(diag.totals.totalDiscrepancyUnits)">
-            <template #subtitle>
-              <ion-note>{{ translate("Short: {short} · Over: {over}", { short: formatNumber(diag.totals.underReceivedUnits), over: formatNumber(diag.totals.overReceivedUnits) }) }}</ion-note>
-            </template>
-          </StatCard>
-          <StatCard v-if="dashboardStatus.weeklyMovements === 'ready'" :title="translate('Weekly Movements')" :stat="formatNumber(diag.movementByWeek[selected] ?? 0)">
-            <template #subtitle>
-              <DeltaNote :values="diag.movementByWeek" :index="selected" />
-            </template>
-            <Sparkline :points="diag.movementByWeek" color="tertiary" :label="translate('Inventory movements by week')" />
-          </StatCard>
-        </section>
-
-        <!-- Primary 2:1 Trend Row matching Order Routing Dashboard -->
-        <section class="routing-row">
-          <ion-card>
-            <ion-card-header>
-              <div class="card-head">
-                <div>
-                  <ion-card-title>{{ translate("Inventory movements & variances by reason") }}</ion-card-title>
-                  <ion-card-subtitle>{{ translate("Units adjusted or moved in week of {week}", { week: weekLabels[selected] || "-" }) }}</ion-card-subtitle>
-                </div>
-                <div class="head-chips">
-                  <ion-chip :outline="reasonView !== 'chart'" :color="reasonView === 'chart' ? 'primary' : undefined" @click="reasonView = 'chart'">
-                    <ion-icon :icon="analyticsOutline" />
-                    <ion-label>{{ translate("Chart") }}</ion-label>
-                  </ion-chip>
-                  <ion-chip :outline="reasonView !== 'table'" :color="reasonView === 'table' ? 'primary' : undefined" @click="reasonView = 'table'">
-                    <ion-icon :icon="gridOutline" />
-                    <ion-label>{{ translate("Table") }}</ion-label>
-                  </ion-chip>
-                </div>
-              </div>
-            </ion-card-header>
-            <SectionState :status="dashboardStatus.movements" :empty="!diag.reasonSeries.length" :empty-message="translate('No inventory movements recorded in these weeks')">
-              <template v-if="reasonView === 'chart'">
-                <ion-card-content>
-                  <WeeklyLineChart
-                    :weeks="weekLabels"
-                    :series="chartSeries"
-                    :selected-index="selected"
-                    :label="translate('Inventory movements by reason each week')"
-                    @select="selectWeek"
-                  />
+      <ion-card>
+        <ion-card-content>
+          <FacilityFilterItem v-model:facility-id="facility" :facilities="facilities" data-testid="report-facility-select" />
+          <ReportPeriodFields v-model:from="from" v-model:through="through" />
+        </ion-card-content>
+      </ion-card>
+      <p v-if="!period" class="ion-padding-horizontal" role="alert">
+        {{ t("Choose a valid date range.") }}
+      </p>
+      <ion-progress-bar v-else-if="loading" type="indeterminate" :aria-label="t('Loading reports')" />
+      <ion-item
+        v-if="failed"
+        role="alert"
+      >
+        <ion-label>{{ t("The complete report could not be loaded.") }}</ion-label><ion-button slot="end" @click="load">
+          {{ t("Retry") }}
+        </ion-button>
+      </ion-item>
+      <template v-if="result">
+        <ion-grid>
+          <ion-row>
+            <ion-col size="12" size-lg="6">
+              <ion-card>
+                <ion-card-header>
+                  <ion-card-title>{{ t("Cycle count accuracy") }}</ion-card-title><ion-card-subtitle>
+                    {{
+                      t("Exact matches among finalized count lines, by week closed")
+                    }}
+                  </ion-card-subtitle>
+                </ion-card-header>
+                <template v-if="countTotals.measured || countTotals.missing">
+                  <ion-card-content v-if="countTotals.measured">
+                    <strong>{{ (100 * countTotals.exact / countTotals.measured).toFixed(1) }}%</strong>
+                    · {{ countTotals.exact.toLocaleString() }} / {{ countTotals.measured.toLocaleString() }} {{ t("lines matched in this period") }}
+                  </ion-card-content>
+                  <ReportBars :rows="accuracy" :maximum="100" />
+                </template>
+                <ion-card-content v-else>
+                  {{ t("No finalized count lines in this period.") }}
                 </ion-card-content>
-                <ion-list lines="full">
-                  <ion-item v-for="item in diag.reasonSeries" :key="item.key">
-                    <ion-button slot="start" fill="clear" @click="toggleFocus(item.key)">
-                      <ion-icon slot="icon-only" :icon="focusedReason && focusedReason !== item.key ? ellipseOutline : ellipse" :color="item.tone" />
-                    </ion-button>
-                    <ion-label class="ion-text-wrap">
-                      {{ item.label }}
-                      <p>{{ translate("Cumulative {count} units across window", { count: formatNumber(item.total) }) }}</p>
-                    </ion-label>
-                    <ion-label slot="end" class="ion-text-end">
-                      {{ formatNumber(item.counts[selected] ?? 0) }}
-                    </ion-label>
-                  </ion-item>
-                </ion-list>
-              </template>
-              <div v-else class="table-scroll">
-                <ion-list lines="full" class="week-table" :style="{ '--week-count': weekLabels.length }">
-                  <ion-item>
-                    <div class="week-row">
-                      <ion-note>{{ translate("Reason") }}</ion-note>
-                      <ion-note v-for="(week, idx) in weekLabels" :key="week" class="ion-text-end week-cell" :color="idx === selected ? 'primary' : undefined" @click="selectWeek(idx)">
-                        {{ week }}
-                      </ion-note>
-                    </div>
-                  </ion-item>
-                  <ion-item v-for="item in diag.reasonSeries" :key="item.key">
-                    <div class="week-row">
-                      <ion-label class="ion-text-wrap">
-                        {{ item.label }}
-                      </ion-label>
-                      <ion-text v-for="(count, idx) in item.counts" :key="idx" class="ion-text-end" :color="idx === selected ? 'primary' : undefined">
-                        {{ formatNumber(count) }}
-                      </ion-text>
-                    </div>
-                  </ion-item>
-                </ion-list>
-              </div>
-            </SectionState>
-          </ion-card>
-
-          <ion-card>
-            <ion-card-header>
-              <ion-card-title>{{ translate("Cycle count variance by week") }}</ion-card-title>
-              <ion-card-subtitle>{{ translate("Absolute counted vs system delta per week") }}</ion-card-subtitle>
-            </ion-card-header>
-            <SectionState :status="dashboardStatus.counts" :empty="!diag.countVarianceByWeek.some(Boolean) && !diag.facilityVarianceRanking.length" :empty-message="translate('No cycle count variance recorded in these weeks')">
-              <ion-card-content>
-                <WeeklyBarChart
-                  :weeks="weekLabels"
-                  :values="diag.countVarianceByWeek"
-                  :selected-index="selected"
-                  tone="tertiary"
-                  :max-labels="3"
-                  :label="translate('Cycle count variance by week')"
-                  @select="selectWeek"
-                />
-              </ion-card-content>
-              <ion-list lines="full">
-                <ion-list-header>
-                  <ion-label>{{ translate("Top variance locations") }}</ion-label>
-                </ion-list-header>
-                <ion-item v-for="fac in visible(diag.facilityVarianceRanking, 'variance')" :key="fac.facilityId" button @click="filterByFacility(fac.facilityId)">
-                  <ion-label>{{ fac.facilityName }}</ion-label>
-                  <div slot="end" class="trend">
-                    <Sparkline :points="fac.weeklyValues" color="tertiary" :height="24" :label="fac.facilityName" />
-                  </div>
-                  <ion-note slot="end">
-                    {{ formatNumber(fac.total) }}
-                  </ion-note>
-                </ion-item>
-                <ion-item v-if="diag.facilityVarianceRanking.length > TOP_COUNT" button :detail="false" lines="none" @click="toggleExpanded('variance')">
-                  <ion-label color="primary">
-                    {{ expanded.variance ? translate("Show top {count}", { count: TOP_COUNT }) : translate("Show all {count} locations", { count: diag.facilityVarianceRanking.length }) }}
-                  </ion-label>
-                </ion-item>
-              </ion-list>
-            </SectionState>
-          </ion-card>
-        </section>
-
-        <!-- Operational Breakdown Cards -->
-        <ion-card>
-          <ion-card-header>
-            <div class="card-head">
-              <div>
-                <ion-card-title>{{ translate("Inventory health & ATP watch") }}</ion-card-title>
-                <ion-card-subtitle>{{ translate("Available to Promise vs On-Hand & negative stock alerts") }}</ion-card-subtitle>
-              </div>
-              <div class="head-chips">
-                <ion-chip :color="diag.totals.negativeAtpSkus > 0 ? 'danger' : 'success'" :outline="false">
-                  <ion-label>{{ diag.totals.negativeAtpSkus }} {{ translate("negative stock SKUs") }}</ion-label>
-                </ion-chip>
-              </div>
-            </div>
-          </ion-card-header>
-          <SectionState :status="dashboardStatus.inventory" :empty="!diag.totals.stockedSkuRows" :empty-message="translate('No inventory level records found')">
-            <ion-card-content>
-              <ion-progress-bar :value="diag.totals.atpShare" color="success" />
-              <ion-note>{{ translate("{share} of QOH is Available to Promise ({reserved} units reserved)", { share: formatPercent(diag.totals.atpShare), reserved: formatNumber(diag.totals.reservedUnits) }) }}</ion-note>
-            </ion-card-content>
-            <ion-list lines="full">
-              <ion-list-header>
-                <ion-label>{{ translate("Lowest ATP SKU / Facility pairs") }}</ion-label>
-              </ion-list-header>
-              <ion-item v-for="(item, idx) in visible(diag.atRiskInventory, 'health')" :key="`${item.inventoryItemId}-${idx}`" button router-link="/inventory">
-                <ion-label class="ion-text-wrap">
-                  {{ item.sku || item.productName || item.productId }}
-                  <p>{{ item.facilityName }} ({{ item.facilityId }})</p>
-                </ion-label>
-                <ion-note slot="end" class="ion-text-end" :color="item.availableToPromise < 0 ? 'danger' : 'medium'">
-                  ATP {{ formatNumber(item.availableToPromise) }}
-                  <p>QOH {{ formatNumber(item.quantityOnHand) }}</p>
-                </ion-note>
-              </ion-item>
-              <ion-item v-if="diag.atRiskInventory.length > TOP_COUNT" button :detail="false" lines="none" @click="toggleExpanded('health')">
-                <ion-label color="primary">
-                  {{ expanded.health ? translate("Show top {count}", { count: TOP_COUNT }) : translate("Show all {count} alerts", { count: diag.atRiskInventory.length }) }}
-                </ion-label>
-              </ion-item>
-            </ion-list>
-          </SectionState>
-        </ion-card>
-
-        <ion-card>
-          <ion-card-header>
-            <div class="card-head">
-              <div>
-                <ion-card-title>{{ translate("Open transfer shipments") }}</ion-card-title>
-                <ion-card-subtitle>{{ translate("Inbound transfer volume pending receipt by destination") }}</ion-card-subtitle>
-              </div>
-              <div class="head-chips">
-                <ion-chip color="secondary" :outline="false" @click="router.push('/transfers/orders')">
-                  <ion-label>{{ formatNumber(diag.totals.openTransferUnits) }} {{ translate("units") }}</ion-label>
-                </ion-chip>
-              </div>
-            </div>
-          </ion-card-header>
-          <SectionState :status="dashboardStatus.transfers" :empty="!diag.openTransfersByFacility.length" :empty-message="translate('No open transfer shipments right now')">
-            <ion-list lines="full">
-              <ion-item v-for="fac in visible(diag.openTransfersByFacility, 'transfers')" :key="fac.facilityId">
-                <ion-label class="ion-text-wrap">
-                  {{ fac.facilityName }}
-                  <p>{{ translate("{count} shipment lines", { count: formatNumber(fac.lines) }) }}</p>
-                </ion-label>
-                <ion-note slot="end">
-                  {{ formatNumber(fac.units) }}
-                </ion-note>
-              </ion-item>
-              <ion-item v-if="diag.openTransfersByFacility.length > TOP_COUNT" button :detail="false" lines="none" @click="toggleExpanded('transfers')">
-                <ion-label color="primary">
-                  {{ expanded.transfers ? translate("Show top {count}", { count: TOP_COUNT }) : translate("Show all {count} locations", { count: diag.openTransfersByFacility.length }) }}
-                </ion-label>
-              </ion-item>
-            </ion-list>
-          </SectionState>
-        </ion-card>
-
-        <ion-card>
-          <ion-card-header>
-            <div class="card-head">
-              <div>
-                <ion-card-title>{{ translate("Receiving discrepancies") }}</ion-card-title>
-                <ion-card-subtitle>{{ translate("Over, under, and rejected transfer receipt quantities") }}</ion-card-subtitle>
-              </div>
-              <div class="head-chips">
-                <ion-chip :color="diag.totals.totalDiscrepancyUnits > 0 ? 'warning' : 'success'" :outline="false" @click="router.push('/transfers/discrepancies')">
-                  <ion-label>{{ formatNumber(diag.totals.totalDiscrepancyUnits) }} {{ translate("units") }}</ion-label>
-                </ion-chip>
-              </div>
-            </div>
-          </ion-card-header>
-          <SectionState :status="dashboardStatus.discrepancies" :empty="!diag.discrepancyByFacility.length" :empty-message="translate('No receiving discrepancies found')">
-            <ion-list lines="full">
-              <ion-item v-for="fac in visible(diag.discrepancyByFacility, 'discrepancies')" :key="fac.facilityId" button @click="router.push('/transfers/discrepancies')">
-                <ion-label class="ion-text-wrap">
-                  {{ fac.facilityName }}
-                  <p>{{ translate("{count} discrepant receipts", { count: formatNumber(fac.count) }) }}</p>
-                </ion-label>
-                <ion-note slot="end">
-                  {{ formatNumber(fac.units) }}
-                </ion-note>
-              </ion-item>
-            </ion-list>
-          </SectionState>
-        </ion-card>
-
-        <!-- Stacked operational exception load across facilities -->
-        <ion-card class="wide">
-          <ion-card-header>
-            <ion-card-title>{{ translate("Operational exception load by facility") }}</ion-card-title>
-            <ion-card-subtitle>{{ translate("Combined units across cycle count variance, recorded adjustments, receiving discrepancies, and open transfers") }}</ion-card-subtitle>
-          </ion-card-header>
-          <SectionState :status="dashboardStatus.kpis" :empty="!diag.facilityStackedRows.length" :empty-message="translate('No facility exception metrics to display')">
-            <ion-card-content class="legend-chips">
-              <ion-chip v-for="seg in exceptionSegments" :key="seg.key" outline>
-                <ion-icon :icon="ellipse" :color="seg.tone" />
-                <ion-label>{{ translate(seg.label) }}</ion-label>
-              </ion-chip>
-            </ion-card-content>
-            <StackedBarList :rows="visible(diag.facilityStackedRows, 'exceptions')" :segments="exceptionSegments" />
-            <ion-list v-if="diag.facilityStackedRows.length > TOP_COUNT" lines="none">
-              <ion-item button :detail="false" @click="toggleExpanded('exceptions')">
-                <ion-label color="primary">
-                  {{ expanded.exceptions ? translate("Show top {count}", { count: TOP_COUNT }) : translate("Show all {count} locations", { count: diag.facilityStackedRows.length }) }}
-                </ion-label>
-              </ion-item>
-            </ion-list>
-          </SectionState>
-        </ion-card>
-      </main>
+              </ion-card>
+            </ion-col>
+            <ion-col size="12" size-lg="6">
+              <ion-card>
+                <ion-card-header>
+                  <ion-card-title>{{ t("Posted adjustments by reason") }}</ion-card-title><ion-card-subtitle>
+                    {{
+                      t("Units removed on the left and added on the right. Select a reason to see its adjustments.")
+                    }}
+                  </ion-card-subtitle>
+                </ion-card-header>
+                <ReportBars v-if="adjustments.length" :rows="adjustments" diverging interactive @drill-down="openReason" />
+                <ion-card-content v-else>
+                  {{ t("No posted quantity adjustments in this period.") }}
+                </ion-card-content>
+              </ion-card>
+            </ion-col>
+            <ion-col size="12" size-lg="6">
+              <ion-card>
+                <ion-card-header>
+                  <ion-card-title>{{ t("Cycle count completion by facility") }}</ion-card-title><ion-card-subtitle>
+                    {{
+                      t("Counts due in the selected period. Canceled counts are excluded.")
+                    }}
+                  </ion-card-subtitle>
+                </ion-card-header>
+                <ReportBars v-if="completion.length" :rows="completion" />
+                <ion-card-content v-else>
+                  {{ t("No counts due in this period.") }}
+                </ion-card-content>
+              </ion-card>
+            </ion-col>
+            <ion-col size="12" size-lg="6">
+              <ion-card>
+                <ion-card-header>
+                  <ion-card-title>{{ t("Repeat variances") }}</ion-card-title><ion-card-subtitle>{{ t("Products adjusted more than once at the same facility") }}</ion-card-subtitle>
+                </ion-card-header>
+                <ion-card-content v-if="result.repeat.length">
+                  <table data-testid="repeat-variances">
+                    <thead>
+                      <tr>
+                        <th scope="col">
+                          {{ t("Product / Facility") }}
+                        </th><th scope="col">
+                          {{ t("Adjustments") }}
+                        </th><th scope="col">
+                          {{ t("Units (+ / −)") }}
+                        </th>
+                      </tr>
+                    </thead>
+                    <tbody>
+                      <tr v-for="row in result.repeat.slice(0, limit)" :key="JSON.stringify([row.product, row.facility])">
+                        <th scope="row">
+                          <router-link :to="varianceLink(row.product, row.facility)">
+                            {{ row.sku || row.product }}
+                          </router-link>
+                          <p>{{ seed.facilityName(row.facility) }}</p>
+                        </th>
+                        <td>{{ row.adjustments.size }}<p>{{ t("Last posted") }} {{ commonUtil.formatDateTimeValue(row.last) }}</p></td>
+                        <td>+{{ row.added }} / −{{ row.removed }}</td>
+                      </tr>
+                    </tbody>
+                  </table>
+                  <ion-button v-if="result.repeat.length > limit" fill="clear" @click="limit += 20">
+                    {{ t("Show more products") }}
+                  </ion-button>
+                </ion-card-content>
+                <ion-card-content v-else>
+                  {{ t("No repeat adjustments in this period.") }}
+                </ion-card-content>
+              </ion-card>
+            </ion-col>
+          </ion-row>
+        </ion-grid>
+      </template>
     </ion-content>
   </ion-page>
 </template>
-
 <script setup lang="ts">
-import { Sparkline, StatCard, translate, useSeedData } from "@common";
+import { commonUtil, translate as t } from "@common";
+import { useSeedData } from "@common/db";
 import {
   IonButton,
   IonButtons,
@@ -328,204 +144,102 @@ import {
   IonCardHeader,
   IonCardSubtitle,
   IonCardTitle,
-  IonChip,
+  IonCol,
   IonContent,
+  IonGrid,
   IonHeader,
   IonIcon,
   IonItem,
   IonLabel,
-  IonList,
-  IonListHeader,
   IonMenuButton,
-  IonNote,
   IonPage,
   IonProgressBar,
-  IonText,
+  IonRow,
   IonTitle,
-  IonToolbar,
-  onIonViewWillEnter,
+  IonToolbar
 } from "@ionic/vue";
-import { analyticsOutline, ellipse, ellipseOutline, gridOutline, refreshOutline } from "ionicons/icons";
-import { computed, reactive, ref, watch } from "vue";
-import DeltaNote from "@/components/diagnostics/DeltaNote.vue";
-import SectionState from "@/components/diagnostics/SectionState.vue";
-import StackedBarList from "@/components/diagnostics/StackedBarList.vue";
-import WeeklyBarChart from "@/components/diagnostics/WeeklyBarChart.vue";
-import WeeklyLineChart from "@/components/diagnostics/WeeklyLineChart.vue";
+import { refreshOutline } from "ionicons/icons";
+import { computed, ref, watch } from "vue";
+import { useRouter } from "vue-router";
+import ReportBars from "@/components/analytics/ReportBars.vue";
+import ReportPeriodFields from "@/components/analytics/ReportPeriodFields.vue";
 import FacilityFilterItem from "@/components/FacilityFilterItem.vue";
+import { useInventoryFacilities } from "@/composables/useInventoryFacilities";
 import { useInventoryReports } from "@/composables/useInventoryReports";
-import router from "@/router";
-import { DASHBOARD_SIZE } from "@/utils/inventoryReports";
 
-const WEEK_OPTIONS = [4, 6, 12];
-const TOP_COUNT = 5;
+const { result, loading, failed, load, from, through, period, facility } = useInventoryReports();
+const { facilities } = useInventoryFacilities();
+const seed = useSeedData(),
+  router = useRouter(),
+  limit = ref(20);
+watch(result, () => {
+  limit.value = 20;
+});
+const countTotals = computed(() => (result.value?.weeks || []).reduce((total, week) => ({
+  exact: total.exact + week.exact, measured: total.measured + week.measured, missing: total.missing + week.missing
+}), { exact: 0, measured: 0, missing: 0 }));
+const accuracy = computed(() =>
+  (result.value?.weeks || []).map((w) => {
+    const pct = w.measured ? (100 * w.exact) / w.measured : 0;
+    const count = w.measured
+      ? `${pct.toFixed(1)}% · ${w.exact.toLocaleString()} / ${w.measured.toLocaleString()} ${t("lines matched")}`
+      : w.missing
+        ? t("No comparable counts")
+        : t("No counts");
 
-const { facilities, facilityName } = useSeedData();
-const reportFacilities = computed(() => facilities().map(({ facilityId, facilityName }) => ({ facilityId, facilityName })));
-const { dashboardStatus, loadDashboard, getDiagnostics } = useInventoryReports();
+    return {
+      id: w.label,
+      label: w.label,
+      summary: count + (w.missing ? ` · ${w.missing} ${t("missing quantities")}` : ""),
+      bars: w.measured ? [{ value: pct, color: "primary" }] : []
+    };
+  }));
+const adjustments = computed(() =>
+  (result.value?.reasons || []).map((r) => {
+    const label = seed.enumDescription(r.id);
 
-const weekCount = ref(6);
-const selected = ref(5);
-const reasonView = ref<"chart" | "table">("chart");
-const focusedReason = ref<string | null>(null);
-const selectedFacilityId = ref("");
-const expanded = reactive({ variance: false, health: false, transfers: false, discrepancies: false, exceptions: false });
-
-const diag = computed(() => getDiagnostics(weekCount.value, (id) => facilityName(id) || id));
-const weekLabels = computed(() => diag.value.weeks.map((w) => w.label));
-
-watch(weekLabels, (labels) => {
-  selected.value = Math.max(0, labels.length - 1);
-}, { immediate: true });
-
-const chartSeries = computed(() =>
-  diag.value.reasonSeries.map((r) => ({
-    key: r.key,
-    values: r.counts,
-    tone: r.tone,
-    emphasis: focusedReason.value === r.key,
-    muted: !!focusedReason.value && focusedReason.value !== r.key,
-  })),);
-
-const exceptionSegments = [
-  { key: "cycleCount", label: "Cycle Count Var", tone: "tertiary" },
-  { key: "variance", label: "Adjustments", tone: "primary" },
-  { key: "discrepancy", label: "Discrepancies", tone: "warning" },
-  { key: "transfer", label: "Open Transfers", tone: "secondary" },
-];
-
-function visible<T>(items: T[], key: keyof typeof expanded): T[] {
-  return expanded[key] ? items : items.slice(0, TOP_COUNT);
+    return {
+      id: r.id,
+      label: label && label !== r.id ? label : r.description || r.id || t("No reason recorded"),
+      summary: `−${r.removed.toLocaleString()} ${t("removed")} · +${r.added.toLocaleString()} ${t("added")}`,
+      bars: [
+        { value: r.removed, color: "warning" },
+        { value: r.added, color: "primary" }
+      ]
+    };
+  }));
+const completion = computed(() =>
+  (result.value?.facilities || []).map((f) => ({
+    id: f.id,
+    label: seed.facilityName(f.id) || t("Unknown facility"),
+    summary: [
+      `${f.onTime} ${t("on time")}`,
+      `${f.late} ${t("closed late")}`,
+      `${f.overdue} ${t("overdue")}`,
+      ...(f.upcoming ? [`${f.upcoming} ${t("not yet due")}`] : []),
+      ...(f.unknown ? [`${f.unknown} ${t("missing close date")}`] : [])
+    ].join(" · "),
+    bars: [
+      { value: f.onTime, color: "success" },
+      { value: f.late, color: "warning" },
+      { value: f.overdue, color: "danger" },
+      { value: f.upcoming, color: "medium" },
+      { value: f.unknown, color: "light-shade" }
+    ]
+  })));
+function openReason(id: string) {
+  void router.push({
+    path: "/variances",
+    query: { report: "reason", reason: id, facilityId: facility.value, from: from.value, through: through.value }
+  });
 }
-
-function toggleExpanded(key: keyof typeof expanded) {
-  expanded[key] = !expanded[key];
+function varianceLink(productId: string, facilityId: string) {
+  return { path: "/variances", query: { report: "product", productId, facilityId, from: from.value, through: through.value } };
 }
-
-function changeWeeks(count: number) {
-  weekCount.value = count;
-}
-
-function selectWeek(idx: number) {
-  selected.value = idx;
-}
-
-function toggleFocus(key: string) {
-  focusedReason.value = focusedReason.value === key ? null : key;
-}
-
-function filterByFacility(facilityId: string) {
-  selectedFacilityId.value = facilityId;
-  loadDashboard(facilityId);
-}
-
-function formatNumber(value: number) {
-  return Math.round(value || 0).toLocaleString();
-}
-
-function formatPercent(value: number | null | undefined) {
-  if(value === null || value === undefined || Number.isNaN(value)) {return "-";}
-
-  return `${(value * 100).toFixed(1)}%`;
-}
-
-onIonViewWillEnter(() => loadDashboard(selectedFacilityId.value));
 </script>
 
 <style scoped>
-.diagnostics {
-  display: grid;
-  grid-template-columns: repeat(auto-fill, minmax(340px, 1fr));
-  gap: var(--spacer-sm);
-  padding: var(--spacer-base);
-  align-items: start;
-}
-
-.range,
-.kpis,
-.routing-row,
-.wide {
-  grid-column: 1 / -1;
-}
-
-.range {
-  display: flex;
-  flex-wrap: wrap;
-  align-items: center;
-  gap: var(--spacer-xs);
-}
-
-.range-filter {
-  margin-inline-start: auto;
-  min-width: 200px;
-}
-
-.kpis {
-  display: grid;
-  grid-template-columns: repeat(auto-fit, minmax(200px, 1fr));
-  gap: var(--spacer-sm);
-}
-
-.routing-row {
-  display: grid;
-  grid-template-columns: minmax(0, 2fr) minmax(0, 1fr);
-  gap: var(--spacer-sm);
-  align-items: start;
-}
-
-@media (max-width: 991px) {
-  .routing-row {
-    grid-template-columns: minmax(0, 1fr);
-  }
-}
-
-ion-card {
-  margin: 0;
-}
-
-.card-head {
-  display: flex;
-  flex-wrap: wrap;
-  align-items: flex-start;
-  justify-content: space-between;
-  gap: var(--spacer-sm);
-}
-
-.card-head > div:first-child {
-  flex: 1 1 240px;
-}
-
-.head-chips,
-.legend-chips {
-  display: flex;
-  flex-wrap: wrap;
-  gap: var(--spacer-xs);
-}
-
-.trend {
-  width: 80px;
-  height: 24px;
-}
-
-.table-scroll {
-  overflow-x: auto;
-}
-
-.week-table {
-  min-width: calc(240px + var(--week-count, 6) * 80px);
-}
-
-.week-row {
-  display: grid;
-  grid-template-columns: minmax(200px, 1fr) repeat(var(--week-count, 6), minmax(64px, 1fr));
-  align-items: center;
-  width: 100%;
-  gap: var(--spacer-sm);
-  padding: var(--spacer-xs) 0;
-}
-
-.week-cell {
-  cursor: pointer;
-}
-
+table { width: 100%; border-collapse: collapse; }
+th, td { padding: var(--spacer-xs); text-align: start; overflow-wrap: anywhere; border-bottom: 1px solid var(--ion-color-step-150, var(--ion-color-light)); }
+tbody th { font-weight: normal; }
 </style>

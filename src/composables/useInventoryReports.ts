@@ -1,73 +1,43 @@
-import { api, commonUtil, logger } from "@common";
-import { computed, reactive } from "vue";
-import {
-  INVENTORY_REPORT_IDS,
-  type InventoryReportId,
-  buildDashboardPayload,
-  buildInventoryDiagnosticsSummary,
-} from "@/utils/inventoryReports";
-
-type ReportStatus = "loading" | "ready" | "error";
-interface ReportResult {
-  status: ReportStatus;
-  rows: Record<string, any>[];
-}
-
-async function fetchInventoryReportRows(data: ReturnType<typeof buildDashboardPayload>) {
-  const response = await api({ url: "oms/dataDocumentView", method: "post", data });
-  if(commonUtil.hasError(response) || !Array.isArray(response.data?.entityValueList)) {throw response;}
-
-  return response.data.entityValueList;
-}
-
-function requestReport(dataDocumentId: InventoryReportId, facilityId: string) {
-  const result = reactive<ReportResult>({ status: "loading", rows: [] });
-  async function load() {
-    try {
-      result.rows = await fetchInventoryReportRows(buildDashboardPayload(dataDocumentId, facilityId));
-      result.status = "ready";
-    } catch (error) {
-      result.status = "error";
-      logger.error("Failed loading DataDocument report", dataDocumentId, error);
-    }
-  }
-  void load();
-
-  return result;
-}
+import { ref } from "vue";
+import { useDataDocument } from "@/composables/useDataDocument";
+import { useReportData } from "@/composables/useReportData";
+import { useReportPeriod } from "@/composables/useReportPeriod";
+import { type CountDecision, type DueCount, type Posted, inventorySummary } from "@/utils/inventoryReports";
 
 export function useInventoryReports() {
-  const dashboard = reactive<Partial<Record<InventoryReportId, ReportResult>>>({});
+  const { allRows } = useDataDocument();
+  const dates = useReportPeriod();
+  const facility = ref("");
+  const report = useReportData(
+    () => [dates.period.value, facility.value],
+    async (signal) => {
+      const p = dates.period.value;
+      if(!p) {
+        return;
+      }
+      const scope = facility.value ? { facilityId: facility.value } : {};
+      const range = (field: string) => ({ ...scope, [`${field}_from`]: p.from, [`${field}_thru`]: p.thru });
+      const [decisions, due, posted] = await Promise.all([
+        allRows<CountDecision>(
+          "InvOpsCountDecisions",
+          { ...range("closedAt"), countStatus: "CYCLE_CNT_CLOSED", effortType: "CYCLE_COUNT_RUN" },
+          "closedAt,countedQuantity,systemQuantity",
+          signal,
+          "closedAt,countedQuantity,systemQuantity,lineCount"
+        ),
+        allRows<DueCount>("InvOpsCountDue", { ...range("dueAt"), workEffortTypeId: "CYCLE_COUNT_RUN" }, "workEffortId", signal),
+        allRows<Posted>(
+          "InvReportRecordedVariances",
+          range("createdStamp"),
+          "physicalInventoryId,inventoryItemId",
+          signal,
+          "physicalInventoryId,inventoryItemId,productId,facilityId,sku,reasonEnumId,varianceReasonId,legacyReasonDescription,quantityOnHandVar,createdStamp"
+        ),
+      ]);
 
-  function status(...reports: InventoryReportId[]): ReportStatus {
-    const states = reports.map(id => dashboard[id]?.status);
-    if(states.includes("error")) {return "error";}
-
-    return states.every(state => state === "ready") ? "ready" : "loading";
-  }
-  const dashboardStatus = computed(() => ({
-    inventory: status("InvReportInventoryLevels"),
-    movements: status("InvReportInventoryMovements", "InvReportRecordedVariances"),
-    accuracy: status("InvReportCycleCountVariance"),
-    adjustments: status("InvReportRecordedVariances"),
-    weeklyMovements: status("InvReportInventoryMovements"),
-    counts: status("InvReportCycleCountVariance", "InvReportRecordedVariances"),
-    transfers: status("InvReportOpenTransferShipments"),
-    discrepancies: status("InvReportReceivingDiscrepancy"),
-    kpis: status("InvReportCycleCountVariance", "InvReportRecordedVariances", "InvReportReceivingDiscrepancy", "InvReportOpenTransferShipments"),
-  }));
-
-  function loadDashboard(facilityId: string) {
-    for(const dataDocumentId of INVENTORY_REPORT_IDS) {
-      dashboard[dataDocumentId] = requestReport(dataDocumentId, facilityId);
+      return inventorySummary(decisions, due, posted, p, Date.now());
     }
-  }
+  );
 
-  function getDiagnostics(weekCount: number, facilityName: (id: string) => string) {
-    const datasets = Object.fromEntries(Object.entries(dashboard).map(([id, result]) => [id, result.rows]));
-
-    return buildInventoryDiagnosticsSummary(datasets, weekCount, facilityName);
-  }
-
-  return { dashboardStatus, loadDashboard, getDiagnostics, fetchInventoryReportRows };
+  return { ...dates, ...report, facility };
 }

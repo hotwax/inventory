@@ -33,6 +33,9 @@
           <ion-select-option value="">
             {{ translate("All") }}
           </ion-select-option>
+          <ion-select-option v-if="reportDrill && filters.reasonEnumId && !reasons.some(r => r.value === filters.reasonEnumId)" :value="filters.reasonEnumId">
+            {{ filters.reasonEnumId === "__unrecorded__" ? translate("No reason recorded") : seed.enumDescription(filters.reasonEnumId) }}
+          </ion-select-option>
           <ion-select-option v-for="reason in reasons" :key="reason.value" :value="reason.value">
             {{ reason.label }}
           </ion-select-option>
@@ -65,7 +68,7 @@
       <p v-if="reasonMessage" class="ion-padding-horizontal" role="status" data-testid="variance-reasons-status">
         {{ reasonMessage }}
       </p>
-      <p v-if="filters.reasonEnumId && !usingLegacy" class="ion-padding-horizontal">
+      <p v-if="filters.reasonEnumId && !usingLegacy && !reportDrill" class="ion-padding-horizontal">
         {{ translate("On this OMS, use the physical inventory ID to find older variances that used a legacy reason code.") }}
       </p>
       <ion-progress-bar v-if="loading" type="indeterminate" data-testid="variance-loading" />
@@ -121,6 +124,7 @@ import { useSeedData } from "@common/db";
 import type { InfiniteScrollCustomEvent } from "@ionic/vue";
 import { IonButton, IonButtons, IonContent, IonHeader, IonInfiniteScroll, IonInfiniteScrollContent, IonInput, IonItem, IonLabel, IonList, IonListHeader, IonMenuButton, IonPage, IonProgressBar, IonSelect, IonSelectOption, IonTitle, IonToolbar, modalController, onIonViewWillEnter } from "@ionic/vue";
 import { watch } from "vue";
+import { useRoute } from "vue-router";
 import Actions from "@/authorization/actions";
 import FacilityFilterItem from "@/components/FacilityFilterItem.vue";
 import FindFilterCard from "@/components/FindFilterCard.vue";
@@ -132,7 +136,7 @@ import { type Variance, useVarianceFind } from "@/composables/useVarianceFind";
 import { useVarianceReasons } from "@/composables/useVarianceReasons";
 import { useUserStore } from "@/store/user";
 
-const { rows, filters, sort, sortOptions, setSort, setUser, failure, loading, hasMore, invalidDates, load, setFilter, clear, recordedBy, retry } = useVarianceFind();
+const { openReport, reportDrill, rows, filters, sort, sortOptions, setSort, setUser, failure, loading, hasMore, invalidDates, load, setFilter, clear, recordedBy, retry } = useVarianceFind();
 const { facilities } = useInventoryFacilities();
 const seed = useSeedData();
 const userStore = useUserStore();
@@ -145,7 +149,10 @@ watch(reasons, (next, previous) => {
   }
 });
 
-onIonViewWillEnter(() => { void load(false, true); });
+const route = useRoute();
+onIonViewWillEnter(() => {
+  if(route.query.report === "reason" || route.query.report === "product") {void openReport(route.query);} else if(reportDrill.value) {void clear();} else {void load(false, true);}
+});
 
 function signedUnits(quantity?: number) {
   if(quantity == null) {return "—";}

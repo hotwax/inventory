@@ -124,21 +124,6 @@ describe("Inventory Pinia stores", () => {
     expect(store.isFetching).toBe(false);
   });
 
-  it("advances past full receipt pages even when no receipt matches the selected category", async () => {
-    const store = useOrderStore();
-    const pageSize = Number(import.meta.env.VITE_VIEW_SIZE) || 20;
-    mockApi.mockResolvedValueOnce({ data: { entityValueList: Array.from({ length: pageSize }, () =>
-      ({ orderedQuantity: 1, quantityAccepted: 1 })) } });
-    expect(await store.fetchReceiptDiscrepancies("TransferOrderOverReceived", "", "", 0))
-      .toEqual({ rows: [], hasMore: true });
-    mockApi.mockResolvedValueOnce({ data: { entityValueList: [
-      { orderId: "TO-1", facilityId: "B", orderedQuantity: "1", quantityAccepted: "3" },
-    ] } }).mockResolvedValueOnce({ data: [{ orderId: "TO-1", shipGroups: [{ facilityId: "A", orderFacilityId: "B" }] }] });
-    const second = await store.fetchReceiptDiscrepancies("TransferOrderOverReceived", "A", "B", 1);
-    expect(second.rows).toMatchObject([{ orderId: "TO-1", originFacilityId: "A", varianceQuantity: 2 }]);
-    expect(second.hasMore).toBe(false);
-  });
-
   it("queues each product once and keeps completed items on the order that requested them", async () => {
     const orders = useOrderStore();
     orders.current = { orderId: "A", facilityId: "WH", items: [] };

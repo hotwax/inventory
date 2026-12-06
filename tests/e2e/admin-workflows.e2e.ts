@@ -318,22 +318,6 @@ test("inventory transfer product search scrolls to more SKUs, selects one and cl
   await form.getByRole("button", { name: "Close" }).click();
 });
 
-test("mis-shipped receipts open the order reported by the OMS", async ({ page, isMobile }) => {
-  await page.goto("/transfers/discrepancies");
-  if(isMobile) {await page.locator("ion-header ion-menu-button.mobile-only").click();}
-  await page.getByTestId(isMobile ? "discrepancy-filter-type-select" : "discrepancies-type-select").click();
-  await page.getByRole("radio", { name: "Mis-shipped", exact: true }).click();
-  if(isMobile) {
-    await page.locator("ion-menu[menu-id=\"discrepancy-filter\"]").getByRole("button", { name: "Done", exact: true }).click();
-  }
-  const row = page.getByTestId(/^discrepancy-row-/).first();
-  await expect(row).toBeVisible();
-  const id = (await row.getAttribute("data-testid"))!.slice("discrepancy-row-".length);
-  await row.click();
-  await expect(page).toHaveURL(new RegExp(`/transfers/orders/${ id }$`));
-  await expect(page.locator(".header h1")).toBeVisible();
-});
-
 test("the order picker filters inventory transfers using the selected sales order", async ({ page }) => {
   await page.goto("/transfers/inventory");
   const picker = page.getByRole("button", { name: /Sales order.*All orders/i });

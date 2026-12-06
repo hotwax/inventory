@@ -24,7 +24,6 @@ const TransferOrderDetail = () => import("@/views/transfers/TransferOrderDetail.
 const CreateTransferOrder = () => import("@/views/transfers/CreateTransferOrder.vue");
 const TransferBulkUpload = () => import("@/views/transfers/TransferBulkUpload.vue");
 const InventoryTransfers = () => import("@/views/transfers/InventoryTransfers.vue");
-const TransferDiscrepancies = () => import("@/views/transfers/TransferDiscrepancies.vue");
 
 // Inventory Find & Detail
 const Inventory = () => import("@/views/inventory/Inventory.vue");
@@ -81,7 +80,7 @@ const routes: Array<RouteRecordRaw> = [
   { path: "/transfers/create-order", name: "CreateTransferOrder", component: CreateTransferOrder, beforeEnter: requirePermission(Actions.APP_TRANSFER_ORDER_CREATE) },
   { path: "/transfers/bulk-upload", name: "TransferBulkUpload", component: TransferBulkUpload, beforeEnter: requirePermission(Actions.APP_TRANSFER_ORDER_CREATE) },
   { path: "/transfers/inventory", name: "InventoryTransfers", component: InventoryTransfers, beforeEnter: requirePermission(Actions.APP_TRANSFERS_VIEW) },
-  { path: "/transfers/discrepancies", name: "TransferDiscrepancies", component: TransferDiscrepancies, beforeEnter: requirePermission(Actions.APP_TRANSFERS_VIEW) },
+  { path: "/transfers/discrepancies", redirect: to => ({ path: "/transfers/dashboard", query: to.query, hash: "#receiving" }) },
 
   // Inventory Find & Detail
   { path: "/inventory", name: "Inventory", component: Inventory, beforeEnter: requirePermission(Actions.APP_INVENTORY_VIEW) },

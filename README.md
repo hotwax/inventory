@@ -15,6 +15,8 @@ pnpm --filter inventory dev
 
 Open [Inventory on localhost](http://localhost:5175).
 
+For the Inventory Reports and Transfer Dashboard data sources, installation, and metric definitions, see [Inventory reporting on Moqui](oms/README.md).
+
 The Variances page reads the [recorded variances DataDocument](oms/InvReportRecordedVariances.xml). Its `adjustmentPartyId` field identifies the user on adjustments whose variance line has no login.
 
 ## Checks

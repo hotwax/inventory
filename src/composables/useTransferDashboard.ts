@@ -1,129 +1,110 @@
-import { api, commonUtil, logger } from "@common";
 import { computed, ref } from "vue";
+import { useDataDocument } from "@/composables/useDataDocument";
+import { useReportData } from "@/composables/useReportData";
+import { useReportPeriod } from "@/composables/useReportPeriod";
 import {
-  OPEN_ORDER_STAGE_FILTERS,
-  STAGES,
-  StageId,
-  ageInDays,
-  cutoffMillis,
-  facilityBacklog,
-  oldestTimestamp,
-  rowsForStage,
-  sumCount
-} from "@/utils/transferDashboard";
-
-// Report DataDocuments in the oms component, read through oms/dataDocumentView. Fields with a functionName
-// aggregate on the server and the selected fields are the GROUP BY, so each request returns a few grouped rows.
-const DOCUMENTS = {
-  openOrders: "TransferDashOpenOrders",
-  inTransit: "TransferDashInTransit"
-};
-
-const ATTENTION_PER_STAGE = 5;
-
-async function queryDocument(dataDocumentId: string, fieldsToSelect: string[], customParametersMap: Record<string, any> = {}, pageSize = 1000) {
-  const resp = await api({
-    url: "oms/dataDocumentView",
-    method: "POST",
-    data: { dataDocumentId, pageSize, pageIndex: 0, fieldsToSelect: fieldsToSelect.join(","), customParametersMap }
-  }) as any;
-  if(commonUtil.hasError(resp)) {throw resp.data;}
-
-  return (resp.data?.entityValueList || []) as any[];
-}
-
-export interface AttentionOrder {
-  orderId: string;
-  orderName: string;
-  stageId: StageId;
-  originFacilityId?: string;
-  destinationFacilityId?: string;
-  since: number;
-  ageDays: number;
-}
+  type Dispatch,
+  type Receipt,
+  type ShipmentLine,
+  type StageItem,
+  receivingSummary,
+  reconcileTransfers,
+  transferQueues,
+} from "@/utils/transferAnalytics";
 
 export function useTransferDashboard() {
-  const isLoading = ref(false);
-  const hasError = ref(false);
-  const totals = ref<any[]>([]);
-  const inTransitTotals = ref<any[]>([]);
-  const overdueCounts = ref<Partial<Record<StageId, number>>>({});
-  const attention = ref<AttentionOrder[]>([]);
-  const laneRows = ref<any[]>([]);
-  const refreshedAt = ref<number>();
+  const { allRows } = useDataDocument();
+  const dates = useReportPeriod();
+  const productStoreId = ref("");
+  const scope = () => ({ ...(productStoreId.value ? { productStoreId: productStoreId.value } : {}), orderTypeId: "TRANSFER_ORDER" });
+  const flow = () => ({ ...scope(), statusFlowId: "TO_Fulfill_And_Receive" });
+  const dispatched = () => ({
+    ...flow(),
+    statusId: "SHIPMENT_SHIPPED,PURCH_SHIP_SHIPPED",
+    statusId_op: "in",
+    shipmentTypeId: "OUT_TRANSFER,IN_TRANSFER",
+    shipmentTypeId_op: "in",
+  });
 
-  const stages = computed(() => STAGES.map((stage) => {
-    const rows = stage.id === "inTransit" ? inTransitTotals.value : rowsForStage(totals.value, stage.id);
-    const oldest = oldestTimestamp(rows, stage.id === "inTransit" ? "oldestShippedDate" : "oldestOrderDate");
+  async function reconcile(orders: (string | undefined)[], signal: AbortSignal) {
+    async function batches<T>(id: string, field: string, ids: (string | undefined)[], filters: Record<string, unknown>, order: string) {
+      const result: T[] = [];
+      const keys = [...new Set(ids.filter(Boolean))];
+      for(let at = 0; at < keys.length; at += 100) {
+        result.push(...(await allRows<T>(id, { ...filters, [field]: keys.slice(at, at + 100).join(","), [`${field}_op`]: "in" }, order, signal)));
+      }
 
-    return {
-      ...stage,
-      count: sumCount(rows),
-      overdue: overdueCounts.value[stage.id] || 0,
-      oldestDays: oldest ? ageInDays(oldest) : undefined
-    };
-  }));
-
-  const backlog = computed(() => facilityBacklog(laneRows.value));
-
-  async function fetchOverdue(stageId: StageId, storeFilter: Record<string, string>) {
-    const stage = STAGES.find((definition) => definition.id === stageId)!;
-    const cutoff = cutoffMillis(stage.overdueDays);
-
-    if(stageId === "inTransit") {
-      const filters = { ...storeFilter, statusDate_thru: cutoff };
-      const [countRows, orderRows] = await Promise.all([
-        queryDocument(DOCUMENTS.inTransit, ["orderCount"], filters),
-        queryDocument(DOCUMENTS.inTransit, ["orderId", "orderName", "originFacilityId", "oldestShippedDate"], { ...filters, orderByField: "oldestShippedDate" }, ATTENTION_PER_STAGE)
-      ]);
-
-      return {
-        count: sumCount(countRows),
-        orders: orderRows.map((row) => ({ ...row, stageId, since: Number(row.oldestShippedDate) }))
-      };
+      return result;
     }
-
-    const filters = { ...storeFilter, ...OPEN_ORDER_STAGE_FILTERS[stageId], orderDate_thru: cutoff };
-    const [countRows, orderRows] = await Promise.all([
-      queryDocument(DOCUMENTS.openOrders, ["orderCount"], filters),
-      queryDocument(DOCUMENTS.openOrders, ["orderId", "orderName", "orderDate", "originFacilityId", "destinationFacilityId"], { ...filters, orderByField: "orderDate" }, ATTENTION_PER_STAGE)
+    const [lines, receipts] = await Promise.all([
+      batches<ShipmentLine>(
+        "InvOpsTransferShipped",
+        "orderId",
+        orders,
+        flow(),
+        "orderId,orderItemSeqId,shipGroupSeqId,shipmentId,shipmentItemSeqId"
+      ),
+      batches<Receipt>("InvOpsTransferReceipts", "orderId", orders, flow(), "receiptId"),
+    ]);
+    const shipments = lines.map((l) => l.shipmentId);
+    const [history, noOrder] = await Promise.all([
+      batches<Dispatch>("InvOpsTransferDispatch", "shipmentId", shipments, dispatched(), "shipmentStatusId"),
+      batches<Receipt>("InvOpsTransferReceipts", "shipmentId", shipments, { orderId_op: "empty" }, "receiptId"),
     ]);
 
-    return {
-      count: sumCount(countRows),
-      orders: orderRows.map((row) => ({ ...row, stageId, since: Number(row.orderDate) }))
-    };
+    return reconcileTransfers(lines, [...receipts, ...noOrder], history);
   }
 
-  async function refresh(productStoreId?: string) {
-    const storeFilter: Record<string, string> = productStoreId ? { productStoreId } : {};
-    isLoading.value = true;
-    hasError.value = false;
+  const current = useReportData(productStoreId, async (signal) => {
+    const items = await allRows<StageItem>(
+      "InvOpsTransferStages",
+      { ...scope(), itemStatus: "ITEM_CREATED,ITEM_PENDING_FULFILL,ITEM_PENDING_RECEIPT", itemStatus_op: "in" },
+      "orderId,orderItemSeqId",
+      signal
+    );
+    const orders = items.filter((i) => i.statusFlowId === "TO_Fulfill_And_Receive").map((i) => i.orderId);
 
-    try {
-      const [totalRows, transitRows, lanes, ...overdue] = await Promise.all([
-        queryDocument(DOCUMENTS.openOrders, ["itemStatusId", "statusFlowId", "orderCount", "oldestOrderDate"], storeFilter),
-        queryDocument(DOCUMENTS.inTransit, ["orderCount", "shipmentCount", "oldestShippedDate"], storeFilter),
-        queryDocument(DOCUMENTS.openOrders, ["originFacilityId", "destinationFacilityId", "itemStatusId", "orderCount"], storeFilter),
-        ...STAGES.map((stage) => fetchOverdue(stage.id, storeFilter))
+    return transferQueues(items, await reconcile(orders, signal), dates.zone.value, Date.now());
+  });
+  const receiving = useReportData(
+    () => [productStoreId.value, dates.period.value],
+    async (signal) => {
+      const p = dates.period.value;
+      if(!p) {
+        return;
+      }
+      const [recent, orphans] = await Promise.all([
+        allRows<Dispatch>(
+          "InvOpsTransferDispatch",
+          { ...dispatched(), statusDate_from: p.from, statusDate_thru: p.thru },
+          "shipmentStatusId",
+          signal
+        ),
+        allRows<Receipt>(
+          "InvOpsTransferReceipts",
+          { ...scope(), shipmentId_op: "empty", datetimeReceived_from: p.from, datetimeReceived_thru: p.thru },
+          "receiptId",
+          signal
+        ),
       ]);
+      const orders = [...recent.map((d) => d.orderId), ...orphans.filter(r => r.statusFlowId === "TO_Fulfill_And_Receive").map(r => r.orderId)];
 
-      totals.value = totalRows;
-      inTransitTotals.value = transitRows;
-      laneRows.value = lanes;
-      overdueCounts.value = Object.fromEntries(STAGES.map((stage, index) => [stage.id, overdue[index].count]));
-      attention.value = overdue
-        .flatMap((result) => result.orders)
-        .map((order: any) => ({ ...order, ageDays: ageInDays(order.since) }))
-        .sort((first: AttentionOrder, second: AttentionOrder) => first.since - second.since);
-      refreshedAt.value = Date.now();
-    } catch (error) {
-      hasError.value = true;
-      logger.error("Failed to load the transfers dashboard", error);
-    } finally {
-      isLoading.value = false;
+      const reconciled = await reconcile(orders, signal);
+      // Receive-only orders have no dispatch. An unplanned receipt still needs review.
+      reconciled.unmatched.push(...orphans.filter(r => r.statusFlowId !== "TO_Fulfill_And_Receive" && !r.orderItemSeqId));
+
+      return receivingSummary(reconciled, p);
     }
-  }
+  );
 
-  return { attention, backlog, hasError, isLoading, refresh, refreshedAt, stages };
+  return {
+    ...dates,
+    productStoreId,
+    current: current.result,
+    result: receiving.result,
+    currentFailed: current.failed,
+    receivingFailed: receiving.failed,
+    loading: computed(() => current.loading.value || receiving.loading.value),
+    load: () => Promise.all([current.load(), receiving.load()]),
+  };
 }
