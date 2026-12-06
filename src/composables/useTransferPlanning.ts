@@ -10,6 +10,8 @@ import { type ExpectedReturn, type ModelStock, type SupplyLine, type SupplyRecei
 import { type Balance, type Feature, type Move, type Movement, type Origin, type Variant, activeAt, localSale, planStyles } from "@/utils/transferPlanning";
 
 const { batches } = useDataDocument();
+// Moqui exposes an inclusive lower bound. ProductFacility.reorderPoint has six decimal places.
+const minimumPositiveModel = "0.000001";
 
 async function readModels(stores: string[], signal: AbortSignal, productId?: string) {
   const models: ModelStock[] = [];
@@ -17,11 +19,11 @@ async function readModels(stores: string[], signal: AbortSignal, productId?: str
     signal.throwIfAborted();
     const response = await api({
       url: "oms/productFacilities", method: "GET", signal,
-      params: { facilityId: stores.join(","), facilityId_op: "in", reorderPoint_from: "0", ...(productId && { productId }),
+      params: { facilityId: stores.join(","), facilityId_op: "in", reorderPoint_from: minimumPositiveModel, ...(productId && { productId }),
         pageIndex, pageSize: 500, orderByField: "facilityId,productId" },
     });
     if(commonUtil.hasError(response) || !Array.isArray(response.data)) {throw new Error("Could not read model stock");}
-    models.push(...response.data.filter((row: ModelStock) => Number(row.reorderPoint) > 0));
+    models.push(...response.data);
     if(response.data.length < 500) {break;}
   }
 
@@ -40,17 +42,20 @@ interface OrderRoute {
 }
 
 async function readSupply(products: string[], stores: string[], models: ModelStock[], signal: AbortSignal) {
-  const [lines, returns] = await Promise.all([
+  const readLines = (orderTypeId: string, statuses: string, itemStatuses: string) =>
     batches<OrderSupplyRow>("InvPlanOrderSupply", "productId", products, {
-      orderTypeId: "TRANSFER_ORDER,PURCHASE_ORDER", orderTypeId_op: "in",
-      orderStatusId: "ORDER_CREATED,ORDER_APPROVED,ORDER_HOLD,ORDER_SENT", orderStatusId_op: "in",
-      itemStatusId: "ITEM_CREATED,ITEM_APPROVED,ITEM_PENDING_FULFILL,ITEM_PENDING_RECEIPT", itemStatusId_op: "in",
-    }, "orderId,orderItemSeqId", signal),
+      orderTypeId, orderStatusId: statuses, orderStatusId_op: "in", itemStatusId: itemStatuses, itemStatusId_op: "in",
+    }, "orderId,orderItemSeqId", signal);
+  const activeItems = "ITEM_APPROVED,ITEM_PENDING_FULFILL,ITEM_PENDING_RECEIPT";
+  const [transfers, purchases, returns] = await Promise.all([
+    readLines("TRANSFER_ORDER", "ORDER_CREATED,ORDER_APPROVED,ORDER_HOLD", "ITEM_CREATED," + activeItems),
+    readLines("PURCHASE_ORDER", "ORDER_APPROVED,ORDER_SENT", activeItems),
     batches<ExpectedReturn>("InvPlanReturns", "productId", products, {
       facilityId: stores.join(","), facilityId_op: "in", headerStatusId: "RETURN_REQUESTED,RETURN_ACCEPTED", headerStatusId_op: "in",
       returnHeaderTypeId: "CUSTOMER_RETURN",
     }, "returnId,returnItemSeqId", signal),
   ]);
+  const lines = [...transfers, ...purchases];
   const groups = await batches<OrderRoute>("InvPlanRoutes", "orderId", lines.map((l) => l.orderId), {}, "orderId,shipGroupSeqId", signal);
   const routes = new Map(groups.map((group) => [key(group.orderId, group.shipGroupSeqId), group]));
   const relevant: SupplyLine[] = [];

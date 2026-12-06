@@ -100,7 +100,9 @@
                 </ion-badge>
               </ion-item>
               <ion-item v-if="!rows.length">
-                <ion-label class="ion-text-wrap">{{ emptyMessage }}</ion-label>
+                <ion-label class="ion-text-wrap">
+                  {{ emptyMessage }}
+                </ion-label>
               </ion-item>
             </ion-list>
             <ion-infinite-scroll :disabled="limit >= rows.length" @ion-infinite="more">
