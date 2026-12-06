@@ -1,0 +1,106 @@
+import { expect } from "@playwright/test";
+import { test } from "./fixtures";
+
+test("the menu switches count queues and opens cache settings", async ({ page, isMobile }) => {
+  await page.goto("/reports");
+  await expect(page.locator(".ion-page:not(.ion-page-hidden) ion-title").last()).toHaveText("Inventory Reports");
+  for(const [link, path, marker] of [
+    ["Assigned Counts", "/assigned", "assigned-list"],
+    ["Pending Review", "/pending-review", "pending-review-list"],
+    ["Closed Counts", "/closed", "closed-export-history-btn"],
+    ["Variances", "/variances", "variance-search"],
+    ["Settings", "/settings", "db-status-card"],
+  ]) {
+    if(isMobile) {await page.locator(".ion-page:not(.ion-page-hidden) ion-menu-button").last().click();}
+    const menu = page.locator("ion-menu").first();
+    if(path === "/assigned") {
+      await expect(menu.locator("ion-item-divider")).toHaveText(["Cycle Count Admin", "Transfers", "Configuration"]);
+      await expect(menu.locator("ion-menu-toggle").filter({ hasText: /^Closed Counts$/ }).locator("+ ion-menu-toggle")).toHaveText("Variances");
+      await expect(menu.locator("ion-footer")).toBeVisible();
+    }
+    await menu.locator("ion-item").filter({ hasText: new RegExp(`^${link}$`) }).click();
+    await expect(page).toHaveURL(url => url.pathname === path);
+    await expect(page.getByTestId(marker)).toBeVisible();
+  }
+  const settings = page.locator(".ion-page:not(.ion-page-hidden)").last();
+  await expect(settings.getByRole("button", { name: /^Primary,/ })).toBeVisible();
+  await expect(settings.getByRole("button", { name: /^Secondary,/ })).toBeVisible();
+});
+
+for(const [path, input, template, expectedFile, field] of [
+  ["/cycle-count-bulk-upload", "bulk-upload-input", "bulk-upload-download-template-btn", "CycleCountTemplate.csv", "countImportName"],
+  ["/transfers/bulk-upload", "bulk-upload-file-input", "bulk-download-template-btn", "TransferOrderUploadTemplate.csv", "externalOrderId"],
+]) {
+  test(`a downloaded template can be opened and mapped on ${path}`, async ({ page }) => {
+    await page.goto(path);
+    const download = page.waitForEvent("download");
+    await page.getByTestId(template).click();
+    const csv = await download;
+    expect(csv.suggestedFilename()).toBe(expectedFile);
+    await page.getByTestId(input).setInputFiles((await csv.path())!);
+    const picker = page.getByTestId(`bulk-field-select-${field}`);
+    await picker.click();
+    await page.getByRole("radio", { name: field, exact: true }).click();
+    await expect(picker).toHaveJSProperty("value", field);
+  });
+}
+
+test("opening a product preserves its displayed identifier", async ({ page }) => {
+  await page.goto("/inventory");
+  const item = page.getByTestId("inventory-product-primary-id").first();
+  await expect(item).toBeVisible();
+  const identifier = await item.innerText();
+  await item.click();
+  await expect(page).toHaveURL(/\/inventory\/[^/?]+/);
+  await expect(page.locator(".product-info h2")).toHaveText(identifier);
+});
+
+test("a transfer order opens its facility cards and product lines", async ({ page }) => {
+  await page.goto("/transfers/orders");
+  await page.getByTestId(/^orders-row-/).first().click();
+  const detail = page.locator(".ion-page:not(.ion-page-hidden)").last();
+  await expect(detail.locator(".header .info ion-card-title")).toHaveCount(2);
+  await expect(detail.getByTestId(/^order-item-row-/).first()).toBeVisible();
+});
+
+test("a draft transfer books stock from its selected origin without saving the order", async ({ page }) => {
+  await page.goto("/transfers/inventory");
+  const productLabel = page.locator(".inventory-transfer ion-item ion-label").first();
+  await expect(productLabel).toBeVisible();
+  const productId = (await productLabel.locator("p").innerText()).split(" · ")[0];
+  await page.goto("/transfers/create-order");
+  const search = page.getByTestId("create-order-add-product-input").locator("input");
+  await search.fill(productId);
+  await expect(page.getByTestId("create-order-add-product-btn")).toBeVisible();
+  await page.getByTestId("create-order-add-product-btn").click();
+  await search.fill("");
+  await expect(page.getByTestId("create-order-add-product-btn")).toBeHidden();
+  const line = page.locator(".list-item").filter({ has: page.locator("input[type=number]") });
+  const quantity = line.locator("input[type=number]");
+  await expect(line).toHaveCount(1);
+  await page.getByTestId("create-order-origin-assign-btn").click();
+  const facility = page.getByTestId(/^facility-filter-radio-/).first();
+  await facility.click();
+  const stock = page.waitForResponse(response => {
+    const url = new URL(response.url());
+
+    return url.pathname.endsWith("/getInventoryAvailableByFacility") && url.searchParams.get("productId") === productId;
+  });
+  await page.getByTestId("multi-facility-apply").click();
+  const { qoh, atp } = await (await stock).json();
+  for(const [action, available] of [["qoh", qoh], ["atp", atp]]) {
+    await quantity.fill("17");
+    await line.locator("ion-button").click();
+    await page.getByTestId(`order-item-action-book-${action}`).click();
+    await expect(quantity).toHaveValue(String(Math.max(0, Number(available))));
+  }
+  await line.locator("ion-checkbox").click();
+  await page.getByRole("button", { name: "Custom Qty" }).click();
+  const alert = page.locator("ion-alert");
+  await alert.locator("input").fill("3");
+  await alert.getByRole("button", { name: "Save" }).click();
+  await expect(quantity).toHaveValue("3");
+  await line.locator("ion-button").click();
+  await page.getByTestId("order-item-action-remove").click();
+  await expect(page.getByTestId("create-order-empty")).toBeVisible();
+});

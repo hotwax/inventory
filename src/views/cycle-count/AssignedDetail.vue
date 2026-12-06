@@ -1,0 +1,344 @@
+<template>
+  <ion-page>
+    <ion-header>
+      <ion-toolbar>
+        <ion-back-button slot="start" default-href="/assigned" data-testid="assigned-detail-back-btn" />
+        <ion-title data-testid="assigned-detail-page-title">
+          {{ translate("Assigned count") }}
+        </ion-title>
+      </ion-toolbar>
+    </ion-header>
+
+    <ion-content data-testid="assigned-detail-content">
+      <p v-if="syncError" role="status" class="ion-padding">
+        {{ translate("Could not refresh cycle counts.") }}
+      </p>
+      <div v-if="isLoading" class="loading-overlay" data-testid="assigned-detail-loading">
+        <ion-progress-bar type="indeterminate" />
+      </div>
+      <template v-else-if="workEffort">
+        <div class="header" data-testid="assigned-detail-header">
+          <ion-card data-testid="assigned-detail-info-card">
+            <ion-item lines="none">
+              <ion-label>
+                <p class="overline" data-testid="assigned-detail-work-effort-id">
+                  {{ workEffort?.workEffortId }}
+                </p>
+                <h1 data-testid="assigned-detail-name">
+                  {{ workEffort?.workEffortName }}
+                </h1>
+              </ion-label>
+              <ion-button id="present-edit-count-alert" slot="end" fill="outline" color="medium" data-testid="assigned-detail-edit-name-btn" @click="openEditNameAlert">
+                {{ translate("Edit") }}
+              </ion-button>
+            </ion-item>
+            <ion-item>
+              <ion-icon slot="start" :icon="businessOutline" data-testid="assigned-detail-facility-icon" />
+              <ion-label data-testid="assigned-detail-facility-name">
+                {{ seed.facilityName(workEffort?.facilityId) }}
+              </ion-label>
+            </ion-item>
+            <!-- TODO: Need to Revisit the date-time-button css -->
+            <ion-item data-testid="assigned-detail-start-date-item">
+              <ion-icon slot="start" :icon="calendarClearOutline" data-testid="assigned-detail-start-date-icon" />
+              <ion-label data-testid="assigned-detail-start-date-label">
+                {{ translate("Start Date") }}
+              </ion-label>
+              <ion-datetime-button v-if="workEffort?.estimatedStartDate" slot="end" datetime="estimatedStartDate" data-testid="assigned-detail-start-date-btn" />
+              <ion-button v-else id="open-start-date-modal" slot="end" fill="outline" color="medium" data-testid="assigned-detail-add-start-date-btn">
+                {{ translate("Add Date") }}
+              </ion-button>
+            </ion-item>
+
+            <ion-modal class="ion-datetime-button-overlay date-time-modal" trigger="open-start-date-modal" keep-contents-mounted data-testid="assigned-detail-start-date-modal">
+              <ion-datetime
+                id="estimatedStartDate"
+                :value="getInitialValue('estimatedStartDate')"
+                :min="getMinDateTime()"
+                presentation="date-time"
+                show-default-buttons
+                @ion-change="(ev) => handleChange(ev, 'estimatedStartDate')"
+              >
+                <span slot="title">Cycle count start date</span>
+              </ion-datetime>
+            </ion-modal>
+
+            <ion-item lines="none" data-testid="assigned-detail-due-date-item">
+              <ion-icon slot="start" :icon="calendarClearOutline" data-testid="assigned-detail-due-date-icon" />
+              <ion-label data-testid="assigned-detail-due-date-label">
+                {{ translate("Due Date") }}
+              </ion-label>
+              <ion-datetime-button v-if="workEffort?.estimatedCompletionDate" slot="end" datetime="estimatedCompletionDate" data-testid="assigned-detail-due-date-btn" />
+              <ion-button v-else id="open-due-date-modal" slot="end" fill="outline" color="medium" data-testid="assigned-detail-add-due-date-btn">
+                {{ translate("Add Date") }}
+              </ion-button>
+            </ion-item>
+
+            <ion-modal class="ion-datetime-button-overlay date-time-modal" trigger="open-due-date-modal" keep-contents-mounted data-testid="assigned-detail-due-date-modal">
+              <ion-datetime
+                id="estimatedCompletionDate"
+                :value="getInitialValue('estimatedCompletionDate')"
+                :min="getMinDateTime()"
+                presentation="date-time"
+                show-default-buttons
+                @ion-change="(ev) => handleChange(ev, 'estimatedCompletionDate')"
+              >
+                <span slot="title">Cycle count due date</span>
+              </ion-datetime>
+            </ion-modal>
+          </ion-card>
+          <ion-card data-testid="assigned-detail-stats-card">
+            <ion-item data-testid="assigned-detail-first-counted-item">
+              <ion-label data-testid="assigned-detail-first-counted-label">
+                {{ translate("First item counted") }}
+              </ion-label>
+              <ion-label slot="end" data-testid="assigned-detail-first-counted-value">
+                {{ aggregatedSessionItems.length !== 0 ? commonUtil.getDateTimeWithOrdinalSuffix(firstCountedAt) : '-' }}
+              </ion-label>
+            </ion-item>
+            <ion-item data-testid="assigned-detail-last-counted-item">
+              <ion-label data-testid="assigned-detail-last-counted-label">
+                {{ translate("Last item counted") }}
+              </ion-label>
+              <ion-label slot="end" data-testid="assigned-detail-last-counted-value">
+                {{ aggregatedSessionItems.length !== 0 ? commonUtil.getDateTimeWithOrdinalSuffix(lastCountedAt) : '-' }}
+              </ion-label>
+            </ion-item>
+          </ion-card>
+        </div>
+
+        <SmartFilterSortBar
+          v-model:search="search"
+          queue="assigned"
+          data-testid="assigned-detail-filter-bar"
+        />
+
+        <div v-if="filteredSessionItems?.length" class="results ion-margin-top" data-testid="assigned-detail-results">
+          <CountReviewItems
+            :items="filteredSessionItems"
+            :sessions="sessions"
+            prefix="assigned-detail"
+            @select-product="getCountSessions"
+            @session-menu="openSessionPopover"
+          />
+          <ion-popover :is-open="isSessionPopoverOpen" :event="sessionPopoverEvent" show-backdrop="false" data-testid="assigned-detail-session-popover" @did-dismiss="closeSessionPopover">
+            <ion-content data-testid="assigned-detail-session-popover-content">
+              <ion-list data-testid="assigned-detail-session-popover-list">
+                <ion-list-header data-testid="assigned-detail-session-popover-header">
+                  {{ selectedProductCountReview?.internalName }}
+                </ion-list-header>
+                <ion-item size="small" data-testid="assigned-detail-session-popover-item">
+                  <ion-label data-testid="assigned-detail-session-popover-last-counted-label">
+                    {{ translate('Last Counted') }}: {{ commonUtil.getDateTimeWithOrdinalSuffix(selectedSession?.lastUpdatedAt) }}
+                  </ion-label>
+                </ion-item>
+              </ion-list>
+            </ion-content>
+          </ion-popover>
+        </div>
+        <div v-else class="empty-state" data-testid="assigned-detail-empty-results">
+          <p>{{ translate("No Results") }}</p>
+        </div>
+      </template>
+      <template v-else>
+        <p class="empty-state" data-testid="assigned-detail-not-found">
+          {{ translate("Cycle Count Not Found") }}
+        </p>
+      </template>
+    </ion-content>
+    <ion-footer data-testid="assigned-detail-footer">
+      <ion-toolbar>
+        <ion-buttons slot="end">
+          <ion-button color="danger" fill="outline" data-testid="assigned-detail-close-btn" @click="isCloseCountAlertOpen = true">
+            {{ translate("Close") }}
+          </ion-button>
+        </ion-buttons>
+      </ion-toolbar>
+    </ion-footer>
+    <ion-alert
+      :is-open="isCloseCountAlertOpen"
+      :header="translate('Confirm Close')"
+      :message="translate('Are you sure you want to close this cycle count? This action cannot be undone.')"
+      :buttons="[
+        { text: translate('Cancel'), role: 'cancel' },
+        { text: translate('Close'), handler: () => closeCycleCount() }
+      ]"
+      data-testid="assigned-detail-close-confirm-alert"
+      @did-dismiss="isCloseCountAlertOpen = false"
+    />
+  </ion-page>
+</template>
+
+<script setup lang="ts">
+import { commonUtil, logger, translate } from "@common"
+import { useSeedData } from "@common/db";
+import { IonAlert, IonBackButton, IonButton, IonButtons, IonCard, IonContent, IonDatetime, IonDatetimeButton, IonFooter, IonHeader, IonIcon, IonItem, IonLabel, IonList, IonListHeader, IonModal, IonPage, IonPopover, IonProgressBar, IonTitle, IonToolbar, alertController } from "@ionic/vue";
+import { businessOutline, calendarClearOutline } from "ionicons/icons";
+import { DateTime } from "luxon";
+import { computed, defineProps, ref } from "vue";
+import CountReviewItems from "@/components/CountReviewItems.vue";
+
+import SmartFilterSortBar from "@/components/SmartFilterSortBar.vue";
+import { useCountReviewFilters } from "@/composables/useCountReviewFilters";
+import { useCycleCountDetail } from "@/composables/useCycleCountDetail";
+import { useInventoryCountRun } from "@/composables/useInventoryCountRun";
+import router from "@/router";
+
+
+import { loader } from "@/utils/uiUtils";
+
+
+
+const seed = useSeedData();
+const props = defineProps({
+  workEffortId: { type: String, required: true }
+})
+
+
+const isCloseCountAlertOpen = ref(false);
+
+
+const { workEffort, aggregatedSessionItems, sessions, getCountSessions, isLoading, syncError, firstCountedAt, lastCountedAt } = useCycleCountDetail(() => props.workEffortId);
+const { search, filteredSessionItems } = useCountReviewFilters(aggregatedSessionItems, "assigned");
+
+const isSessionPopoverOpen = ref(false)
+const sessionPopoverEvent = ref<Event | null>(null)
+const selectedSession = ref<any | null>(null)
+const selectedProductCountReview = ref<any | null>(null)
+
+
+const facilityTimeZone = computed(() => seed.facility(workEffort.value?.facilityId)?.facilityTimeZone)
+
+function getInitialValue(field: string) {
+  const value = workEffort.value?.[field];
+  const date = value
+    ? DateTime.fromMillis(Number(value))
+    : DateTime.now();
+
+  return facilityTimeZone.value ? date.setZone(facilityTimeZone.value).toISO() : date.toISO();
+}
+
+function getMinDateTime(): any {
+  return facilityTimeZone.value ? DateTime.now().setZone(facilityTimeZone.value).toISO() : DateTime.now().toISO();
+}
+
+async function handleChange(ev: any, currentField: string) {
+  const iso = ev.detail.value;
+  if(!iso) {return;}
+
+  try {
+    const millis = facilityTimeZone.value
+      ? DateTime.fromISO(iso, { zone: facilityTimeZone.value }).toMillis()
+      : DateTime.fromISO(iso).toMillis();
+
+    const resp = await useInventoryCountRun().updateWorkEffort({
+      workEffortId: workEffort.value.workEffortId,
+      [currentField]: millis
+    })
+
+    if(resp?.status === 200) {
+
+      commonUtil.showToast(translate("Updated Successfully"))
+    } else {
+      throw resp;
+    }
+  } catch (error) {
+    logger.error("Error Udpating Cycle Count: ", error);
+    commonUtil.showToast(`Failed to Update: ${currentField} on Cycle Count`);
+  }
+}
+
+function openSessionPopover(event: Event, session: any, cycleCount: any) {
+  // Clear already open popover if found.
+  if(isSessionPopoverOpen.value) {isSessionPopoverOpen.value = false;}
+  sessionPopoverEvent.value = event
+  selectedSession.value = session
+  selectedProductCountReview.value = cycleCount
+  isSessionPopoverOpen.value = true
+}
+
+function closeSessionPopover() {
+  isSessionPopoverOpen.value = false
+  selectedSession.value = null
+  selectedProductCountReview.value = null
+}
+
+async function openEditNameAlert() {
+  const editCountNameAlert = await alertController.create({
+    header: "Edit Count Name",
+    inputs: [
+      {
+        name: "workEffortName",
+        type: "text",
+        value: workEffort.value?.workEffortName
+      }
+    ],
+    buttons: [
+      {
+        text: "Cancel",
+        role: "cancel"
+      },
+      {
+        text: "Save",
+        handler: async (data) => {
+          await loader.present("Updating Cycle Count");
+          try {
+            const resp = await useInventoryCountRun().updateWorkEffort({
+              workEffortId: workEffort.value.workEffortId,
+              workEffortName: data.workEffortName
+            });
+
+            if(resp?.status === 200) {
+
+              commonUtil.showToast(translate("Count Name Updated Successfully"));
+            } else {
+              throw resp;
+            }
+          } catch (error) {
+            commonUtil.showToast(translate("Failed to Update Cycle Count Name"));
+            logger.error("Failed to update cycle count name:", error);
+          }
+          loader.dismiss();
+        },
+      },
+    ],
+  })
+
+  await editCountNameAlert.present();
+}
+
+
+
+async function closeCycleCount() {
+  try {
+    await useInventoryCountRun().closeAssignedCount(props.workEffortId);
+    commonUtil.showToast(translate("Cycle Count Closed Successfully"));
+    await router.replace("/assigned");
+  } catch (error) {
+    logger.error("Error closing cycle count:", error);
+    commonUtil.showToast(translate("Failed to close cycle count"));
+  }
+}
+
+</script>
+
+<style scoped>
+
+.header {
+  display: grid;
+}
+
+ion-item.date-button {
+  --padding-bottom: var(--spacer-sm)
+}
+
+.loading-overlay {
+  position: fixed;
+  inset: 0;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  z-index: 9999;
+  pointer-events: all;
+}
+</style>

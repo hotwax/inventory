@@ -1,0 +1,274 @@
+import { expect } from "@playwright/test";
+import { test } from "./fixtures";
+
+for(const queue of ["assigned", "closed"]) {
+  test(`the ${queue} count opens the same record shown in the queue`, async ({ page }) => {
+    await page.goto(`/${queue}`);
+    const row = page.locator(".count-results .list-item").first();
+    const id = await row.getByTestId(`${queue}-item-id`).innerText();
+    await row.click();
+    await expect(page.getByTestId(`${queue}-detail-work-effort-id`)).toContainText(id.trim());
+    if(queue === "closed") {
+      await page.goto("/closed");
+      await page.getByTestId("closed-export-history-btn").click();
+      await expect(page.getByTestId("export-history-list")).toBeVisible();
+      await expect(page.getByTestId("export-history-header-label")).toBeVisible();
+    }
+  });
+}
+
+test("a count draft retains product selections when switching views", async ({ page }) => {
+  await page.goto("/transfers/inventory");
+  const label = page.locator(".inventory-transfer ion-item ion-label p").first();
+  const productId = (await label.innerText()).split(" · ")[0];
+  await page.goto("/create-cycle-count");
+  await page.getByTestId("create-count-search-input").locator("input").fill(productId);
+  const first = page.getByTestId(/^create-count-product-checkbox-/).first();
+  await expect(first).toBeVisible();
+  const id = await first.getAttribute("data-testid");
+  await first.click();
+  await page.getByTestId("create-count-selected-only-toggle").click();
+  await expect(page.getByTestId(/^create-count-product-row-/)).toHaveCount(1);
+  await expect(page.getByTestId(id!)).toHaveJSProperty("checked", true);
+  await page.getByTestId("create-count-selected-only-toggle").click();
+  await expect(page.getByTestId(id!)).toHaveJSProperty("checked", true);
+  await page.getByTestId("create-count-facility-chip").click();
+  await page.getByTestId("multi-facility-cancel").click();
+  await expect(page.getByTestId("create-count-page-title")).toBeVisible();
+});
+
+test("permission history and group selection dismiss without saving", async ({ page }) => {
+  await page.goto("/store-permissions");
+  await page.getByTestId("store-permissions-history-item-INVCOUNT_APP_VIEW").click();
+  await expect(page.getByTestId("store-permissions-history-modal-title")).toBeVisible();
+  await page.getByTestId("store-permissions-history-modal-close-btn").click();
+  await page.getByTestId(/^store-permissions-add-(btn-small|group-btn)-INVCOUNT_APP_VIEW$/).click();
+  await expect(page.getByTestId("store-permissions-select-groups-modal-searchbar")).toBeVisible();
+  await page.getByTestId("store-permissions-select-groups-modal-close-btn").click();
+  await expect(page.getByTestId(/^store-permissions-add-(btn-small|group-btn)-INVCOUNT_APP_VIEW$/)).toBeVisible();
+});
+
+test("store permission cards retain their assignments across navigation when OMS is unavailable", async ({ page, context }) => {
+  await page.goto("/store-permissions");
+  const groups = page.getByTestId(/^store-permissions-active-group-id-/);
+  await expect(groups.first()).toBeVisible();
+  const assignments = await groups.allTextContents();
+  await page.goto("/reports");
+  await context.route("**/oms/dataDocumentView", route => {
+    return route.request().postDataJSON()?.dataDocumentId === "SecurityGroupAndPermission"
+      ? route.abort("internetdisconnected") : route.continue();
+  });
+  await page.goto("/store-permissions");
+  await expect(groups).toHaveText(assignments.map(id => id.trim()));
+  await expect(page.getByText("Could not refresh security groups.")).toBeVisible();
+  await expect(groups).toHaveText(assignments.map(id => id.trim()));
+  await context.unroute("**/oms/dataDocumentView");
+  await page.getByRole("button", { name: "Retry" }).click();
+  await expect(page.getByText("Could not refresh security groups.")).toBeHidden();
+  await expect(groups).toHaveText(assignments.map(id => id.trim()));
+});
+
+test("a dashboard stage opens transfer orders with the matching status", async ({ page }) => {
+  await page.goto("/transfers/dashboard");
+  await page.getByTestId("dashboard-stage-approval").click();
+  await expect(page).toHaveURL(/\/transfers\/orders$/);
+  await expect(page.getByTestId("transfer-filter-status-select")).toHaveJSProperty("value", "ORDER_CREATED");
+});
+
+test("variances can be found by physical inventory ID", async ({ page }) => {
+  await page.goto("/variances");
+  const references = page.getByTestId("variance-list").locator(".list-item > ion-label:first-child p");
+  await expect(references.first()).toBeVisible({ timeout: 40_000 });
+  const reference = (await references.first().innerText()).trim();
+  expect(reference).toBeTruthy();
+  const search = page.getByPlaceholder("Search by physical inventory ID");
+  await search.fill("NO-SUCH-QA-VARIANCE");
+  await search.press("Enter");
+  await expect(page.getByTestId("variance-empty")).toBeVisible();
+  await search.fill(reference);
+  await search.press("Enter");
+  await expect(references.first()).toHaveText(reference);
+  expect(await references.allTextContents()).toEqual(Array(await references.count()).fill(reference));
+});
+
+test("variances sort the filtered results across pages", async ({ page }) => {
+  const responseFor = (index: number) => page.waitForResponse(response => {
+    if(!response.ok() || !response.url().endsWith("/oms/dataDocumentView")) {return false;}
+    const body = response.request().postDataJSON();
+
+    return body.dataDocumentId === "InvReportRecordedVariances" && body.pageIndex === index;
+  });
+  const initial = responseFor(0);
+  await page.goto("/variances");
+  await initial;
+  const filter = page.getByTestId("variance-from").locator("input");
+  const filtered = responseFor(0);
+  await filter.fill("2000-01-01");
+  await filter.blur();
+  await filtered;
+  const sort = page.getByTestId("variance-sort");
+  const rows = page.getByTestId("variance-list").locator(".list-item");
+  for(const [label, field, direction] of [
+    ["Largest decrease first", "quantityOnHandVar", 1],
+    ["Largest increase first", "quantityOnHandVar", -1],
+    ["Oldest first", "createdStamp", 1],
+    ["Newest first", "createdStamp", -1],
+  ] as const) {
+    await sort.click();
+    const next = responseFor(0);
+    await page.getByRole("radio", { name: label, exact: true }).click();
+    const response = await next;
+    const params = response.request().postDataJSON().customParametersMap;
+    expect(params.createdStamp_from).toBe("2000-01-01");
+    expect(params.orderByField.split(",")[0]).toBe((direction < 0 ? "-" : "") + field);
+    const records = (await response.json()).entityValueList;
+    expect(records.length).toBeGreaterThan(1);
+    await expect(rows).toHaveCount(records.length);
+    if(label === "Largest decrease first") {
+      const more = responseFor(1);
+      await rows.last().scrollIntoViewIfNeeded();
+      const following = await more;
+      expect(following.request().postDataJSON().customParametersMap).toEqual(params);
+      const secondPage = (await following.json()).entityValueList;
+      expect(secondPage.length).toBeGreaterThan(0);
+      records.push(...secondPage);
+    }
+    const values = records.map((record: Record<string, number>) => record[field]);
+    expect(values).toEqual([...values].sort((a, b) => direction * (a - b)));
+    await expect(rows.locator("ion-label:first-child p")).toHaveText(records.map((row: { physicalInventoryId: string }) => row.physicalInventoryId));
+  }
+});
+
+test("variances combine the selected SKU, facility, reason and date range", async ({ page }) => {
+  const firstPage = page.waitForResponse(response => response.ok() && response.url().endsWith("/oms/dataDocumentView") &&
+    response.request().postDataJSON()?.dataDocumentId === "InvReportRecordedVariances");
+  await page.goto("/variances");
+  const payload = await (await firstPage).json();
+  const record = payload.entityValueList.find((line: Record<string, string>) =>
+    line.sku && line.productId && line.facilityId && line.reasonEnumId);
+  expect(record, "The OMS has a posted variance with a current reason").toBeTruthy();
+
+  const search = page.getByPlaceholder("Search by physical inventory ID");
+  await search.fill(record.physicalInventoryId);
+  await search.press("Enter");
+  await page.getByTestId("variance-product").click();
+  const modal = page.locator("ion-modal").last();
+  await modal.getByPlaceholder("Product name, SKU, or product ID").fill(record.productId);
+  await modal.locator("ion-item").filter({ hasText: record.sku }).first().click();
+  await page.getByTestId("variance-facility").click();
+  await modal.getByPlaceholder("Search facilities").fill(record.facilityId);
+  await modal.getByTestId(`facility-filter-radio-${ record.facilityId}`).click();
+  await modal.getByRole("button", { name: "Apply", exact: true }).click();
+  const reason = page.getByTestId("variance-reason");
+  const reasonName = (await reason.locator("ion-select-option").evaluateAll((options, id) =>
+    options.find(option => "value" in option && option.value === id)?.textContent, record.reasonEnumId))?.trim();
+  expect(reasonName).toBeTruthy();
+  await reason.click();
+  await page.getByRole("radio", { name: reasonName, exact: true }).click();
+
+  const from = page.getByTestId("variance-from").locator("input");
+  const through = page.getByTestId("variance-through").locator("input");
+  await from.fill("2000-01-01");
+  await through.fill("2099-12-31");
+  await through.blur();
+  const match = page.getByTestId("variance-list").locator(".list-item").filter({ hasText: record.sku });
+  await expect(match.first().locator("ion-label > p").first()).toHaveText(record.physicalInventoryId);
+  await expect(match.first()).toContainText(reasonName!);
+  await from.fill("2099-12-30");
+  await from.blur();
+  await expect(page.getByTestId("variance-empty")).toBeVisible();
+});
+
+test("inventory transfer product search scrolls to more SKUs, selects one and clears it", async ({ page }) => {
+  await page.goto("/transfers/inventory");
+  const picker = page.getByTestId("inventory-transfers-product-search-btn");
+  await expect(picker).toHaveJSProperty("tagName", "ION-ITEM");
+  await expect(picker.locator("ion-label > p")).toHaveText("All products");
+  await picker.click();
+  const modal = page.locator("ion-modal").last();
+  const rows = modal.locator("ion-list ion-item");
+  await expect(rows.first()).toBeVisible();
+  const firstPage = await rows.allTextContents();
+  await rows.last().scrollIntoViewIfNeeded();
+  const nextProduct = rows.nth(firstPage.length);
+  await expect(nextProduct).toBeAttached();
+  const loaded = await rows.allTextContents();
+  expect(loaded.slice(0, firstPage.length)).toEqual(firstPage);
+  expect(new Set(loaded).size).toBe(loaded.length);
+  await nextProduct.click();
+  await expect(modal).toHaveCount(0);
+  await expect(picker).not.toContainText("All products");
+  await page.getByRole("button", { name: "Clear product filter" }).click();
+  await expect(picker.locator("ion-label > p")).toHaveText("All products");
+  await expect(modal).toHaveCount(0);
+  await page.getByRole("button", { name: "Create inventory transfer" }).click();
+  const form = page.locator("ion-modal").last();
+  await expect(form.locator("ion-fab-button")).toHaveJSProperty("disabled", true);
+  await form.getByRole("button", { name: "Close" }).click();
+});
+
+test("mis-shipped receipts open the order reported by the OMS", async ({ page, isMobile }) => {
+  await page.goto("/transfers/discrepancies");
+  if(isMobile) {await page.locator("ion-header ion-menu-button.mobile-only").click();}
+  await page.getByTestId(isMobile ? "discrepancy-filter-type-select" : "discrepancies-type-select").click();
+  await page.getByRole("radio", { name: "Mis-shipped", exact: true }).click();
+  if(isMobile) {
+    await page.locator("ion-menu[menu-id=\"discrepancy-filter\"]").getByRole("button", { name: "Done", exact: true }).click();
+  }
+  const row = page.getByTestId(/^discrepancy-row-/).first();
+  await expect(row).toBeVisible();
+  const id = (await row.getAttribute("data-testid"))!.slice("discrepancy-row-".length);
+  await row.click();
+  await expect(page).toHaveURL(new RegExp(`/transfers/orders/${ id }$`));
+  await expect(page.locator(".header h1")).toBeVisible();
+});
+
+test("the order picker filters inventory transfers using the selected sales order", async ({ page }) => {
+  await page.goto("/transfers/inventory");
+  const picker = page.getByRole("button", { name: /Sales order.*All orders/i });
+  await picker.click();
+  const dialog = page.locator("ion-modal").filter({ has: page.getByPlaceholder("Search sales orders") });
+  const search = dialog.getByPlaceholder("Search sales orders");
+  await search.fill("1");
+  await search.press("Enter");
+  const order = dialog.locator("ion-list ion-item").first();
+  const id = (await order.locator("p").innerText()).trim();
+  await order.click();
+  await expect(page.getByRole("button", { name: new RegExp(`Sales order.*${id}`) })).toBeVisible();
+  await page.getByRole("button", { name: "Clear order filter" }).click();
+  await expect(picker).toBeVisible();
+});
+
+test("a missing transfer order identifies the order and returns to the transfer list", async ({ page }) => {
+  await page.goto("/transfers/orders/INVENTORY-QA-NONEXISTENT");
+  await expect(page.getByTestId("transfer-order-not-found")).toContainText("INVENTORY-QA-NONEXISTENT");
+  await expect(page.getByTestId("order-footer-cancel")).toHaveCount(0);
+  await page.getByTestId("transfer-order-back-to-list").click();
+  await expect(page).toHaveURL(/\/transfers\/orders$/);
+});
+
+test("closed count date filters show the applied date on the picker row", async ({ page }) => {
+  await page.goto("/closed");
+  const picker = page.getByTestId("closed-more-filters-btn");
+  await expect(picker).toHaveJSProperty("tagName", "ION-ITEM");
+  await expect(picker).toContainText("All dates");
+  await picker.click();
+  const modal = page.getByTestId("closed-filters-modal");
+  await modal.getByTestId("closed-filter-created-from-input").locator("input").fill("2020-01-01");
+  await modal.getByTestId("closed-filters-apply-btn").click();
+  await expect(picker).toContainText("Created after 2020-01-01");
+  await page.getByRole("button", { name: "Clear filters" }).click();
+  await expect(picker).toContainText("All dates");
+});
+
+test("cancelling an export with list-only filters keeps the closed queue filtered", async ({ page }) => {
+  await page.goto("/closed");
+  const row = page.getByTestId("closed-item-id").first();
+  const id = (await row.innerText()).trim();
+  await page.getByTestId("closed-search-bar").locator("input").fill(id);
+  await page.getByTestId("closed-export-fab-btn").click();
+  const dialog = page.locator("ion-alert");
+  await expect(dialog).toContainText("name, ID, and status filters");
+  await dialog.getByRole("button", { name: "Cancel", exact: true }).click();
+  await expect(page.getByTestId("closed-item-id")).toHaveText(id);
+});

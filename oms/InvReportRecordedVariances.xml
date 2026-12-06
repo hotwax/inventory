@@ -1,0 +1,18 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<entity-facade-xml type="ext-seed">
+    <dataDocuments dataDocumentId="InvReportRecordedVariances" documentName="Inventory Report - Recorded Variances" documentTitle="Recorded Inventory Variances" primaryEntityName="org.apache.ofbiz.product.inventory.InventoryItemVariance">
+        <fields fieldSeqId="01" fieldPath="inventoryItemId" fieldNameAlias="inventoryItemId" sequenceNum="1"/>
+        <fields fieldSeqId="02" fieldPath="physicalInventoryId" fieldNameAlias="physicalInventoryId" sequenceNum="2"/>
+        <fields fieldSeqId="03" fieldPath="org.apache.ofbiz.product.inventory.InventoryItem:facilityId" fieldNameAlias="facilityId" sequenceNum="3"/>
+        <fields fieldSeqId="04" fieldPath="org.apache.ofbiz.product.inventory.InventoryItem:productId" fieldNameAlias="productId" sequenceNum="4"/>
+        <fields fieldSeqId="05" fieldPath="org.apache.ofbiz.product.inventory.InventoryItem:org.apache.ofbiz.product.product.Product:internalName" fieldNameAlias="sku" sequenceNum="5"/>
+        <fields fieldSeqId="06" fieldPath="varianceReasonId" fieldNameAlias="varianceReasonId" sequenceNum="6"/>
+        <fields fieldSeqId="07" fieldPath="reasonEnumId" fieldNameAlias="reasonEnumId" sequenceNum="7"/>
+        <fields fieldSeqId="08" fieldPath="availableToPromiseVar" fieldNameAlias="availableToPromiseVar" sequenceNum="8"/>
+        <fields fieldSeqId="09" fieldPath="quantityOnHandVar" fieldNameAlias="quantityOnHandVar" sequenceNum="9"/>
+        <fields fieldSeqId="10" fieldPath="changeByUserLoginId" fieldNameAlias="changeByUserLoginId" sequenceNum="10"/>
+        <fields fieldSeqId="11" fieldPath="comments" fieldNameAlias="comments" sequenceNum="11"/>
+        <fields fieldSeqId="12" fieldPath="createdStamp" fieldNameAlias="createdStamp" sequenceNum="12"/>
+        <fields fieldSeqId="13" fieldPath="org.apache.ofbiz.product.inventory.PhysicalInventory:partyId" fieldNameAlias="adjustmentPartyId" sequenceNum="13"/>
+    </dataDocuments>
+</entity-facade-xml>
