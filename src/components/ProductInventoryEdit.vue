@@ -13,7 +13,7 @@
   <ion-content>
     <ion-item lines="none">
       <ion-select v-model="selectedVarianceReason" :label="translate('Reason')" label-placement="fixed" placeholder="Select" interface="popover">
-        <ion-select-option v-for="reason in varianceReasons" :key="reason.value" :value="reason.value">
+        <ion-select-option v-for="reason in reasons" :key="reason.value" :value="reason.value">
           {{ translate(reason.label) }}
         </ion-select-option>
       </ion-select>
@@ -37,7 +37,7 @@
     </ion-item>
 
     <ion-fab slot="fixed" vertical="bottom" horizontal="end">
-      <ion-fab-button :disabled="saving || !selectedVarianceReason || !(Number(variance) > 0)" :aria-label="translate('Save')" @click="updateInventory()">
+      <ion-fab-button :disabled="saving || !validReason || !(Number(variance) > 0)" :aria-label="translate('Save')" @click="updateInventory()">
         <ion-icon :icon="saveOutline" />
       </ion-fab-button>
     </ion-fab>
@@ -48,39 +48,29 @@
 import { commonUtil, logger, translate } from "@common";
 import { IonButton, IonButtons, IonContent, IonFab, IonFabButton, IonHeader, IonIcon, IonInput, IonSegment, IonSegmentButton, IonSelect, IonSelectOption, IonTitle, IonToolbar, modalController } from "@ionic/vue";
 import { closeOutline, saveOutline } from "ionicons/icons";
-import { onMounted, ref } from "vue";
+import { computed, ref } from "vue";
 import { useInventory } from "@/composables/useInventory";
+import { useVarianceReasons } from "@/composables/useVarianceReasons";
 import { useUserStore } from "@/store/user";
 
-const { fetchInventoryReasons, recordVariance } = useInventory();
+const { recordVariance } = useInventory();
+const { reasons, reasonMessage } = useVarianceReasons();
 
 const props = defineProps<{ selectedProducts: Record<string, any>[]; selectedFacility: string; currentConfig?: Record<string, any> }>()
 
 const variance = ref<number | string>(0);
 const saving = ref(false);
 const varianceAction = ref("ADD")
-const varianceReasons = ref<{ value: string; label: string }[]>([]);
-const reasonMessage = ref("");
 const selectedVarianceReason = ref("")
+const validReason = computed(() => reasons.value.some(reason => reason.value === selectedVarianceReason.value));
 
 function closeModal() {
   modalController.dismiss();
 }
 
-onMounted(async () => {
-  try {
-    const enums = await fetchInventoryReasons("variance");
-    varianceReasons.value = enums.map(item => ({ label: item.description || item.enumId, value: item.enumId }));
-    if(!enums.length) {reasonMessage.value = translate("No inventory variance reasons are configured on this OMS.");}
-  } catch (error) {
-    logger.error("Could not load inventory variance reasons", error);
-    reasonMessage.value = translate("Could not load inventory variance reasons.");
-  }
-});
-
 async function updateInventory() {
   if(saving.value || !Number.isFinite(Number(variance.value)) || Number(variance.value) <= 0) {return;}
-  if(!selectedVarianceReason.value) {
+  if(!validReason.value) {
     commonUtil.showToast(translate("Please select a variance reason."));
 
     return;

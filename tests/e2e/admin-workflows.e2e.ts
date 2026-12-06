@@ -203,29 +203,64 @@ test("variances sort the filtered results across pages", async ({ page }) => {
   }
 });
 
-test("variance adjustment offers only configured business reasons", async ({ page }) => {
+test("variance find and adjustment show only the cached, configured reasons", async ({ page, context }) => {
   const report = page.waitForResponse(response => response.ok() && response.url().endsWith("/oms/dataDocumentView") &&
     response.request().postDataJSON()?.dataDocumentId === "InvReportRecordedVariances");
   await page.goto("/variances");
-  const rows = (await (await report).json()).entityValueList;
-  const item = rows.find((row: Record<string, string>) => row.productId && row.facilityId);
-  expect(item, "A recorded variance supplies the real product and facility").toBeTruthy();
-  await page.goto(`/inventory/${encodeURIComponent(item.productId)}?facilityId=${encodeURIComponent(item.facilityId)}`);
-  const reasons = page.waitForResponse(response => {
-    const url = new URL(response.url());
+  const records = (await (await report).json()).entityValueList;
+  const item = records.find((row: Record<string, string>) => row.productId && row.facilityId);
+  expect(item, "A posted variance supplies the real product and facility").toBeTruthy();
+  const reason = page.getByTestId("variance-reason");
+  await expect(reason.locator("ion-select-option").nth(1).or(page.getByTestId("variance-reasons-status")).first()).toBeAttached();
+  const expected = await page.evaluate(async () => {
+    const dbName = (await indexedDB.databases()).find(db => db.name?.endsWith("-InventoryDB"))?.name;
+    if(!dbName) {throw new Error("Inventory IndexedDB not found");}
 
-    return url.pathname.endsWith("/admin/enums") && url.searchParams.get("enumTypeId") === "INV_VARIANCE_REASON";
+    return new Promise<string[]>((resolve, reject) => {
+      const open = indexedDB.open(dbName);
+      open.onerror = () => reject(open.error);
+      open.onsuccess = () => {
+        const db = open.result;
+        const req = db.transaction("enums").objectStore("enums").getAll();
+        req.onerror = () => reject(req.error);
+        req.onsuccess = () => {
+          const type = req.result.some(row => row.enumTypeId === "INV_VARIANCE_REASON") ? "INV_VARIANCE_REASON" : "IID_REASON";
+          resolve(req.result.filter(row => row.enumTypeId === type).map(row => row.enumId as string).sort());
+        };
+        req.transaction!.oncomplete = () => db.close();
+      };
+    });
   });
+  const optionIds = (scope: typeof reason) => scope.locator("ion-select-option")
+    .evaluateAll(options => options.map(option => "value" in option ? String(option.value) : "").sort());
+  await expect.poll(() => optionIds(reason)).toEqual(["", ...expected]);
+  if(!expected.length) {await expect(page.getByTestId("variance-reasons-status")).toContainText("No inventory variance reasons");}
+
+  // Empty the list and reload a fresh view without access to the enum endpoint.
+  await context.route("**/admin/enums*", route => route.abort("internetdisconnected"));
+  await page.reload();
+  const search = page.getByPlaceholder("Search by physical inventory ID");
+  await search.fill(`NO-SUCH-VARIANCE-${Date.now()}`);
+  await search.press("Enter");
+  await expect(page.getByTestId("variance-empty")).toBeVisible();
+  await expect.poll(() => optionIds(reason)).toEqual(["", ...expected]);
+
+  await page.goto(`/inventory/${encodeURIComponent(item.productId)}?facilityId=${encodeURIComponent(item.facilityId)}`);
   await page.getByRole("button", { name: "Adjust", exact: true }).click();
   const modal = page.locator("ion-modal.show-modal");
   await expect(modal).toBeVisible();
-  const response = await reasons;
-  expect(response.ok(), `Enumeration lookup returned ${response.status()}`).toBeTruthy();
-  const enums = await response.json();
-  expect(enums.every((reason: { enumTypeId: string }) => reason.enumTypeId === "INV_VARIANCE_REASON")).toBeTruthy();
-  await expect(modal.locator("ion-select-option")).toHaveCount(enums.length);
-  if(!enums.length) {await expect(modal.getByRole("status")).toContainText("No inventory variance reasons");}
-  await expect(modal.getByRole("button", { name: "Save" })).toBeDisabled();
+  await expect.poll(() => optionIds(modal)).toEqual(expected);
+  if(!expected.length) {await expect(modal.getByRole("status")).toContainText("No inventory variance reasons");}
+  const save = modal.getByRole("button", { name: "Save" });
+  await expect(save).toBeDisabled();
+  if(expected.length) {
+    const label = (await modal.locator("ion-select-option").first().textContent())!.trim();
+    await modal.locator("ion-select").click();
+    await page.getByRole("radio", { name: label, exact: true }).first().click();
+    await modal.getByRole("spinbutton").fill("1");
+    await expect(save).toBeEnabled();
+  }
+  await modal.getByRole("button", { name: "Close" }).click();
 });
 
 test("variances combine the selected SKU, facility, reason and date range", async ({ page }) => {
@@ -252,9 +287,11 @@ test("variances combine the selected SKU, facility, reason and date range", asyn
   const reason = page.getByTestId("variance-reason");
   const reasonName = (await reason.locator("ion-select-option").evaluateAll((options, id) =>
     options.find(option => "value" in option && option.value === id)?.textContent, record.reasonEnumId))?.trim();
-  expect(reasonName).toBeTruthy();
-  await reason.click();
-  await page.getByRole("radio", { name: reasonName, exact: true }).click();
+  // A historical reason is display-only on an OMS without the new enumeration configured.
+  if(reasonName) {
+    await reason.click();
+    await page.getByRole("radio", { name: reasonName, exact: true }).click();
+  }
 
   const from = page.getByTestId("variance-from").locator("input");
   const through = page.getByTestId("variance-through").locator("input");
@@ -263,7 +300,7 @@ test("variances combine the selected SKU, facility, reason and date range", asyn
   await through.blur();
   const match = page.getByTestId("variance-list").locator(".list-item").filter({ hasText: record.sku });
   await expect(match.first().locator("ion-label > p").first()).toHaveText(record.physicalInventoryId);
-  await expect(match.first()).toContainText(reasonName!);
+  if(reasonName) {await expect(match.first()).toContainText(reasonName);}
   await from.fill("2099-12-30");
   await from.blur();
   await expect(page.getByTestId("variance-empty")).toBeVisible();
