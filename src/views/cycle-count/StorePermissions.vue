@@ -116,7 +116,7 @@
             </ion-item>
           </ion-list>
           <div v-else class="empty-state" data-testid="store-permissions-history-empty-state">
-            <p>{{ translate("No history found.") }}</p>
+            <ion-note>{{ translate("No history found.") }}</ion-note>
           </div>
         </ion-content>
       </ion-modal>
@@ -153,7 +153,7 @@
           </template>
 
           <div v-else class="empty-state" data-testid="store-permissions-select-groups-modal-empty-state">
-            <p>{{ translate("No security groups found") }}</p>
+            <ion-note>{{ translate("No security groups found") }}</ion-note>
           </div>
 
           <ion-fab slot="fixed" vertical="bottom" horizontal="end" data-testid="store-permissions-select-groups-modal-fab">
@@ -492,6 +492,5 @@ async function confirmRemoveGroupFromPermission() {
 .empty-state {
   text-align: center;
   padding: 16px;
-  color: var(--ion-color-medium);
 }
 </style>

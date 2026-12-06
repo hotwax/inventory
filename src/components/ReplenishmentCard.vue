@@ -474,7 +474,6 @@ function saveChanges() {
 .chart-axis-label,
 .chart-guide-label {
   fill: currentColor;
-  font-size: 9px;
 }
 
 .chart-grid-line {
@@ -490,9 +489,6 @@ function saveChanges() {
   stroke-width: 1;
 }
 
-.chart-guide-label {
-  font-weight: 600;
-}
 
 @media (min-width: 60rem) {
   .replenishment-layout {

@@ -244,8 +244,6 @@ async function loadMore(event: InfiniteScrollCustomEvent) {
 .variance-results .list-item {
   width: 100%;
   background: transparent;
-  color: inherit;
-  font: inherit;
   text-align: start;
   grid-template-columns: repeat(2, minmax(0, 1fr));
 }

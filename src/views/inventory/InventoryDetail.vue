@@ -29,7 +29,7 @@
                 <p v-if="secondaryIdentifier">
                   {{ secondaryIdentifier }}
                 </p>
-                <p v-if="productName" class="product-name">
+                <p v-if="productName">
                   {{ productName }}
                 </p>
               </template>
@@ -221,12 +221,16 @@
                 </div>
               </div>
             </ion-list>
-            <p v-else-if="reconciliationState === 'loaded'" class="empty-state">
-              {{ translate("No Shopify location mapped to NA was found for this product store.") }}
-            </p>
-            <p v-else-if="reconciliationState === 'unavailable'" class="empty-state">
-              {{ translate("Shopify reconciliation mappings are not available from the current OMS instance.") }}
-            </p>
+            <div v-else-if="reconciliationState === 'loaded'" class="empty-state">
+              <ion-note>
+                {{ translate("No Shopify location mapped to NA was found for this product store.") }}
+              </ion-note>
+            </div>
+            <div v-else-if="reconciliationState === 'unavailable'" class="empty-state">
+              <ion-note>
+                {{ translate("Shopify reconciliation mappings are not available from the current OMS instance.") }}
+              </ion-note>
+            </div>
             <p v-if="reconciliationRows.some((row) => row.shopifyAtpState === 'unavailable')" class="ion-padding-horizontal">
               {{ translate("Shopify ATP remains blank where a product, location, or live Shopify read is unavailable.") }}
             </p>
@@ -350,12 +354,16 @@
                 </ion-card-content>
               </ion-card>
             </template>
-            <p v-else-if="channelHistoryState === 'loaded'" class="empty-state">
-              {{ translate("No inventory upload service-job runs were found for this channel.") }}
-            </p>
-            <p v-else class="empty-state">
-              {{ translate("Inventory upload service-job history is not available from the current OMS instance.") }}
-            </p>
+            <div v-else-if="channelHistoryState === 'loaded'" class="empty-state">
+              <ion-note>
+                {{ translate("No inventory upload service-job runs were found for this channel.") }}
+              </ion-note>
+            </div>
+            <div v-else class="empty-state">
+              <ion-note>
+                {{ translate("Inventory upload service-job history is not available from the current OMS instance.") }}
+              </ion-note>
+            </div>
           </template>
           <template v-else-if="channelDetailSegment === 'computation'">
             <!-- Walks the doc'd computation order, broadest to most specific: all physical
@@ -495,12 +503,16 @@
             <p v-if="onlineAtpState === 'loaded' && onlineAtp !== null" class="ion-padding-horizontal">
               {{ translate("OMS applies these same steps and floors the result at zero when returning Online ATP.") }}
             </p>
-            <p v-else-if="onlineAtpState === 'loaded'" class="empty-state">
-              {{ translate("No Online ATP record was returned for this product and channel.") }}
-            </p>
-            <p v-else-if="onlineAtpState === 'unavailable'" class="empty-state">
-              {{ translate("Online ATP is not available from the current OMS instance.") }}
-            </p>
+            <div v-else-if="onlineAtpState === 'loaded'" class="empty-state">
+              <ion-note>
+                {{ translate("No Online ATP record was returned for this product and channel.") }}
+              </ion-note>
+            </div>
+            <div v-else-if="onlineAtpState === 'unavailable'" class="empty-state">
+              <ion-note>
+                {{ translate("Online ATP is not available from the current OMS instance.") }}
+              </ion-note>
+            </div>
 
             <ion-list class="ion-margin-top">
               <ion-item-divider color="light">
@@ -728,17 +740,17 @@
                   </ion-label>
                   <div slot="end" class="header-deltas">
                     <span class="delta-pill">
-                      <small>{{ translate("ATP") }}</small>
+                      <ion-note>{{ translate("ATP") }}</ion-note>
                       <span class="delta-value">
-                        <span v-if="m.balance?.atp != null" class="movement-balance">{{ m.balance.atp }}</span>
-                        <span :class="diffClass(m.raw.availableToPromiseDiff)">{{ m.balance?.atp != null ? `(${signed(m.raw.availableToPromiseDiff)})` : signed(m.raw.availableToPromiseDiff) }}</span>
+                        <span v-if="m.balance?.atp != null">{{ m.balance.atp }}</span>
+                        <ion-text :color="diffColor(m.raw.availableToPromiseDiff)">{{ m.balance?.atp != null ? `(${signed(m.raw.availableToPromiseDiff)})` : signed(m.raw.availableToPromiseDiff) }}</ion-text>
                       </span>
                     </span>
                     <span class="delta-pill">
-                      <small>{{ translate("QOH") }}</small>
+                      <ion-note>{{ translate("QOH") }}</ion-note>
                       <span class="delta-value">
-                        <span v-if="m.balance?.qoh != null" class="movement-balance">{{ m.balance.qoh }}</span>
-                        <span :class="diffClass(m.raw.quantityOnHandDiff)">{{ m.balance?.qoh != null ? `(${signed(m.raw.quantityOnHandDiff)})` : signed(m.raw.quantityOnHandDiff) }}</span>
+                        <span v-if="m.balance?.qoh != null">{{ m.balance.qoh }}</span>
+                        <ion-text :color="diffColor(m.raw.quantityOnHandDiff)">{{ m.balance?.qoh != null ? `(${signed(m.raw.quantityOnHandDiff)})` : signed(m.raw.quantityOnHandDiff) }}</ion-text>
                       </span>
                     </span>
                   </div>
@@ -753,60 +765,60 @@
                       {{ translate("Business impact") }}
                     </p>
                     <dl v-if="impactFor(m)?.loading" class="source-grid">
-                      <dt>{{ translate("Who / impact") }}</dt>
+                      <dt><ion-note>{{ translate("Who / impact") }}</ion-note></dt>
                       <dd><ion-skeleton-text :animated="true" style="width: 180px; height: 14px;" /></dd>
                     </dl>
                     <dl v-else-if="impactFor(m)?.data && !impactFor(m)?.data?.empty" class="source-grid">
                       <template v-if="impactFor(m)?.data?.returnOrderName">
-                        <dt>{{ translate("Order") }}</dt><dd>{{ impactFor(m)?.data?.returnOrderName }}</dd>
+                        <dt><ion-note>{{ translate("Order") }}</ion-note></dt><dd>{{ impactFor(m)?.data?.returnOrderName }}</dd>
                       </template>
                       <template v-if="impactFor(m)?.data?.returnReason">
-                        <dt>{{ translate("Return reason") }}</dt><dd>{{ impactFor(m)?.data?.returnReason }}</dd>
+                        <dt><ion-note>{{ translate("Return reason") }}</ion-note></dt><dd>{{ impactFor(m)?.data?.returnReason }}</dd>
                       </template>
                       <template v-if="impactFor(m)?.data?.customerName">
-                        <dt>{{ translate("Customer") }}</dt><dd>{{ impactFor(m)?.data?.customerName }}</dd>
+                        <dt><ion-note>{{ translate("Customer") }}</ion-note></dt><dd>{{ impactFor(m)?.data?.customerName }}</dd>
                       </template>
                       <template v-if="impactFor(m)?.data?.supplierName">
-                        <dt>{{ translate("Supplier") }}</dt><dd>{{ impactFor(m)?.data?.supplierName }}</dd>
+                        <dt><ion-note>{{ translate("Supplier") }}</ion-note></dt><dd>{{ impactFor(m)?.data?.supplierName }}</dd>
                       </template>
                       <template v-if="impactFor(m)?.data?.orderDate">
-                        <dt>{{ translate("Ordered") }}</dt><dd>{{ formatDateTime(impactFor(m)?.data?.orderDate) }}</dd>
+                        <dt><ion-note>{{ translate("Ordered") }}</ion-note></dt><dd>{{ formatDateTime(impactFor(m)?.data?.orderDate) }}</dd>
                       </template>
                       <template v-if="impactFor(m)?.data?.unitPrice != null">
-                        <dt>{{ translate("Sold at") }}</dt><dd>{{ money(impactFor(m)?.data?.unitPrice) }}</dd>
+                        <dt><ion-note>{{ translate("Sold at") }}</ion-note></dt><dd>{{ money(impactFor(m)?.data?.unitPrice) }}</dd>
                       </template>
                       <template v-if="impactFor(m)?.data?.averageCost != null">
-                        <dt>{{ translate("Weighted avg cost") }}</dt><dd>{{ money(impactFor(m)?.data?.averageCost) }}</dd>
+                        <dt><ion-note>{{ translate("Weighted avg cost") }}</ion-note></dt><dd>{{ money(impactFor(m)?.data?.averageCost) }}</dd>
                       </template>
                       <template v-if="impactFor(m)?.data?.issuedQuantity != null">
-                        <dt>{{ translate("Shipped qty") }}</dt><dd>{{ impactFor(m)?.data?.issuedQuantity }}</dd>
+                        <dt><ion-note>{{ translate("Shipped qty") }}</ion-note></dt><dd>{{ impactFor(m)?.data?.issuedQuantity }}</dd>
                       </template>
                       <template v-if="impactFor(m)?.data?.receivedQuantity != null">
-                        <dt>{{ translate("Received qty") }}</dt><dd>{{ impactFor(m)?.data?.receivedQuantity }}</dd>
+                        <dt><ion-note>{{ translate("Received qty") }}</ion-note></dt><dd>{{ impactFor(m)?.data?.receivedQuantity }}</dd>
                       </template>
                       <template v-if="impactFor(m)?.data?.shippedBy">
-                        <dt>{{ translate("Shipped by") }}</dt><dd>{{ impactFor(m)?.data?.shippedBy }}</dd>
+                        <dt><ion-note>{{ translate("Shipped by") }}</ion-note></dt><dd>{{ impactFor(m)?.data?.shippedBy }}</dd>
                       </template>
                       <template v-if="impactFor(m)?.data?.receivedBy">
-                        <dt>{{ translate("Received by") }}</dt><dd>{{ impactFor(m)?.data?.receivedBy }}</dd>
+                        <dt><ion-note>{{ translate("Received by") }}</ion-note></dt><dd>{{ impactFor(m)?.data?.receivedBy }}</dd>
                       </template>
                       <template v-if="impactFor(m)?.data?.countedBy">
-                        <dt>{{ translate("Counted by") }}</dt><dd>{{ impactFor(m)?.data?.countedBy }}</dd>
+                        <dt><ion-note>{{ translate("Counted by") }}</ion-note></dt><dd>{{ impactFor(m)?.data?.countedBy }}</dd>
                       </template>
                       <template v-if="impactFor(m)?.data?.acceptedBy">
-                        <dt>{{ translate("Variance accepted by") }}</dt><dd>{{ impactFor(m)?.data?.acceptedBy }}</dd>
+                        <dt><ion-note>{{ translate("Variance accepted by") }}</ion-note></dt><dd>{{ impactFor(m)?.data?.acceptedBy }}</dd>
                       </template>
                       <template v-if="impactFor(m)?.data?.varianceReason">
-                        <dt>{{ translate("Variance reason") }}</dt><dd>{{ impactFor(m)?.data?.varianceReason }}</dd>
+                        <dt><ion-note>{{ translate("Variance reason") }}</ion-note></dt><dd>{{ impactFor(m)?.data?.varianceReason }}</dd>
                       </template>
                       <template v-if="impactFor(m)?.data?.loggedBy">
-                        <dt>{{ translate("Logged by") }}</dt><dd>{{ impactFor(m)?.data?.loggedBy }}</dd>
+                        <dt><ion-note>{{ translate("Logged by") }}</ion-note></dt><dd>{{ impactFor(m)?.data?.loggedBy }}</dd>
                       </template>
                       <template v-if="impactFor(m)?.data?.rejectionReasonDesc">
-                        <dt>{{ translate("Rejection reason") }}</dt><dd>{{ impactFor(m)?.data?.rejectionReasonDesc }}</dd>
+                        <dt><ion-note>{{ translate("Rejection reason") }}</ion-note></dt><dd>{{ impactFor(m)?.data?.rejectionReasonDesc }}</dd>
                       </template>
                       <template v-if="impactFor(m)?.data?.comments">
-                        <dt>{{ translate("Comments") }}</dt><dd>{{ impactFor(m)?.data?.comments }}</dd>
+                        <dt><ion-note>{{ translate("Comments") }}</ion-note></dt><dd>{{ impactFor(m)?.data?.comments }}</dd>
                       </template>
                     </dl>
                     <p v-else-if="impactFor(m)?.data?.empty" class="muted impact-empty">
@@ -816,29 +828,41 @@
 
                   <dl class="source-grid">
                     <template v-if="m.raw.orderId">
-                      <dt>{{ translate("Order") }}</dt>
-                      <dd>{{ m.order?.orderName || m.raw.orderId }}<span v-if="m.order?.orderName" class="muted"><br>{{ m.raw.orderId }}</span></dd>
+                      <dt><ion-note>{{ translate("Order") }}</ion-note></dt>
+                      <dd>
+                        {{ m.order?.orderName || m.raw.orderId }}<ion-note v-if="m.order?.orderName">
+                          <br>{{ m.raw.orderId }}
+                        </ion-note>
+                      </dd>
                       <template v-if="m.order?.orderStatusDesc">
-                        <dt>{{ translate("Order status") }}</dt><dd>{{ m.order.orderStatusDesc }}</dd>
+                        <dt><ion-note>{{ translate("Order status") }}</ion-note></dt><dd>{{ m.order.orderStatusDesc }}</dd>
                       </template>
                       <template v-if="m.raw.orderItemSeqId">
-                        <dt>{{ translate("Order item") }}</dt><dd>{{ m.raw.orderItemSeqId }}<span v-if="m.raw.shipGroupSeqId" class="muted"><br>{{ translate("Ship group") }} {{ m.raw.shipGroupSeqId }}</span></dd>
+                        <dt><ion-note>{{ translate("Order item") }}</ion-note></dt><dd>
+                          {{ m.raw.orderItemSeqId }}<ion-note v-if="m.raw.shipGroupSeqId">
+                            <br>{{ translate("Ship group") }} {{ m.raw.shipGroupSeqId }}
+                          </ion-note>
+                        </dd>
                       </template>
                     </template>
                     <template v-if="m.raw.returnId">
-                      <dt>{{ translate("Return") }}</dt><dd>{{ m.raw.returnId }}</dd>
+                      <dt><ion-note>{{ translate("Return") }}</ion-note></dt><dd>{{ m.raw.returnId }}</dd>
                     </template>
                     <template v-if="m.raw.physicalInventoryId">
-                      <dt>{{ translate("Physical inventory") }}</dt><dd>{{ m.raw.physicalInventoryId }}</dd>
+                      <dt><ion-note>{{ translate("Physical inventory") }}</ion-note></dt><dd>{{ m.raw.physicalInventoryId }}</dd>
                     </template>
                     <template v-if="m.reasonDesc || m.raw.reasonEnumId">
-                      <dt>{{ translate("Reason") }}</dt><dd>{{ m.reasonDesc || m.raw.reasonEnumId }}</dd>
+                      <dt><ion-note>{{ translate("Reason") }}</ion-note></dt><dd>{{ m.reasonDesc || m.raw.reasonEnumId }}</dd>
                     </template>
                     <template v-if="m.raw.unitCost">
-                      <dt>{{ translate("Unit cost") }}</dt><dd>{{ money(m.raw.unitCost) }}</dd>
+                      <dt><ion-note>{{ translate("Unit cost") }}</ion-note></dt><dd>{{ money(m.raw.unitCost) }}</dd>
                     </template>
-                    <dt>{{ translate("Inventory item") }}</dt>
-                    <dd>{{ m.raw.inventoryItemId }}<span class="muted"><br>{{ translate("detail") }} {{ m.raw.inventoryItemDetailSeqId }}</span><span v-if="m.raw.locationSeqId" class="muted"><br>{{ translate("Location") }} {{ m.raw.locationSeqId }}</span></dd>
+                    <dt><ion-note>{{ translate("Inventory item") }}</ion-note></dt>
+                    <dd>
+                      {{ m.raw.inventoryItemId }}<ion-note><br>{{ translate("detail") }} {{ m.raw.inventoryItemDetailSeqId }}</ion-note><ion-note v-if="m.raw.locationSeqId">
+                        <br>{{ translate("Location") }} {{ m.raw.locationSeqId }}
+                      </ion-note>
+                    </dd>
                   </dl>
 
                   <ion-button
@@ -858,14 +882,16 @@
             </ion-accordion-group>
 
             <div class="history-pagination">
-              <span class="page-summary">
+              <ion-note>
                 {{ translate("{start}–{end} of {total}", { start: pageRangeStart, end: pageRangeEnd, total: filteredMovements.length }) }}
-              </span>
+              </ion-note>
               <div v-if="pageCount > 1" class="page-nav">
                 <ion-button fill="clear" size="small" :disabled="currentPage <= 1" @click="goToPage(currentPage - 1)">
                   <ion-icon slot="icon-only" :icon="chevronBackOutline" />
                 </ion-button>
-                <span class="page-indicator">{{ translate("Page {current} of {total}", { current: currentPage, total: pageCount }) }}</span>
+                <ion-note class="page-indicator">
+                  {{ translate("Page {current} of {total}", { current: currentPage, total: pageCount }) }}
+                </ion-note>
                 <ion-button fill="clear" size="small" :disabled="currentPage >= pageCount" @click="goToPage(currentPage + 1)">
                   <ion-icon slot="icon-only" :icon="chevronForwardOutline" />
                 </ion-button>
@@ -873,9 +899,11 @@
             </div>
           </template>
 
-          <p v-else class="empty-state">
-            {{ historyQuery || activeTypeFilter !== 'ALL' || dateRangePreset !== 'ALL' ? translate("No movements match your filters") : translate("No inventory logs found") }}
-          </p>
+          <div v-else class="empty-state">
+            <ion-note>
+              {{ historyQuery || activeTypeFilter !== 'ALL' || dateRangePreset !== 'ALL' ? translate("No movements match your filters") : translate("No inventory logs found") }}
+            </ion-note>
+          </div>
         </section>
       </div>
     </ion-content>
@@ -907,12 +935,14 @@ import {
   IonList,
   IonListHeader,
   IonModal,
+  IonNote,
   IonPage,
   IonRow,
   IonSearchbar,
   IonSegment,
   IonSegmentButton,
   IonSkeletonText,
+  IonText,
   IonTitle,
   IonToolbar,
   modalController,
@@ -1470,10 +1500,10 @@ function signed(value: any) {
   return num > 0 ? `+${num}` : `${num}`
 }
 
-function diffClass(value: any) {
+function diffColor(value: any) {
   const num = Number(value) || 0
 
-  return num > 0 ? "diff-positive" : num < 0 ? "diff-negative" : ""
+  return num > 0 ? "success" : num < 0 ? "danger" : undefined
 }
 
 async function initializeDetailScope() {
@@ -1997,9 +2027,6 @@ ion-content {
   justify-content: space-around;
 }
 
-.product-name {
-  color: var(--ion-color-dark);
-}
 
 .inline-value-skeleton {
   width: 40px;
@@ -2104,9 +2131,6 @@ ion-item {
   padding-top: var(--spacer-xs, 8px);
 }
 
-.page-summary {
-  color: var(--ion-color-medium);
-}
 
 .page-nav {
   display: flex;
@@ -2116,7 +2140,6 @@ ion-item {
 }
 
 .page-indicator {
-  color: var(--ion-color-medium);
   min-width: 96px;
   text-align: center;
 }
@@ -2147,12 +2170,8 @@ ion-item {
   display: flex;
   flex-direction: column;
   align-items: flex-end;
-  line-height: 1.1;
 }
 
-.delta-pill small {
-  color: var(--ion-color-medium);
-}
 
 .delta-value {
   display: flex;
@@ -2160,11 +2179,7 @@ ion-item {
   gap: var(--spacer-2xs);
 }
 
-/* The balance a movement left behind leads, with its signed change in parentheses beside it: the
-   running total is what the row is read for, the delta explains how it got there. */
-.movement-balance {
-  font-variant-numeric: tabular-nums;
-}
+
 
 /* Expanded accordion content */
 .movement-content {
@@ -2200,7 +2215,6 @@ ion-item {
 
 .impact-title {
   margin: 0;
-  color: var(--ion-color-medium);
 }
 
 .impact-empty {
@@ -2214,18 +2228,12 @@ ion-item {
   margin: 0;
 }
 
-.source-grid dt {
-  color: var(--ion-color-medium);
-}
 
 .source-grid dd {
   margin: 0;
   word-break: break-word;
 }
 
-.movement-content .muted {
-  color: var(--ion-color-medium);
-}
 
 .movement-link {
   align-self: flex-start;
@@ -2288,17 +2296,10 @@ ion-item {
   border-radius: 4px;
 }
 
-.diff-positive {
-  color: var(--ion-color-success, #2dd36f);
-}
 
-.diff-negative {
-  color: var(--ion-color-danger, #eb445a);
-}
 
 .empty-state {
   text-align: center;
-  color: var(--ion-color-medium);
   padding: var(--spacer-base, 16px);
 }
 

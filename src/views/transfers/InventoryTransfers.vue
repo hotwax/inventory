@@ -56,7 +56,7 @@
       <ion-list class="find-results transfer-results">
         <FindResultsHeader v-if="transfers.length" :selectable="false" :count-label="translate('{count} inventory transfers loaded', { count: transfers.length })" />
         <div v-if="!transferStore.isFetching && !transfers.length" class="empty-state">
-          <ion-icon :icon="swapHorizontalOutline" color="medium" /><h1>{{ translate('No inventory transfers found') }}</h1>
+          <ion-icon :icon="swapHorizontalOutline" color="medium" size="large" /><h1>{{ translate('No inventory transfers found') }}</h1>
         </div>
         <template v-else>
           <div v-for="transfer in transfers" :key="transfer.inventoryTransferId" class="list-item inventory-transfer">
@@ -281,7 +281,6 @@ function statusColor(statusId: string) {
 
 <style scoped>
 .empty-state { display: flex; min-height: 16rem; flex-direction: column; align-items: center; justify-content: center; text-align: center; }
-.empty-state ion-icon { font-size: 72px; }
 
 .inventory-transfer {
   grid-template-columns: repeat(4, minmax(0, 1fr));

@@ -63,9 +63,9 @@
           data-testid="smart-filter-select-all-checkbox"
           @ion-change="emit('select-all', $event.detail.checked)"
         />
-        <span v-if="selectedItems?.length" class="selected-count">
+        <ion-note v-if="selectedItems?.length">
           {{ selectedItems?.length }} {{ t("selected") }}
-        </span>
+        </ion-note>
       </div>
 
       <div v-else />
@@ -140,7 +140,7 @@ import { translate as t } from "@common";
 import {
   IonButton, IonButtons, IonCheckbox, IonContent, IonFab, IonFabButton,
   IonHeader, IonIcon, IonInput, IonItem, IonItemDivider, IonList,
-  IonModal, IonSearchbar, IonSelect, IonSelectOption, IonTitle, IonToolbar
+  IonModal, IonNote, IonSearchbar, IonSelect, IonSelectOption, IonTitle, IonToolbar
 } from "@ionic/vue";
 
 import { checkmarkDoneOutline, closeOutline } from "ionicons/icons";
@@ -276,8 +276,4 @@ const isAllSelected = computed(() => {
   gap: 8px;
 }
 
-.selected-count {
-  font-size: 0.9rem;
-  color: var(--ion-color-medium);
-}
 </style>

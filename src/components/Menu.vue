@@ -13,9 +13,11 @@
             <ion-label>{{ translate(section.title) }}</ion-label>
           </ion-item-divider>
           <ion-menu-toggle v-for="page in section.pages" :key="page.url" :auto-hide="false">
-            <ion-item button router-direction="root" :router-link="page.url" :class="{ selected: isSelected(page) }">
-              <ion-icon slot="start" :icon="page.icon" />
-              <ion-label>{{ translate(page.title) }}</ion-label>
+            <ion-item button router-direction="root" :router-link="page.url" :class="{ selected: isSelected(page) }" :aria-current="isSelected(page) ? 'page' : undefined">
+              <ion-icon slot="start" :icon="page.icon" :color="isSelected(page) ? 'secondary' : undefined" />
+              <ion-label :color="isSelected(page) ? 'secondary' : undefined">
+                {{ translate(page.title) }}
+              </ion-label>
             </ion-item>
           </ion-menu-toggle>
         </template>
@@ -140,11 +142,3 @@ function isSelected(page: MenuPage) {
 }
 </script>
 
-<style scoped>
-ion-item.selected ion-icon {
-  color: var(--ion-color-secondary);
-}
-ion-item.selected {
-  --color: var(--ion-color-secondary);
-}
-</style>

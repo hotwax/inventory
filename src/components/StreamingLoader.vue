@@ -196,7 +196,6 @@ export default defineComponent({
   --background: rgba(var(--ion-color-danger-rgb), 0.1);
   border-radius: 8px;
   margin-bottom: 8px;
-  font-size: 0.9rem;
 }
 
 .diagnostics-toggle {
@@ -223,12 +222,10 @@ export default defineComponent({
 .error-stack {
   margin: 0;
   padding: 12px;
-  font-size: 0.75rem;
   max-height: 200px;
   overflow: auto;
   white-space: pre-wrap;
   word-break: break-all;
-  font-family: monospace;
 }
 
 .secondary-actions {
@@ -237,8 +234,5 @@ export default defineComponent({
   gap: 8px;
 }
 
-ion-icon {
-  font-size: 20px;
-}
 
 </style>

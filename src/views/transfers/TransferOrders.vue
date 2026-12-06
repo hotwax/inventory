@@ -50,19 +50,19 @@
             {{ hint }}
           </ion-note>
         </ion-item>
-        <div v-if="!orderStore.isFetching && !orderStore.orders.length" class="empty-state" data-testid="transfers-empty">
-          <template v-if="orderStore.hasFilters">
-            <p>{{ translate("No transfer orders found for the applied filters.") }}</p>
-          </template>
-          <template v-else>
-            <ion-icon :icon="sendOutline" color="medium" />
-            <h1>{{ translate("No transfer orders found") }}</h1>
-            <p>{{ translate("No transfer orders were found in the system. Create a new transfer order to get started.") }}</p>
+        <EmptyState
+          v-if="!orderStore.isFetching && !orderStore.orders.length"
+          data-testid="transfers-empty"
+          :icon="orderStore.hasFilters ? undefined : sendOutline"
+          :title="orderStore.hasFilters ? translate('No transfer orders found for the applied filters.') : translate('No transfer orders found')"
+          :message="orderStore.hasFilters ? '' : translate('No transfer orders were found in the system. Create a new transfer order to get started.')"
+        >
+          <template v-if="!orderStore.hasFilters" #actions>
             <ion-button fill="outline" @click="router.push('/transfers/create-order')">
               {{ translate("Create transfer order") }}
             </ion-button>
           </template>
-        </div>
+        </EmptyState>
         <template v-else-if="orderStore.orders.length">
           <div
             v-for="order in orderStore.orders"
@@ -130,6 +130,7 @@ import type { InfiniteScrollCustomEvent } from "@ionic/vue";
 import { addOutline, downloadOutline, sendOutline } from "ionicons/icons";
 import { watch } from "vue";
 import Actions from "@/authorization/actions";
+import EmptyState from "@/components/EmptyState.vue";
 import FindFilterCard from "@/components/FindFilterCard.vue";
 import TransferFiltersContent from "@/components/TransferFiltersContent.vue";
 import { useTransferOrderSelection } from "@/composables/useTransferOrderSelection";
@@ -163,33 +164,6 @@ async function loadMoreOrders(event: InfiniteScrollCustomEvent) {
 </script>
 
 <style scoped>
-
-.empty-state {
-  display: flex;
-  flex-direction: column;
-  align-items: center;
-  justify-content: center;
-  text-align: center;
-  padding: var(--spacer-lg);
-}
-
-.empty-state ion-icon {
-  font-size: 72px;
-  margin-bottom: var(--spacer-base);
-}
-
-.empty-state h1 {
-  margin: 0;
-  font-size: 24px;
-  font-weight: 600;
-}
-
-.empty-state p {
-  color: var(--ion-color-medium);
-  max-width: 400px;
-  margin-bottom: var(--spacer-lg);
-}
-
 
 .order {
   grid-template-columns: minmax(0, 1fr) auto;

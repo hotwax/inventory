@@ -191,12 +191,6 @@ onBeforeUnmount(() => {
 </script>
 
 <style scoped>
-.empty-state {
-  text-align: center;
-  padding: var(--spacer-base);
-  color: var(--ion-color-medium);
-}
-
 .facility-inv {
   display: flex;
   gap: var(--spacer-lg);

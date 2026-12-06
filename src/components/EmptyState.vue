@@ -1,7 +1,7 @@
 <template>
   <div class="empty-state" :class="variant">
     <img v-if="image" :src="image" class="empty-state__art" :alt="title || ''">
-    <ion-icon v-else-if="icon" :icon="icon" color="medium" class="empty-state__icon" />
+    <ion-icon v-else-if="icon" :icon="icon" color="medium" size="large" />
 
     <ion-text v-if="title">
       <h2>{{ title }}</h2>
@@ -65,9 +65,6 @@ withDefaults(
   object-fit: contain;
 }
 
-.empty-state__icon {
-  font-size: 48px;
-}
 
 .empty-state h2 {
   margin: var(--spacer-xs) 0 0;
