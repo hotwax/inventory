@@ -1,4 +1,4 @@
-import { expect } from "@playwright/test";
+import { type Page, expect } from "@playwright/test";
 import { test } from "./fixtures";
 
 for(const queue of ["assigned", "closed"]) {
@@ -212,25 +212,8 @@ test("variance find and adjustment show only the cached, configured reasons", as
   expect(item, "A posted variance supplies the real product and facility").toBeTruthy();
   const reason = page.getByTestId("variance-reason");
   await expect(reason.locator("ion-select-option").nth(1).or(page.getByTestId("variance-reasons-status")).first()).toBeAttached();
-  const expected = await page.evaluate(async () => {
-    const dbName = (await indexedDB.databases()).find(db => db.name?.endsWith("-InventoryDB"))?.name;
-    if(!dbName) {throw new Error("Inventory IndexedDB not found");}
-
-    return new Promise<string[]>((resolve, reject) => {
-      const open = indexedDB.open(dbName);
-      open.onerror = () => reject(open.error);
-      open.onsuccess = () => {
-        const db = open.result;
-        const req = db.transaction("enums").objectStore("enums").getAll();
-        req.onerror = () => reject(req.error);
-        req.onsuccess = () => {
-          const type = req.result.some(row => row.enumTypeId === "INV_VARIANCE_REASON") ? "INV_VARIANCE_REASON" : "IID_REASON";
-          resolve(req.result.filter(row => row.enumTypeId === type).map(row => row.enumId as string).sort());
-        };
-        req.transaction!.oncomplete = () => db.close();
-      };
-    });
-  });
+  const catalog = await varianceCatalog(page);
+  const expected = catalog.business.length ? catalog.business : catalog.legacy;
   const optionIds = (scope: typeof reason) => scope.locator("ion-select-option")
     .evaluateAll(options => options.map(option => "value" in option ? String(option.value) : "").sort());
   await expect.poll(() => optionIds(reason)).toEqual(["", ...expected]);
@@ -401,3 +384,50 @@ test("cancelling an export with list-only filters keeps the closed queue filtere
   await dialog.getByRole("button", { name: "Cancel", exact: true }).click();
   await expect(page.getByTestId("closed-item-id")).toHaveText(id);
 });
+
+test("variance reason management shows only business reasons and explains a missing upgrade", async ({ page }) => {
+  await page.goto("/variances");
+  await page.getByRole("link", { name: "Manage variance reasons" }).click();
+  await expect(page).toHaveURL(/\/variances\/reasons$/);
+  const status = page.getByText("This OMS needs the variance reason upgrade before you can manage reasons. Legacy inventory reasons remain available.");
+  const add = page.getByRole("button", { name: "New variance reason" });
+  await expect(status.or(add)).toBeVisible();
+  const data = await varianceCatalog(page);
+  const ids = page.getByRole("list", { name: "Variance reasons", exact: true }).locator("ion-label p");
+  expect((await ids.allTextContents()).sort()).toEqual(data.business);
+  if(data.installed) {
+    await add.click();
+    await expect(page.getByRole("button", { name: "Save" })).toBeDisabled();
+    await page.getByRole("button", { name: "Close", exact: true }).click();
+  } else {
+    await expect(status).toBeVisible();
+    await expect(add).toHaveCount(0);
+  }
+  await page.locator("ion-back-button:visible").click();
+  await expect(page).toHaveURL(/\/variances$/);
+});
+
+
+function varianceCatalog(page: Page) {
+  return page.evaluate(async () => {
+    const name = (await indexedDB.databases()).find(db => db.name?.endsWith("-InventoryDB"))?.name;
+    if(!name) {throw new Error("Inventory IndexedDB not found");}
+
+    return new Promise<{ installed: boolean; business: string[]; legacy: string[] }>((resolve, reject) => {
+      const open = indexedDB.open(name);
+      open.onerror = () => reject(open.error);
+      open.onsuccess = () => {
+        const db = open.result;
+        const tx = db.transaction(["enumTypes", "enums"]);
+        const type = tx.objectStore("enumTypes").get("INV_VARIANCE_REASON");
+        const enums = tx.objectStore("enums").getAll();
+        tx.oncomplete = () => {
+          db.close();
+          const ids = (type: string) => enums.result.filter(row => row.enumTypeId === type).map(row => String(row.enumId)).sort();
+          resolve({ installed: !!type.result, business: ids("INV_VARIANCE_REASON"), legacy: ids("IID_REASON") });
+        };
+        tx.onerror = () => reject(tx.error);
+      };
+    });
+  });
+}

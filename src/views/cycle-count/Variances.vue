@@ -4,6 +4,11 @@
       <ion-toolbar>
         <ion-menu-button slot="start" />
         <ion-title>{{ translate("Variances") }}</ion-title>
+        <ion-buttons v-if="userStore.hasPermission(Actions.APP_INV_COUNT_ADMIN)" slot="end">
+          <ion-button fill="clear" router-link="/variances/reasons">
+            {{ translate("Manage variance reasons") }}
+          </ion-button>
+        </ion-buttons>
       </ion-toolbar>
     </ion-header>
     <ion-content>
@@ -114,8 +119,9 @@
 import { commonUtil, translate } from "@common";
 import { useSeedData } from "@common/db";
 import type { InfiniteScrollCustomEvent } from "@ionic/vue";
-import { IonButton, IonContent, IonHeader, IonInfiniteScroll, IonInfiniteScrollContent, IonInput, IonItem, IonLabel, IonList, IonListHeader, IonMenuButton, IonPage, IonProgressBar, IonSelect, IonSelectOption, IonTitle, IonToolbar, modalController, onIonViewWillEnter } from "@ionic/vue";
+import { IonButton, IonButtons, IonContent, IonHeader, IonInfiniteScroll, IonInfiniteScrollContent, IonInput, IonItem, IonLabel, IonList, IonListHeader, IonMenuButton, IonPage, IonProgressBar, IonSelect, IonSelectOption, IonTitle, IonToolbar, modalController, onIonViewWillEnter } from "@ionic/vue";
 import { watch } from "vue";
+import Actions from "@/authorization/actions";
 import FacilityFilterItem from "@/components/FacilityFilterItem.vue";
 import FindFilterCard from "@/components/FindFilterCard.vue";
 import ProductFilterItem from "@/components/ProductFilterItem.vue";
@@ -124,10 +130,12 @@ import VarianceDetailModal from "@/components/VarianceDetailModal.vue";
 import { useInventoryFacilities } from "@/composables/useInventoryFacilities";
 import { type Variance, useVarianceFind } from "@/composables/useVarianceFind";
 import { useVarianceReasons } from "@/composables/useVarianceReasons";
+import { useUserStore } from "@/store/user";
 
 const { rows, filters, sort, sortOptions, setSort, setUser, failure, loading, hasMore, invalidDates, load, setFilter, clear, recordedBy, retry } = useVarianceFind();
 const { facilities } = useInventoryFacilities();
 const seed = useSeedData();
+const userStore = useUserStore();
 const { reasons, reasonMessage, usingLegacy } = useVarianceReasons();
 
 watch(reasons, (next, previous) => {
@@ -146,7 +154,14 @@ function signedUnits(quantity?: number) {
 }
 
 function varianceReason(row: Variance) {
-  return row.reasonEnumId ? seed.enumDescription(row.reasonEnumId) : row.legacyReasonDescription || seed.enumDescription(row.varianceReasonId) || "—";
+  const id = row.reasonEnumId || row.varianceReasonId;
+  const label = seed.enumDescription(id);
+  if(row.reasonEnumId && label && label !== id) {return label;}
+  if(!row.reasonEnumId || row.varianceReasonId === row.reasonEnumId) {
+    return row.legacyReasonDescription || label || "—";
+  }
+
+  return label || id || "—";
 }
 
 async function selectUser() {
