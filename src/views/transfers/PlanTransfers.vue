@@ -100,7 +100,7 @@
                 </ion-badge>
               </ion-item>
               <ion-item v-if="!rows.length">
-                <ion-label>{{ onlyMoves ? t("No moves match. Turn off the suggested moves filter to see shortages without an available source.") : t("No styles match these filters.") }}</ion-label>
+                <ion-label class="ion-text-wrap">{{ emptyMessage }}</ion-label>
               </ion-item>
             </ion-list>
             <ion-infinite-scroll :disabled="limit >= rows.length" @ion-infinite="more">
@@ -322,6 +322,25 @@ function summary(p: Position) {
     broken: p.broken.length,
   });
 }
+const emptyMessage = computed(() => {
+  const configured = result.value?.storesWithModels;
+  if(reason.value === "model" && !(facility.value ? configured?.has(facility.value) : configured?.size)) {
+    return t("No model stock is set for these stores. Set a SKU’s reorder point in Inventory Lookup to plan against it.");
+  }
+
+  return onlyMoves.value ? t("No moves match. Turn off the suggested moves filter to see shortages without an available source.") : t("No styles match these filters.");
+});
+
+function matchesOpportunity(p: Position) {
+  if(facility.value && p.store.facilityId !== facility.value) {return false;}
+  if(onlyMoves.value) {
+    return p.moves.some((m) => reason.value === "all" || (reason.value === "model" ? m.belowModel : m.brokenSize));
+  }
+  if(reason.value === "model") {return p.shortages.length > 0;}
+  if(reason.value === "broken") {return p.broken.length > 0;}
+
+  return p.sold > 0 || p.shortages.length > 0;
+}
 const rows = computed(() => {
   const matches = result.value?.styles.filter((s) => s.name.toLowerCase().includes(query.value.trim().toLowerCase())) ?? [];
   const rank = (p: Position) =>
@@ -334,10 +353,7 @@ const rows = computed(() => {
           : p.moves.length;
 
   return matches
-    .flatMap((style) =>
-      style.positions.filter((p) => (p.sold > 0 || p.shortages.length > 0) && (!facility.value || p.store.facilityId === facility.value) &&
-        (onlyMoves.value ? p.moves.some((m) => reason.value === "all" || (reason.value === "model" ? m.belowModel : m.brokenSize))
-          : reason.value === "all" || (reason.value === "model" ? p.shortages.length > 0 : p.broken.length > 0))).map((pos) => ({ style, pos })))
+    .flatMap((style) => style.positions.filter(matchesOpportunity).map((pos) => ({ style, pos })))
     .sort((a, b) => rank(b.pos) - rank(a.pos) || b.pos.sold - a.pos.sold || a.style.name.localeCompare(b.style.name));
 });
 watch([query, facility, onlyMoves, reason, sort], () => {

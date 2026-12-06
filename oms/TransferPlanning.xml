@@ -73,17 +73,17 @@
         <fields fieldSeqId="06" fieldPath="org.apache.ofbiz.party.contact.ContactMech:org.apache.ofbiz.party.contact.PostalAddress:moqui.basic.GeoPoint:latitude" fieldNameAlias="latitude" sequenceNum="6" />
         <fields fieldSeqId="07" fieldPath="org.apache.ofbiz.party.contact.ContactMech:org.apache.ofbiz.party.contact.PostalAddress:moqui.basic.GeoPoint:longitude" fieldNameAlias="longitude" sequenceNum="7" />
     </dataDocuments>
-    <dataDocuments dataDocumentId="InvPlanOrderSupply" documentName="Replenishment order lines" documentTitle="Replenishment order lines" primaryEntityName="co.hotwax.oms.order.OrderHeaderItemShipGroup">
+    <dataDocuments dataDocumentId="InvPlanOrderSupply" documentName="Replenishment order lines" documentTitle="Replenishment order lines" primaryEntityName="org.apache.ofbiz.order.order.OrderItem">
         <fields fieldSeqId="01" fieldPath="orderId" fieldNameAlias="orderId" sequenceNum="1" />
         <fields fieldSeqId="02" fieldPath="orderItemSeqId" fieldNameAlias="orderItemSeqId" sequenceNum="2" />
         <fields fieldSeqId="03" fieldPath="productId" fieldNameAlias="productId" sequenceNum="3" />
-        <fields fieldSeqId="04" fieldPath="orderTypeId" fieldNameAlias="orderTypeId" sequenceNum="4" />
-        <fields fieldSeqId="05" fieldPath="orderStatusId" fieldNameAlias="orderStatusId" sequenceNum="5" />
-        <fields fieldSeqId="06" fieldPath="itemStatusId" fieldNameAlias="itemStatusId" sequenceNum="6" />
+        <fields fieldSeqId="04" fieldPath="org.apache.ofbiz.order.order.OrderHeader:orderTypeId" fieldNameAlias="orderTypeId" sequenceNum="4" />
+        <fields fieldSeqId="05" fieldPath="org.apache.ofbiz.order.order.OrderHeader:statusId" fieldNameAlias="orderStatusId" sequenceNum="5" />
+        <fields fieldSeqId="06" fieldPath="statusId" fieldNameAlias="itemStatusId" sequenceNum="6" />
         <fields fieldSeqId="07" fieldPath="quantity" fieldNameAlias="quantity" sequenceNum="7" />
         <fields fieldSeqId="08" fieldPath="cancelQuantity" fieldNameAlias="cancelQuantity" sequenceNum="8" />
-        <fields fieldSeqId="09" fieldPath="facilityId" fieldNameAlias="facilityId" sequenceNum="9" />
-        <fields fieldSeqId="10" fieldPath="orderFacilityId" fieldNameAlias="orderFacilityId" sequenceNum="10" />
+        <fields fieldSeqId="09" fieldPath="shipGroupSeqId" fieldNameAlias="shipGroupSeqId" sequenceNum="9" />
+        <fields fieldSeqId="10" fieldPath="org.apache.ofbiz.order.order.OrderHeader:originFacilityId" fieldNameAlias="purchaseFacilityId" sequenceNum="10" />
     </dataDocuments>
     <dataDocuments dataDocumentId="InvPlanReturns" documentName="Expected customer returns" documentTitle="Expected customer returns" primaryEntityName="org.apache.ofbiz.order.return.ReturnItem">
         <fields fieldSeqId="01" fieldPath="returnId" fieldNameAlias="returnId" sequenceNum="1" />

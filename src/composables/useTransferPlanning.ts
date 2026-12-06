@@ -6,7 +6,7 @@ import { useInventoryFacilities } from "@/composables/useInventoryFacilities";
 import { useReportData } from "@/composables/useReportData";
 import { useProductStore } from "@/store/productStore";
 import { useUserStore } from "@/store/user";
-import { type ExpectedReturn, type ModelStock, type SupplyLine, type SupplyReceipt, confirmedLine, planningSupply } from "@/utils/planningSupply";
+import { type ExpectedReturn, type ModelStock, type SupplyLine, type SupplyReceipt, confirmedLine, key, planningSupply } from "@/utils/planningSupply";
 import { type Balance, type Feature, type Move, type Movement, type Origin, type Variant, activeAt, localSale, planStyles } from "@/utils/transferPlanning";
 
 const { batches } = useDataDocument();
@@ -28,9 +28,20 @@ async function readModels(stores: string[], signal: AbortSignal, productId?: str
   return models;
 }
 
+interface OrderSupplyRow extends Omit<SupplyLine, "facilityId" | "orderFacilityId"> {
+  shipGroupSeqId?: string;
+  purchaseFacilityId?: string;
+}
+interface OrderRoute {
+  orderId: string;
+  shipGroupSeqId: string;
+  facilityId: string;
+  orderFacilityId?: string;
+}
+
 async function readSupply(products: string[], stores: string[], models: ModelStock[], signal: AbortSignal) {
   const [lines, returns] = await Promise.all([
-    batches<SupplyLine>("InvPlanOrderSupply", "productId", products, {
+    batches<OrderSupplyRow>("InvPlanOrderSupply", "productId", products, {
       orderTypeId: "TRANSFER_ORDER,PURCHASE_ORDER", orderTypeId_op: "in",
       orderStatusId: "ORDER_CREATED,ORDER_APPROVED,ORDER_HOLD,ORDER_SENT", orderStatusId_op: "in",
       itemStatusId: "ITEM_CREATED,ITEM_APPROVED,ITEM_PENDING_FULFILL,ITEM_PENDING_RECEIPT", itemStatusId_op: "in",
@@ -40,12 +51,22 @@ async function readSupply(products: string[], stores: string[], models: ModelSto
       returnHeaderTypeId: "CUSTOMER_RETURN",
     }, "returnId,returnItemSeqId", signal),
   ]);
-  const relevant = lines.filter((l) => l.orderTypeId === "TRANSFER_ORDER"
-    ? stores.includes(l.facilityId) || stores.includes(l.orderFacilityId ?? "")
-    : confirmedLine(l) && stores.includes(l.facilityId));
+  const groups = await batches<OrderRoute>("InvPlanRoutes", "orderId", lines.map((l) => l.orderId), {}, "orderId,shipGroupSeqId", signal);
+  const routes = new Map(groups.map((group) => [key(group.orderId, group.shipGroupSeqId), group]));
+  const relevant: SupplyLine[] = [];
+  for(const line of lines) {
+    const route = line.shipGroupSeqId && routes.get(key(line.orderId, line.shipGroupSeqId));
+    if(line.orderTypeId === "TRANSFER_ORDER") {
+      if(route && (stores.includes(route.facilityId) || stores.includes(route.orderFacilityId ?? ""))) {
+        relevant.push({ ...line, ...route });
+      }
+    } else {
+      const facilityId = line.purchaseFacilityId || (route && route.facilityId);
+      if(facilityId && stores.includes(facilityId)) {relevant.push({ ...line, facilityId });}
+    }
+  }
   const receipts = await batches<SupplyReceipt>(
-    "InvOpsTransferReceipts", "orderId",
-    relevant.filter(confirmedLine).map((l) => l.orderId),
+    "InvOpsTransferReceipts", "orderId", relevant.filter(confirmedLine).map((l) => l.orderId),
     {}, "receiptId", signal, "receiptId,orderId,orderItemSeqId,quantityAccepted,quantityRejected"
   );
 
@@ -106,6 +127,7 @@ export function useTransferPlanReader() {
 
     return {
       stores, start, end,
+      storesWithModels: new Set(models.map((m) => m.facilityId)),
       period: [today.minus({ days: 28 }).toLocaleString(), today.minus({ days: 1 }).toLocaleString()].join(" – "),
       styles: planStyles(stores, variants, features.filter((f) => activeAt(f, now)), stock, movements, origins, supply, end),
     };
