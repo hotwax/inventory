@@ -1,9 +1,10 @@
 import { fileURLToPath } from "node:url";
-import shared, { resultsUi } from "../../eslint.config.js";
+import shared, { inputOutline, resultsUi } from "../../eslint.config.js";
 
 export default [
   ...shared,
   ...resultsUi,
+  inputOutline,
   {
     settings: {
       "import-x/resolver": {

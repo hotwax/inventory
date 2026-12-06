@@ -441,3 +441,8 @@ ion-item ::slotted(ion-note) {
 ion-modal ion-content:has(> ion-fab[slot="fixed"].fab-vertical-bottom) {
   --padding-bottom: calc(var(--spacer-2xl) + env(safe-area-inset-bottom));
 }
+
+.form-fields {
+  display: grid;
+  gap: var(--spacer-sm);
+}

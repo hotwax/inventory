@@ -32,21 +32,19 @@
       </ion-segment-button>
     </ion-segment>
 
-    <ion-item>
-      <ion-input v-model="variance" type="number" min="0" inputmode="numeric" placeholder="Enter variance" :label="'Variance'" />
-    </ion-item>
-
-    <ion-item>
+    <div class="form-fields ion-padding">
+      <ion-input v-model="variance" fill="outline" label-placement="floating" type="number" min="0" inputmode="numeric" :label="translate('Variance')" />
       <ion-textarea
         v-model="comment"
+        fill="outline"
         :label="translate('Comment (optional)')"
-        label-placement="stacked"
+        label-placement="floating"
         :helper-text="selectedProducts.length > 1 ? translate('Applies to every selected product.') : undefined"
         :maxlength="255"
         :counter="true"
         :rows="3"
       />
-    </ion-item>
+    </div>
 
     <ion-fab slot="fixed" vertical="bottom" horizontal="end">
       <ion-fab-button :disabled="saving || !validReason || !(Number(variance) > 0)" :aria-label="translate('Save')" @click="updateInventory()">

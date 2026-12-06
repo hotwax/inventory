@@ -25,12 +25,14 @@
           </ion-select-option>
         </ion-select>
       </ion-item>
-      <ion-item><ion-input v-model="productId" :label="translate('Product ID')" label-placement="stacked" /></ion-item>
-      <ion-item><ion-input v-model.number="quantity" type="number" inputmode="decimal" :min="0" :label="translate('Quantity')" label-placement="stacked" /></ion-item>
-      <ion-item><ion-input v-model="orderId" :label="translate('Order ID')" label-placement="stacked" /></ion-item>
-      <ion-item><ion-input v-model="orderItemSeqId" :label="translate('Order item sequence ID')" label-placement="stacked" /></ion-item>
-      <ion-item><ion-textarea v-model="comments" :label="translate('Comments')" label-placement="stacked" :rows="3" /></ion-item>
     </ion-list>
+    <div class="form-fields">
+      <ion-input v-model="productId" fill="outline" :label="translate('Product ID')" label-placement="floating" />
+      <ion-input v-model.number="quantity" fill="outline" type="number" inputmode="decimal" :min="0" :label="translate('Quantity')" label-placement="floating" />
+      <ion-input v-model="orderId" fill="outline" :label="translate('Order ID')" label-placement="floating" />
+      <ion-input v-model="orderItemSeqId" fill="outline" :label="translate('Order item sequence ID')" label-placement="floating" />
+      <ion-textarea v-model="comments" fill="outline" :label="translate('Comments')" label-placement="floating" :rows="3" />
+    </div>
     <ion-note v-if="validationMessage" color="danger">
       {{ validationMessage }}
     </ion-note>

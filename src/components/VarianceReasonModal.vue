@@ -10,14 +10,14 @@
     </ion-toolbar>
   </ion-header>
   <ion-content>
-    <ion-list>
-      <ion-item v-if="reason">
+    <ion-list v-if="reason">
+      <ion-item>
         <ion-label>{{ translate("ID") }}<p>{{ reason.value }}</p></ion-label>
       </ion-item>
-      <ion-item>
-        <ion-input v-model="label" :label="translate('Reason')" label-placement="stacked" :maxlength="255" :disabled="saving" @keyup.enter="save" />
-      </ion-item>
     </ion-list>
+    <div class="ion-padding">
+      <ion-input v-model="label" fill="outline" :label="translate('Reason')" label-placement="floating" :maxlength="255" :disabled="saving" @keyup.enter="save" />
+    </div>
     <p v-if="error" class="ion-padding-horizontal" role="alert">
       {{ error }}
     </p>

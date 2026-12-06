@@ -219,25 +219,16 @@
 
           <!-- EDIT SECTION -->
           <ion-card data-testid="pending-review-detail-edit-action-card">
-            <ion-item lines="full" data-testid="pending-review-detail-edit-action-item">
-              <ion-label data-testid="pending-review-detail-edit-action-label">
-                {{ translate("Edit session count") }}
-              </ion-label>
-              <ion-item slot="end" data-testid="pending-review-detail-edit-controls">
-                <!-- MINUS BUTTON -->
-                <ion-button fill="clear" data-testid="pending-review-detail-edit-remove-btn" @click="adjustEdit(-1)">
+            <div class="ion-padding" data-testid="pending-review-detail-edit-action-item">
+              <ion-input v-model.number="editAdjustment" fill="outline" type="number" :label="translate('Edit session count')" label-placement="floating" data-testid="pending-review-detail-edit-input">
+                <ion-button slot="start" fill="clear" :aria-label="translate('Remove')" data-testid="pending-review-detail-edit-remove-btn" @click="adjustEdit(-1)">
                   <ion-icon slot="icon-only" :icon="removeCircleOutline" />
                 </ion-button>
-
-                <!-- INPUT -->
-                <ion-input v-model.number="editAdjustment" class="ion-text-center" type="number" data-testid="pending-review-detail-edit-input" />
-
-                <!-- PLUS BUTTON -->
-                <ion-button fill="clear" data-testid="pending-review-detail-edit-add-btn" @click="adjustEdit(1)">
+                <ion-button slot="end" fill="clear" :aria-label="translate('Add')" data-testid="pending-review-detail-edit-add-btn" @click="adjustEdit(1)">
                   <ion-icon slot="icon-only" :icon="addCircleOutline" />
                 </ion-button>
-              </ion-item>
-            </ion-item>
+              </ion-input>
+            </div>
 
             <!-- NEW TOTALS -->
             <ion-item data-testid="pending-review-detail-edit-new-session-total-item">

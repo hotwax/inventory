@@ -24,37 +24,37 @@
             </div>
 
             <div class="replenishment-inputs">
-              <ion-item>
-                <ion-input
-                  type="number"
-                  min="0"
-                  step="any"
-                  inputmode="decimal"
-                  :label="translate('Reorder point')"
-                  :value="reorderPointValue"
-                  @ion-input="reorderPointValue = String($event.detail.value ?? '')"
-                />
-              </ion-item>
-              <ion-item>
-                <ion-input
-                  type="number"
-                  min="0"
-                  inputmode="numeric"
-                  :label="translate('Maximum stock')"
-                  :value="maximumStockValue"
-                  @ion-input="maximumStockValue = String($event.detail.value ?? '')"
-                />
-              </ion-item>
-              <ion-item>
-                <ion-input
-                  type="number"
-                  min="0"
-                  inputmode="numeric"
-                  :label="translate('Reorder quantity')"
-                  :value="reorderQuantityValue"
-                  @ion-input="reorderQuantityValue = String($event.detail.value ?? '')"
-                />
-              </ion-item>
+              <ion-input
+                fill="outline"
+                label-placement="floating"
+                type="number"
+                min="0"
+                step="any"
+                inputmode="decimal"
+                :label="translate('Reorder point')"
+                :value="reorderPointValue"
+                @ion-input="reorderPointValue = String($event.detail.value ?? '')"
+              />
+              <ion-input
+                fill="outline"
+                label-placement="floating"
+                type="number"
+                min="0"
+                inputmode="numeric"
+                :label="translate('Maximum stock')"
+                :value="maximumStockValue"
+                @ion-input="maximumStockValue = String($event.detail.value ?? '')"
+              />
+              <ion-input
+                fill="outline"
+                label-placement="floating"
+                type="number"
+                min="0"
+                inputmode="numeric"
+                :label="translate('Reorder quantity')"
+                :value="reorderQuantityValue"
+                @ion-input="reorderQuantityValue = String($event.detail.value ?? '')"
+              />
             </div>
 
             <div class="replenishment-save-action" data-testid="replenishment-save">

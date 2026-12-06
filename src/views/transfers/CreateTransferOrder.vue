@@ -15,9 +15,7 @@
     <ion-content id="filter-content">
       <div class="find">
         <section class="search">
-          <ion-item>
-            <ion-input v-model="currentOrder.name" :label="translate('Transfer name')" :placeholder="translate('Name')" />
-          </ion-item>
+          <ion-input v-model="currentOrder.name" fill="outline" label-placement="floating" :label="translate('Transfer name')" :placeholder="translate('Name')" />
         </section>
 
         <aside class="filters">
@@ -127,10 +125,9 @@
 
         <main>
           <div class="item-search">
-            <ion-item>
-              <ion-icon slot="start" :icon="listOutline" />
-              <ion-input v-model="queryString" data-testid="create-order-add-product-input" :label="translate('Add product')" label-placement="floating" :clear-input="true" :placeholder="translate('Search by product name, SKU, UPC or parent product name')" @keyup.enter="!isSearchingProduct && addProductToOrder(searchedProduct)" />
-            </ion-item>
+            <ion-input v-model="queryString" fill="outline" data-testid="create-order-add-product-input" :label="translate('Add product')" label-placement="floating" :clear-input="true" :placeholder="translate('Search by product name, SKU, UPC or parent product name')" @keyup.enter="!isSearchingProduct && addProductToOrder(searchedProduct)">
+              <ion-icon slot="start" aria-hidden="true" :icon="listOutline" />
+            </ion-input>
             <ion-item v-if="isSearchingProduct" lines="none">
               <ion-spinner color="secondary" name="crescent" />
             </ion-item>
@@ -193,9 +190,7 @@
                   <ion-label>{{ item.qoh ?? 0 }} {{ translate("QOH") }}</ion-label>
                 </ion-chip>
               </div>
-              <ion-item>
-                <ion-input v-model="item.quantity" type="number" :label="translate('Qty')" label-placement="floating" min="0" :clear-input="true" />
-              </ion-item>
+              <ion-input v-model="item.quantity" fill="outline" type="number" :label="translate('Qty')" label-placement="floating" min="0" :clear-input="true" />
               <div class="tablet">
                 <ion-checkbox v-model="item.isChecked" :aria-label="translate('Select product')" />
               </div>

@@ -112,18 +112,18 @@
               </ion-select-option>
             </ion-select>
           </ion-item>
-
-          <ion-item>
-            <ion-input
-              v-model.number="tempThreshold.value"
-              type="number"
-              min="0"
-              label="Threshold"
-              label-placement="floating"
-              data-testid="smart-filter-threshold-value-input"
-            />
-          </ion-item>
         </ion-list>
+        <div class="ion-padding">
+          <ion-input
+            v-model.number="tempThreshold.value"
+            fill="outline"
+            type="number"
+            min="0"
+            label="Threshold"
+            label-placement="floating"
+            data-testid="smart-filter-threshold-value-input"
+          />
+        </div>
 
         <ion-fab slot="fixed" vertical="bottom" horizontal="end">
           <ion-fab-button data-testid="smart-filter-threshold-save-btn" @click="saveThreshold">

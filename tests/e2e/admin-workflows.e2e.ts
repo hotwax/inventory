@@ -18,10 +18,12 @@ for(const queue of ["assigned", "closed"]) {
 }
 
 test("a count draft retains product selections when switching views", async ({ page }) => {
-  await page.goto("/transfers/inventory");
-  const label = page.getByTestId("inventory-transfer-product-id").first();
-  const productId = (await label.innerText()).trim();
+  await page.goto("/inventory");
+  await page.getByTestId("inventory-product-primary-id").first().click();
+  await expect(page).toHaveURL(/\/inventory\/[^/?]+/);
+  const productId = decodeURIComponent(new URL(page.url()).pathname.split("/").pop()!);
   await page.goto("/create-cycle-count");
+  await expect(page.getByTestId("create-count-name-input")).toHaveClass(/input-fill-outline/);
   await page.getByTestId("create-count-search-input").locator("input").fill(productId);
   const first = page.getByTestId(/^create-count-product-checkbox-/).first();
   await expect(first).toBeVisible();
@@ -233,6 +235,8 @@ test("variance find and adjustment show only the cached, configured reasons", as
   const modal = page.locator("ion-modal.show-modal");
   await expect(modal).toBeVisible();
   await expect.poll(() => optionIds(modal)).toEqual(expected);
+  await expect(modal.locator("ion-input")).toHaveClass(/input-fill-outline/);
+  await expect(modal.locator("ion-textarea")).toHaveClass(/textarea-fill-outline/);
   await expect(modal.getByRole("textbox", { name: "Comment (optional)" })).toHaveValue("");
   await expect(modal.getByText("Applies to every selected product.")).toHaveCount(0);
   if(!expected.length) {await expect(modal.getByRole("status")).toContainText("No inventory variance reasons");}

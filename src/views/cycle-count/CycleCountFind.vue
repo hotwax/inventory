@@ -119,9 +119,9 @@
           </ion-toolbar>
         </ion-header>
         <ion-content class="ion-padding" :data-testid="prefix + '-filters-modal-content'">
-          <ion-item v-for="field in dateFields" :key="field.key">
-            <ion-input v-model="draftDates[field.key]" :label="translate(field.label)" label-placement="stacked" type="date" :data-testid="field.testId" />
-          </ion-item>
+          <div class="form-fields">
+            <ion-input v-for="field in dateFields" :key="field.key" v-model="draftDates[field.key]" fill="outline" :label="translate(field.label)" label-placement="floating" type="date" :data-testid="field.testId" />
+          </div>
           <ion-fab slot="fixed" vertical="bottom" horizontal="end">
             <ion-fab-button
               :data-testid="prefix + '-filters-apply-btn'"

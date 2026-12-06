@@ -12,8 +12,8 @@
     <ion-content>
       <div class="header">
         <ion-card>
-          <ion-item lines="none">
-            <ion-input v-model="countName" label-placement="stacked" :placeholder="translate('Enter count name')" clear-input :class="{ 'ion-invalid ion-touched': showNameError }" :error-text="translate('Please enter count name')" data-testid="create-count-name-input" @ion-input="showNameError = false">
+          <div class="ion-padding">
+            <ion-input v-model="countName" fill="outline" label-placement="floating" :placeholder="translate('Enter count name')" clear-input :class="{ 'ion-invalid ion-touched': showNameError }" :error-text="translate('Please enter count name')" data-testid="create-count-name-input" @ion-input="showNameError = false">
               <ion-label slot="label">
                 {{ translate("Count name") }}
                 <ion-text color="danger">
@@ -21,7 +21,7 @@
                 </ion-text>
               </ion-label>
             </ion-input>
-          </ion-item>
+          </div>
 
           <ion-item :class="{ 'ion-invalid ion-touched': showFacilityError }">
             <ion-icon slot="start" :icon="businessOutline" />

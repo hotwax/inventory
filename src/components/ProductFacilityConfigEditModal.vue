@@ -32,13 +32,11 @@
           </ion-select-option>
         </ion-select>
       </ion-item>
-      <ion-item>
-        <ion-input v-model="minimumStock" type="number" min="0" placeholder="0" :label="translate(isChannelScope ? 'Threshold' : 'Safety stock')" @keydown="isValidPositiveNumber" />
-      </ion-item>
-      <ion-item v-if="!isChannelScope">
-        <ion-input v-model="daysToShip" type="number" min="0" placeholder="0" label="Days to Ship" @keydown="isValidPositiveNumber" />
-      </ion-item>
     </ion-list>
+    <div class="form-fields ion-padding">
+      <ion-input v-model="minimumStock" fill="outline" label-placement="floating" type="number" min="0" placeholder="0" :label="translate(isChannelScope ? 'Threshold' : 'Safety stock')" @keydown="isValidPositiveNumber" />
+      <ion-input v-if="!isChannelScope" v-model="daysToShip" fill="outline" label-placement="floating" type="number" min="0" placeholder="0" label="Days to Ship" @keydown="isValidPositiveNumber" />
+    </div>
 
     <ion-fab slot="fixed" vertical="bottom" horizontal="end">
       <ion-fab-button @click="updateConfig()">
