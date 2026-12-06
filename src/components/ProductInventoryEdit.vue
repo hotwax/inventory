@@ -19,10 +19,6 @@
       </ion-select>
     </ion-item>
 
-    <p v-if="reasonMessage" class="ion-padding-horizontal" role="status">
-      {{ reasonMessage }}
-    </p>
-
     <ion-segment :value="varianceAction" @ion-change="varianceAction = ($event.detail.value as any)">
       <ion-segment-button value="ADD">
         <ion-label>{{ translate("Add") }}</ion-label>
@@ -52,15 +48,14 @@ import { onMounted, ref } from "vue";
 import { useInventory } from "@/composables/useInventory";
 import { useUserStore } from "@/store/user";
 
-const { fetchInventoryReasons, recordVariance } = useInventory();
+const { fetchInventoryReasonEnums, recordVariance } = useInventory();
 
 const props = defineProps<{ selectedProducts: Record<string, any>[]; selectedFacility: string; currentConfig?: Record<string, any> }>()
 
 const variance = ref<number | string>(0);
 const saving = ref(false);
 const varianceAction = ref("ADD")
-const varianceReasons = ref<{ value: string; label: string }[]>([]);
-const reasonMessage = ref("");
+const varianceReasons = ref<Array<any>>([]);
 const selectedVarianceReason = ref("")
 
 function closeModal() {
@@ -68,15 +63,16 @@ function closeModal() {
 }
 
 onMounted(async () => {
-  try {
-    const enums = await fetchInventoryReasons("variance");
-    varianceReasons.value = enums.map(item => ({ label: item.description || item.enumId, value: item.enumId }));
-    if(!enums.length) {reasonMessage.value = translate("No inventory variance reasons are configured on this OMS.");}
-  } catch (error) {
-    logger.error("Could not load inventory variance reasons", error);
-    reasonMessage.value = translate("Could not load inventory variance reasons.");
-  }
-});
+  await getVarianceReasonEnums();
+})
+
+const getVarianceReasonEnums = async () => {
+  const enums = await fetchInventoryReasonEnums();
+  varianceReasons.value = enums.map((enumItem: any) => ({
+    label: enumItem.description,
+    value: enumItem.enumId
+  }));
+};
 
 async function updateInventory() {
   if(saving.value || !Number.isFinite(Number(variance.value)) || Number(variance.value) <= 0) {return;}

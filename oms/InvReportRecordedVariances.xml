@@ -14,6 +14,5 @@
         <fields fieldSeqId="11" fieldPath="comments" fieldNameAlias="comments" sequenceNum="11"/>
         <fields fieldSeqId="12" fieldPath="createdStamp" fieldNameAlias="createdStamp" sequenceNum="12"/>
         <fields fieldSeqId="13" fieldPath="org.apache.ofbiz.product.inventory.PhysicalInventory:partyId" fieldNameAlias="adjustmentPartyId" sequenceNum="13"/>
-        <fields fieldSeqId="14" fieldPath="org.apache.ofbiz.product.inventory.VarianceReason:description" fieldNameAlias="legacyReasonDescription" sequenceNum="14"/>
     </dataDocuments>
 </entity-facade-xml>
