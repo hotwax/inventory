@@ -28,8 +28,8 @@
           <ion-select-option value="">
             {{ translate("All") }}
           </ion-select-option>
-          <ion-select-option v-for="[id, label] in reasons" :key="id" :value="id">
-            {{ label }}
+          <ion-select-option v-for="reason in reasons" :key="reason.value" :value="reason.value">
+            {{ reason.label }}
           </ion-select-option>
         </ion-select>
         <ion-item lines="none" button detail data-testid="variance-user-login" @click="selectUser">
@@ -57,7 +57,10 @@
         />
       </FindFilterCard>
 
-      <p v-if="filters.reasonEnumId" class="ion-padding-horizontal">
+      <p v-if="reasonMessage" class="ion-padding-horizontal" role="status" data-testid="variance-reasons-status">
+        {{ reasonMessage }}
+      </p>
+      <p v-if="filters.reasonEnumId && !usingLegacy" class="ion-padding-horizontal">
         {{ translate("On this OMS, use the physical inventory ID to find older variances that used a legacy reason code.") }}
       </p>
       <ion-progress-bar v-if="loading" type="indeterminate" data-testid="variance-loading" />
@@ -108,48 +111,33 @@
 </template>
 
 <script setup lang="ts">
-import { commonUtil, logger, translate } from "@common";
+import { commonUtil, translate } from "@common";
 import { useSeedData } from "@common/db";
 import type { InfiniteScrollCustomEvent } from "@ionic/vue";
 import { IonButton, IonContent, IonHeader, IonInfiniteScroll, IonInfiniteScrollContent, IonInput, IonItem, IonLabel, IonList, IonListHeader, IonMenuButton, IonPage, IonProgressBar, IonSelect, IonSelectOption, IonTitle, IonToolbar, modalController, onIonViewWillEnter } from "@ionic/vue";
-import { computed, ref } from "vue";
+import { watch } from "vue";
 import FacilityFilterItem from "@/components/FacilityFilterItem.vue";
 import FindFilterCard from "@/components/FindFilterCard.vue";
 import ProductFilterItem from "@/components/ProductFilterItem.vue";
 import UserLoginSearchModal from "@/components/UserLoginSearchModal.vue";
 import VarianceDetailModal from "@/components/VarianceDetailModal.vue";
-import { useInventory } from "@/composables/useInventory";
 import { useInventoryFacilities } from "@/composables/useInventoryFacilities";
 import { type Variance, useVarianceFind } from "@/composables/useVarianceFind";
+import { useVarianceReasons } from "@/composables/useVarianceReasons";
 
 const { rows, filters, sort, sortOptions, setSort, setUser, failure, loading, hasMore, invalidDates, load, setFilter, clear, recordedBy, retry } = useVarianceFind();
 const { facilities } = useInventoryFacilities();
 const seed = useSeedData();
-const { fetchInventoryReasons } = useInventory();
-const reasonLabels = ref(new Map<string, string>());
-const businessReasons = ref<string[]>([]);
-const reasons = computed(() => {
-  const options = new Map(businessReasons.value.map(id => [id, reasonLabel(id)]));
-  for(const id of [filters.value.reasonEnumId, ...rows.value.map(row => row.reasonEnumId || row.varianceReasonId)]) {
-    if(id && !options.has(id)) {options.set(id, reasonLabel(id));}
-  }
+const { reasons, reasonMessage, usingLegacy } = useVarianceReasons();
 
-  return [...options].sort((a, b) => a[1].localeCompare(b[1]));
-});
-
-onIonViewWillEnter(() => {
-  void load(false, true);
-  if(!reasonLabels.value.size) {
-    void fetchInventoryReasons("history").then(enums => {
-      businessReasons.value = enums.filter(item => item.enumTypeId === "INV_VARIANCE_REASON").map(item => item.enumId);
-      reasonLabels.value = new Map(enums.map(item => [item.enumId, item.description || item.enumId]));
-    }).catch(error => logger.error("Could not load inventory reason labels", error));
+watch(reasons, (next, previous) => {
+  const id = filters.value.reasonEnumId;
+  if(id && previous.some(option => option.value === id) && !next.some(option => option.value === id)) {
+    void setFilter("reasonEnumId", "");
   }
 });
 
-function reasonLabel(id?: string) {
-  return id ? reasonLabels.value.get(id) || id : "—";
-}
+onIonViewWillEnter(() => { void load(false, true); });
 
 function signedUnits(quantity?: number) {
   if(quantity == null) {return "—";}
@@ -158,7 +146,7 @@ function signedUnits(quantity?: number) {
 }
 
 function varianceReason(row: Variance) {
-  return row.reasonEnumId ? reasonLabel(row.reasonEnumId) : row.legacyReasonDescription || reasonLabel(row.varianceReasonId);
+  return row.reasonEnumId ? seed.enumDescription(row.reasonEnumId) : row.legacyReasonDescription || seed.enumDescription(row.varianceReasonId) || "—";
 }
 
 async function selectUser() {

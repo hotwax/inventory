@@ -884,6 +884,7 @@
 
 <script setup lang="ts">
 import { DxpShopifyImg, buildAppUrl, commonUtil, emitter, logger, translate, useSolrSearch } from "@common";
+import { useSeedData } from "@common/db";
 import {
   IonAccordion,
   IonAccordionGroup,
@@ -1081,7 +1082,7 @@ const addingFacilityId = ref("");
 const isHistoryLoading = ref(true); // starts true so the skeleton shows from mount through the first load (no empty-state flash); toggled by loadInventoryHistory thereafter
 const orderSummaries = ref<Record<string, any>>({}); // orderId -> { orderName, orderTypeId, ... }
 const returnSummaries = ref<Record<string, { orderName?: string; orderId?: string }>>({});
-const reasonDescById = ref<Record<string, string>>({});
+const seed = useSeedData();
 const historyQuery = ref("");
 const activeTypeFilter = ref<string>("ALL");
 // Lazy per-row "business impact + who did it": resolved only when a row is expanded and cached per
@@ -1110,7 +1111,7 @@ const dateRangeOptions = [
 // behind (the backend's own lastQuantityOnHand/lastAvailableToPromise plus the row's diff).
 const movements = computed(() =>
   (inventoryLogs.value || []).map((row: any) => ({
-    ...classifyMovement(row, { orderSummaries: orderSummaries.value, reasonDescById: reasonDescById.value, returnSummaries: returnSummaries.value }),
+    ...classifyMovement(row, { orderSummaries: orderSummaries.value, reasonDesc: seed.enumDescription(row.reasonEnumId), returnSummaries: returnSummaries.value }),
     historyDate: row.createdStamp ?? row.effectiveDate,
     balance: movementBalance(row)
   })));
@@ -1526,7 +1527,6 @@ async function initializeDetailScope() {
     }
     // Non-blocking fetch of sibling variants!
     fetchVariantDetails();
-    if(scopeType.value === "location") {loadReasonEnums();}
     await loadScopeData();
   } catch (error) {
     logger.error("Failed to load inventory scope", error);
@@ -1824,7 +1824,7 @@ async function resolveMovementImpact(m: any): Promise<MovementImpact | null> {
         if(oi.receivedQuantity != null) {impact.receivedQuantity = oi.receivedQuantity;}
       }
       if(oi.rejectionReasonEnumId) {
-        impact.rejectionReasonDesc = reasonDescById.value[oi.rejectionReasonEnumId] || oi.rejectionReasonEnumId;
+        impact.rejectionReasonDesc = seed.enumDescription(oi.rejectionReasonEnumId);
       }
     }
     // Weighted-average-cost impact: only a cost-bearing receipt (PO/TO received with a unit cost)
@@ -1872,31 +1872,13 @@ async function resolveMovementImpact(m: any): Promise<MovementImpact | null> {
     const impact: MovementImpact = {};
     if(va.changeByUserLoginId) {impact.loggedBy = inventoryApi.displayName(va.changeByUserLoginId);}
     const cause = va.reasonEnumId || va.varianceReasonId;
-    if(cause) {impact.varianceReason = reasonDescById.value[cause] || cause;}
+    if(cause) {impact.varianceReason = seed.enumDescription(cause);}
     if(va.comments) {impact.comments = va.comments;}
 
     return isEmptyImpact(impact) ? { empty: true } : impact;
   }
 
   return null;
-}
-
-// IID_REASON enum descriptions (e.g. VAR_EXT_RESET → "External reset") for cycle-count/adjustment
-// rows. Fetched once per view; failures fall back to the raw enumId / row description.
-let reasonsLoaded = false;
-async function loadReasonEnums() {
-  if(reasonsLoaded) {return;}
-  try {
-    const data = await inventoryApi.fetchInventoryReasons("history");
-    const map: Record<string, string> = {};
-    data.forEach((enumItem: any) => {
-      if(enumItem?.enumId) {map[enumItem.enumId] = enumItem.description || enumItem.enumId;}
-    });
-    reasonDescById.value = map;
-    reasonsLoaded = true;
-  } catch (err) {
-    logger.error("Failed to fetch inventory reason enums", err);
-  }
 }
 
 async function openInventoryEditModal() {

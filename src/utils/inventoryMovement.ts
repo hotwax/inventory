@@ -22,7 +22,7 @@ import {
  * The raw row only carries reference ids (orderId, physicalInventoryId, returnId, …) plus the
  * ATP/QOH/accounting deltas. Order *type* (sales vs transfer vs purchase) is not on the row, so the
  * caller resolves orderId → OrderSummary first (see useSalesOrder) and
- * passes the map in as context. reasonEnumId descriptions come from the IID_REASON enum set.
+ * passes the map in as context. Reason descriptions come from the locally synced enumerations.
  */
 
 export type MovementTypeKey =
@@ -53,7 +53,7 @@ export interface ReturnSummary {
 
 export interface MovementContext {
   orderSummaries?: Record<string, OrderSummary>;
-  reasonDescById?: Record<string, string>;
+  reasonDesc?: string;
   returnSummaries?: Record<string, ReturnSummary>;
 }
 
@@ -164,7 +164,7 @@ function buildReferenceLabel(typeKey: MovementTypeKey, row: any, order?: OrderSu
 
 export function classifyMovement(row: any, ctx: MovementContext = {}): ClassifiedMovement {
   const order = row.orderId ? ctx.orderSummaries?.[row.orderId] : undefined;
-  const reasonDesc = row.reasonEnumId ? ctx.reasonDescById?.[row.reasonEnumId] : undefined;
+  const { reasonDesc } = ctx;
   const returnSummary = row.returnId ? ctx.returnSummaries?.[row.returnId] : undefined;
   const typeKey = classifyType(row, order);
   const presentation = TYPE_PRESENTATION[typeKey];

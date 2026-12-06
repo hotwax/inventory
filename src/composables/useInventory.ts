@@ -1,4 +1,4 @@
-import { api, commonUtil, logger } from "@common"
+import { api, logger } from "@common"
 import { ref } from "vue"
 
 export interface AverageCost {
@@ -277,20 +277,6 @@ export function useInventory() {
     return summaries
   }
 
-  async function fetchInventoryReasons(scope: "variance" | "history"): Promise<{ enumId: string; enumTypeId: string; description?: string }[]> {
-    const resp = await api({
-      url: "admin/enums",
-      method: "GET",
-      params: scope === "variance"
-        ? { enumTypeId: "INV_VARIANCE_REASON", pageNoLimit: true }
-        : { enumTypeId: "INV_VARIANCE_REASON,IID_REASON", enumTypeId_op: "in", pageNoLimit: true }
-    }) as any
-
-    if(commonUtil.hasError(resp) || !Array.isArray(resp?.data)) {throw resp;}
-
-    return resp.data
-  }
-
   function recordVariance(payload: { partyId: string; varianceList: any[] }) {
     return api({
       url: "inventory-cycle-count/recordVariance",
@@ -303,7 +289,6 @@ export function useInventory() {
     names,
     fetchAverageCost,
     fetchCycleCountAudit,
-    fetchInventoryReasons,
     fetchReturnAudit,
     fetchReturnSummaries,
     fetchVarianceAudit,
