@@ -1,68 +1,71 @@
 <template>
-  <ion-modal :is-open="isOpen" :backdrop-dismiss="false" class="streaming-loader-modal">
-    <div class="loader-container">
-      <ion-card class="loader-card">
-        <ion-card-header>
-          <ion-card-title>{{ translate("Fetching Data") }}</ion-card-title>
-          <ion-card-subtitle>{{ translate("Please wait while we set things up") }}</ion-card-subtitle>
-        </ion-card-header>
-        <ion-card-content>
-          <ion-list lines="none">
-            <ion-item v-for="(task, key) in tasks" :key="key">
-              <ion-icon
-                slot="start"
-                :icon="task.status === 'success' ? checkmarkCircleOutline : task.status === 'error' ? alertCircleOutline : ellipseOutline"
-                :color="task.status === 'success' ? 'success' : task.status === 'error' ? 'danger' : 'medium'"
-              />
-              <ion-label>
-                {{ translate(task.label) }}
-              </ion-label>
-              <ion-spinner v-if="task.status === 'pending'" slot="end" name="crescent" size="small" />
-            </ion-item>
-          </ion-list>
+  <ion-modal :is-open="isOpen" :backdrop-dismiss="false">
+    <ion-header>
+      <ion-toolbar>
+        <ion-buttons slot="start">
+          <ion-button :aria-label="translate('Close')" :disabled="!hasError" @click="$emit('dismiss')">
+            <ion-icon slot="icon-only" :icon="closeOutline" />
+          </ion-button>
+        </ion-buttons>
+        <ion-title>{{ translate("Fetching Data") }}</ion-title>
+      </ion-toolbar>
+    </ion-header>
+    <ion-content class="ion-padding">
+      <p>{{ translate("Please wait while we set things up") }}</p>
+      <ion-list lines="none">
+        <ion-item v-for="(task, key) in tasks" :key="key">
+          <ion-icon
+            slot="start"
+            :icon="task.status === 'success' ? checkmarkCircleOutline : task.status === 'error' ? alertCircleOutline : ellipseOutline"
+            :color="task.status === 'success' ? 'success' : task.status === 'error' ? 'danger' : 'medium'"
+          />
+          <ion-label>
+            {{ translate(task.label) }}
+          </ion-label>
+          <ion-spinner v-if="task.status === 'pending'" slot="end" name="crescent" size="small" />
+        </ion-item>
+      </ion-list>
 
-          <div v-if="hasError" class="error-section ion-padding-top">
-            <ion-item lines="none" class="error-message-item">
-              <ion-icon slot="start" :icon="warningOutline" color="danger" />
-              <ion-label class="ion-text-wrap">
-                {{ translate("Error") }}: {{ firstErrorMessage }}
-              </ion-label>
-            </ion-item>
+      <div v-if="hasError" class="error-section ion-padding-top">
+        <ion-item lines="none" class="error-message-item">
+          <ion-icon slot="start" :icon="warningOutline" color="danger" />
+          <ion-label class="ion-text-wrap">
+            {{ translate("Error") }}: {{ firstErrorMessage }}
+          </ion-label>
+        </ion-item>
 
-            <div class="diagnostics-toggle ion-text-center ion-margin-vertical" @click="showDiagnostics = !showDiagnostics">
-              <ion-text color="medium">
-                <small>{{ translate(showDiagnostics ? 'Hide Advanced Diagnostics' : 'Show Advanced Diagnostics') }}</small>
-              </ion-text>
-              <ion-icon :icon="showDiagnostics ? chevronUpOutline : chevronDownOutline" color="medium" class="ion-margin-start" />
-            </div>
+        <div class="diagnostics-toggle ion-text-center ion-margin-vertical" @click="showDiagnostics = !showDiagnostics">
+          <ion-text color="medium">
+            <small>{{ translate(showDiagnostics ? 'Hide Advanced Diagnostics' : 'Show Advanced Diagnostics') }}</small>
+          </ion-text>
+          <ion-icon :icon="showDiagnostics ? chevronUpOutline : chevronDownOutline" color="medium" class="ion-margin-start" />
+        </div>
 
-            <div v-if="showDiagnostics" class="diagnostics-content ion-margin-bottom">
-              <div class="diagnostics-header">
-                <ion-button fill="clear" size="small" class="ion-no-padding" @click="copyDiagnostics">
-                  <ion-icon slot="start" :icon="copyOutline" />
-                  {{ translate("Copy for support") }}
-                </ion-button>
-              </div>
-              <pre class="error-stack">{{ diagnosticData }}</pre>
-            </div>
-
-            <div class="actions">
-              <ion-button expand="block" fill="outline" @click="$emit('dismiss')">
-                {{ translate("View anyway") }}
-              </ion-button>
-              <div class="secondary-actions ion-padding-top">
-                <ion-button fill="clear" class="ion-no-padding" @click="$emit('reload')">
-                  {{ translate("Reload") }}
-                </ion-button>
-                <ion-button fill="clear" color="medium" class="ion-no-padding" @click="$emit('go-back')">
-                  {{ translate("Go back") }}
-                </ion-button>
-              </div>
-            </div>
+        <div v-if="showDiagnostics" class="diagnostics-content ion-margin-bottom">
+          <div class="diagnostics-header">
+            <ion-button fill="clear" size="small" class="ion-no-padding" @click="copyDiagnostics">
+              <ion-icon slot="start" :icon="copyOutline" />
+              {{ translate("Copy for support") }}
+            </ion-button>
           </div>
-        </ion-card-content>
-      </ion-card>
-    </div>
+          <pre class="error-stack">{{ diagnosticData }}</pre>
+        </div>
+
+        <div class="actions">
+          <ion-button expand="block" fill="outline" @click="$emit('dismiss')">
+            {{ translate("View anyway") }}
+          </ion-button>
+          <div class="secondary-actions ion-padding-top">
+            <ion-button fill="clear" class="ion-no-padding" @click="$emit('reload')">
+              {{ translate("Reload") }}
+            </ion-button>
+            <ion-button fill="clear" color="medium" class="ion-no-padding" @click="$emit('go-back')">
+              {{ translate("Go back") }}
+            </ion-button>
+          </div>
+        </div>
+      </div>
+    </ion-content>
   </ion-modal>
 </template>
 
@@ -70,24 +73,25 @@
 import { commonUtil, logger, translate } from "@common";
 import {
   IonButton,
-  IonCard,
-  IonCardContent,
-  IonCardHeader,
-  IonCardSubtitle,
-  IonCardTitle,
+  IonButtons,
+  IonContent,
+  IonHeader,
   IonIcon,
   IonItem,
   IonLabel,
   IonList,
   IonModal,
   IonSpinner,
-  IonText
+  IonText,
+  IonTitle,
+  IonToolbar
 } from "@ionic/vue";
 import {
   alertCircleOutline,
   checkmarkCircleOutline,
   chevronDownOutline,
   chevronUpOutline,
+  closeOutline,
   copyOutline,
   ellipseOutline,
   warningOutline
@@ -98,11 +102,11 @@ export default defineComponent({
   name: "StreamingLoader",
   components: {
     IonButton,
-    IonCard,
-    IonCardContent,
-    IonCardHeader,
-    IonCardSubtitle,
-    IonCardTitle,
+    IonButtons,
+    IonContent,
+    IonHeader,
+    IonTitle,
+    IonToolbar,
     IonIcon,
     IonItem,
     IonLabel,
@@ -168,6 +172,7 @@ export default defineComponent({
     }
 
     return {
+      closeOutline,
       checkmarkCircleOutline,
       alertCircleOutline,
       ellipseOutline,
@@ -187,33 +192,6 @@ export default defineComponent({
 </script>
 
 <style scoped>
-.streaming-loader-modal {
-  --width: 440px;
-  --height: fit-content;
-  --max-height: 90vh;
-  --border-radius: 12px;
-  --box-shadow: 0 4px 16px rgba(0, 0, 0, 0.12);
-}
-
-.streaming-loader-modal::part(backdrop) {
-  backdrop-filter: blur(8px);
-  opacity: 1;
-}
-
-.loader-container {
-  display: flex;
-  justify-content: center;
-  align-items: center;
-  height: 100%;
-}
-
-.loader-card {
-  margin: 0;
-  width: 100%;
-  box-shadow: none;
-  overflow: auto;
-}
-
 .error-message-item {
   --background: rgba(var(--ion-color-danger-rgb), 0.1);
   border-radius: 8px;
@@ -263,9 +241,4 @@ ion-icon {
   font-size: 20px;
 }
 
-@media (max-width: 768px) {
-  .streaming-loader-modal {
-    --width: 95%;
-  }
-}
 </style>

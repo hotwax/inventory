@@ -53,7 +53,7 @@ for(const { path, ids, multiple } of findPages) {
       await picker.click();
       const reset = multiple ? dialog.getByRole("button", { name: "Clear all" }) : dialog.getByTestId("facility-filter-all");
       await reset.click();
-      await dialog.getByRole("button", { name: "Cancel", exact: true }).click();
+      await dialog.getByRole("button", { name: "Close", exact: true }).click();
       await expect(summary).toHaveText(appliedSummary);
 
       await picker.click();
@@ -83,4 +83,22 @@ test("Inventory Lookup requires a facility selection", async ({ page }) => {
   await expect(dialog.getByRole("button", { name: "Apply", exact: true })).toBeDisabled();
   await dialog.getByTestId("multi-facility-cancel").click();
   await expect(picker).toBeVisible();
+});
+
+test("facility picker keeps its first and last rows clear of the modal controls", async ({ page }, testInfo) => {
+  await page.goto("/transfers/inventory");
+  await page.getByTestId("inventory-transfers-source-facility").click();
+  const dialog = page.locator("ion-modal").filter({ has: page.getByTestId("multi-facility-apply") });
+  const header = dialog.locator("ion-header");
+  const options = dialog.getByRole("radio");
+  const apply = dialog.getByRole("button", { name: "Apply", exact: true });
+  await expect(dialog.getByRole("button", { name: "Close", exact: true })).toBeVisible();
+  await expect(options.nth(1)).toBeVisible();
+  const bounds = (box: { y: number; height: number }) => box.y + box.height;
+  expect((await options.first().boundingBox())!.y).toBeGreaterThanOrEqual(bounds((await header.boundingBox())!));
+  await testInfo.attach("facility-picker-top", { body: await dialog.screenshot(), contentType: "image/png" });
+
+  await options.last().evaluate(row => row.closest("ion-content")!.scrollToBottom(0));
+  await expect.poll(async () => bounds((await options.last().boundingBox())!)).toBeLessThanOrEqual((await apply.boundingBox())!.y);
+  await testInfo.attach("facility-picker-bottom", { body: await dialog.screenshot(), contentType: "image/png" });
 });

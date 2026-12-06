@@ -171,7 +171,7 @@
         <ion-header data-testid="pending-review-detail-edit-modal-header">
           <ion-toolbar data-testid="pending-review-detail-edit-modal-toolbar">
             <ion-buttons slot="start">
-              <ion-button data-testid="pending-review-detail-edit-modal-close-btn" @click="closeEditImportItemModal">
+              <ion-button :aria-label="translate('Close')" data-testid="pending-review-detail-edit-modal-close-btn" @click="closeEditImportItemModal">
                 <ion-icon slot="icon-only" :icon="closeOutline" />
               </ion-button>
             </ion-buttons>
@@ -309,14 +309,14 @@
     <ion-modal :is-open="isBulkCloseModalOpen" data-testid="pending-review-detail-bulk-close-modal" @did-dismiss="closeBulkCloseModal">
       <ion-header data-testid="pending-review-detail-bulk-close-header">
         <ion-toolbar data-testid="pending-review-detail-bulk-close-toolbar">
-          <ion-title data-testid="pending-review-detail-bulk-close-title">
-            {{ translate("Close count") }}
-          </ion-title>
-          <ion-buttons slot="end">
-            <ion-button data-testid="pending-review-detail-bulk-close-cancel-btn" @click="closeBulkCloseModal">
+          <ion-buttons slot="start">
+            <ion-button :aria-label="translate('Close')" data-testid="pending-review-detail-bulk-close-cancel-btn" @click="closeBulkCloseModal">
               <ion-icon slot="icon-only" :icon="closeOutline" />
             </ion-button>
           </ion-buttons>
+          <ion-title data-testid="pending-review-detail-bulk-close-title">
+            {{ translate("Close count") }}
+          </ion-title>
         </ion-toolbar>
       </ion-header>
 
@@ -337,28 +337,23 @@
               </ion-item>
             </ion-radio-group>
           </ion-list>
-
-          <ion-button
-            expand="block"
-            color="primary"
-            class="ion-margin"
-            :disabled="!bulkAction"
-            data-testid="pending-review-detail-bulk-close-confirm-btn"
-            @click="performBulkCloseAction"
-          >
-            {{ translate("Confirm") }}
-          </ion-button>
         </template>
 
         <template v-else>
           <p data-testid="pending-review-detail-bulk-close-msg">
             {{ translate("All items are already reviewed. Do you want to close the cycle count?") }}
           </p>
-
-          <ion-button expand="block" color="primary" class="ion-margin-top" data-testid="pending-review-detail-bulk-close-btn" @click="forceCloseWithoutAction">
-            {{ translate("Close Cycle Count") }}
-          </ion-button>
         </template>
+        <ion-fab slot="fixed" vertical="bottom" horizontal="end">
+          <ion-fab-button
+            :data-testid="openItems.length ? 'pending-review-detail-bulk-close-confirm-btn' : 'pending-review-detail-bulk-close-btn'"
+            :disabled="!!openItems.length && !bulkAction"
+            :aria-label="openItems.length ? translate('Confirm') : translate('Close Cycle Count')"
+            @click="openItems.length ? performBulkCloseAction() : forceCloseWithoutAction()"
+          >
+            <ion-icon :icon="checkmarkDoneOutline" />
+          </ion-fab-button>
+        </ion-fab>
       </ion-content>
     </ion-modal>
 

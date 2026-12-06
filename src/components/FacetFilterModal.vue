@@ -3,7 +3,7 @@
     <ion-header>
       <ion-toolbar>
         <ion-buttons slot="start">
-          <ion-button data-testid="facet-filter-close-btn" @click="handleClose">
+          <ion-button :aria-label="translate('Close')" data-testid="facet-filter-close-btn" @click="handleClose">
             <ion-icon slot="icon-only" :icon="closeOutline" />
           </ion-button>
         </ion-buttons>

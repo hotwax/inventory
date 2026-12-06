@@ -2,7 +2,7 @@
   <ion-header>
     <ion-toolbar>
       <ion-buttons slot="start">
-        <ion-button :data-testid="receiving ? 'bulk-modal-close-btn' : 'close-fulfillment-back-btn'" :disabled="state.running" @click="modalController.dismiss()">
+        <ion-button :aria-label="translate('Close')" :data-testid="receiving ? 'bulk-modal-close-btn' : 'close-fulfillment-back-btn'" :disabled="state.running" @click="modalController.dismiss()">
           <ion-icon slot="icon-only" :icon="closeOutline" />
         </ion-button>
       </ion-buttons>
@@ -91,12 +91,6 @@
             </ion-item>
           </ion-radio-group>
         </ion-list>
-
-        <div class="ion-padding">
-          <ion-button :disabled="items.length === 0" data-testid="bulk-modal-confirm-btn" expand="block" @click="submit">
-            {{ translate("Proceed") }}
-          </ion-button>
-        </div>
       </template>
       <template v-else>
         <div class="ion-padding">
@@ -132,12 +126,6 @@
             </ion-label>
           </ion-item>
         </ion-list>
-
-        <div class="ion-padding">
-          <ion-button data-testid="close-fulfillment-confirm-btn" expand="block" color="warning" :disabled="!items.length || state.running" @click="confirmClose">
-            {{ translate("Close Fulfillment") }}
-          </ion-button>
-        </div>
       </template>
     </template>
     <div v-else class="ion-padding ion-text-center" role="status">
@@ -159,12 +147,23 @@
         </ion-button>
       </template>
     </div>
+    <ion-fab v-if="!state.running && !state.finished" slot="fixed" vertical="bottom" horizontal="end">
+      <ion-fab-button
+        :data-testid="receiving ? 'bulk-modal-confirm-btn' : 'close-fulfillment-confirm-btn'"
+        :disabled="!items.length"
+        :color="receiving ? 'primary' : 'warning'"
+        :aria-label="receiving ? translate('Proceed') : translate('Close Fulfillment')"
+        @click="receiving ? submit() : confirmClose()"
+      >
+        <ion-icon :icon="checkmarkCircleOutline" />
+      </ion-fab-button>
+    </ion-fab>
   </ion-content>
 </template>
 
 <script setup lang="ts">
 import { translate } from "@common";
-import { IonAccordion, IonAccordionGroup, IonBadge, IonButton, IonButtons, IonContent, IonHeader, IonIcon, IonItem, IonLabel, IonList, IonListHeader, IonProgressBar, IonRadio, IonRadioGroup, IonText, IonThumbnail, IonTitle, IonToolbar, alertController, modalController } from "@ionic/vue";
+import { IonAccordion, IonAccordionGroup, IonBadge, IonButton, IonButtons, IonContent, IonFab, IonFabButton, IonHeader, IonIcon, IonItem, IonLabel, IonList, IonListHeader, IonProgressBar, IonRadio, IonRadioGroup, IonText, IonThumbnail, IonTitle, IonToolbar, alertController, modalController } from "@ionic/vue";
 import { checkmarkCircleOutline, closeOutline, warningOutline } from "ionicons/icons";
 import { computed, ref } from "vue";
 import Image from "@/components/Image.vue";

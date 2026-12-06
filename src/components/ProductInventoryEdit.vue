@@ -2,7 +2,7 @@
   <ion-header>
     <ion-toolbar>
       <ion-buttons slot="start">
-        <ion-button @click="closeModal()">
+        <ion-button :aria-label="translate('Close')" @click="closeModal()">
           <ion-icon slot="icon-only" :icon="closeOutline" />
         </ion-button>
       </ion-buttons>
@@ -31,13 +31,13 @@
     <ion-item>
       <ion-input v-model="variance" type="number" min="0" inputmode="numeric" placeholder="Enter variance" :label="'Variance'" />
     </ion-item>
-  </ion-content>
 
-  <ion-fab slot="fixed" vertical="bottom" horizontal="end">
-    <ion-fab-button :disabled="saving || !selectedVarianceReason || !(Number(variance) > 0)" :aria-label="translate('Save')" @click="updateInventory()">
-      <ion-icon :icon="saveOutline" />
-    </ion-fab-button>
-  </ion-fab>
+    <ion-fab slot="fixed" vertical="bottom" horizontal="end">
+      <ion-fab-button :disabled="saving || !selectedVarianceReason || !(Number(variance) > 0)" :aria-label="translate('Save')" @click="updateInventory()">
+        <ion-icon :icon="saveOutline" />
+      </ion-fab-button>
+    </ion-fab>
+  </ion-content>
 </template>
 
 <script setup lang="ts">

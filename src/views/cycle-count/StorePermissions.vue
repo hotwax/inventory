@@ -86,7 +86,7 @@
         <ion-header data-testid="store-permissions-history-modal-header">
           <ion-toolbar data-testid="store-permissions-history-modal-toolbar">
             <ion-buttons slot="start">
-              <ion-button data-testid="store-permissions-history-modal-close-btn" @click="closeHistoryModal">
+              <ion-button :aria-label="translate('Close')" data-testid="store-permissions-history-modal-close-btn" @click="closeHistoryModal">
                 <ion-icon slot="icon-only" :icon="closeOutline" />
               </ion-button>
             </ion-buttons>
@@ -126,7 +126,7 @@
         <ion-header data-testid="store-permissions-select-groups-modal-header">
           <ion-toolbar data-testid="store-permissions-select-groups-modal-toolbar">
             <ion-buttons slot="start">
-              <ion-button data-testid="store-permissions-select-groups-modal-close-btn" @click="closeSelectGroupsModal">
+              <ion-button :aria-label="translate('Close')" data-testid="store-permissions-select-groups-modal-close-btn" @click="closeSelectGroupsModal">
                 <ion-icon slot="icon-only" :icon="closeOutline" />
               </ion-button>
             </ion-buttons>

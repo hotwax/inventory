@@ -108,23 +108,29 @@
       <ion-modal v-if="queue === 'closed'" :is-open="isFilterModalOpen" :data-testid="prefix + '-filters-modal'" @did-dismiss="isFilterModalOpen = false">
         <ion-header>
           <ion-toolbar>
+            <ion-buttons slot="start">
+              <ion-button :aria-label="translate('Close')" :data-testid="prefix + '-filters-modal-close-btn'" @click="isFilterModalOpen = false">
+                <ion-icon slot="icon-only" :icon="closeOutline" />
+              </ion-button>
+            </ion-buttons>
             <ion-title :data-testid="prefix + '-filters-modal-title'">
               {{ translate("Filters") }}
             </ion-title>
-            <ion-buttons slot="end">
-              <ion-button :data-testid="prefix + '-filters-modal-close-btn'" @click="isFilterModalOpen = false">
-                {{ translate("Close") }}
-              </ion-button>
-            </ion-buttons>
           </ion-toolbar>
         </ion-header>
         <ion-content class="ion-padding" :data-testid="prefix + '-filters-modal-content'">
           <ion-item v-for="field in dateFields" :key="field.key">
             <ion-input v-model="draftDates[field.key]" :label="translate(field.label)" label-placement="stacked" type="date" :data-testid="field.testId" />
           </ion-item>
-          <ion-button expand="block" class="ion-margin-top" :data-testid="prefix + '-filters-apply-btn'" @click="applyFilters">
-            {{ translate("Apply") }}
-          </ion-button>
+          <ion-fab slot="fixed" vertical="bottom" horizontal="end">
+            <ion-fab-button
+              :data-testid="prefix + '-filters-apply-btn'"
+              :aria-label="translate('Apply')"
+              @click="applyFilters"
+            >
+              <ion-icon :icon="checkmarkOutline" />
+            </ion-fab-button>
+          </ion-fab>
         </ion-content>
       </ion-modal>
 
@@ -141,7 +147,7 @@
 import { commonUtil, logger, translate } from "@common";
 import { useSeedData } from "@common/db";
 import { IonBadge, IonButton, IonButtons, IonChip, IonContent, IonFab, IonFabButton, IonHeader, IonIcon, IonInfiniteScroll, IonInfiniteScrollContent, IonInput, IonItem, IonLabel, IonList, IonListHeader, IonMenuButton, IonModal, IonPage, IonProgressBar, IonSelect, IonSelectOption, IonTitle, IonToolbar, alertController } from "@ionic/vue";
-import { addOutline, downloadOutline, storefrontOutline } from "ionicons/icons";
+import { addOutline, checkmarkOutline, closeOutline, downloadOutline, storefrontOutline } from "ionicons/icons";
 import { DateTime } from "luxon";
 import { computed, reactive, ref } from "vue";
 import FacilityFilterItem from "@/components/FacilityFilterItem.vue";

@@ -2,8 +2,8 @@
   <ion-header>
     <ion-toolbar>
       <ion-buttons slot="start">
-        <ion-button @click="closeModal">
-          <ion-icon :icon="close" />
+        <ion-button :aria-label="translate('Close')" @click="closeModal">
+          <ion-icon slot="icon-only" :icon="closeOutline" />
         </ion-button>
       </ion-buttons>
       <ion-title>{{ translate("Select time zone") }}</ion-title>
@@ -85,7 +85,7 @@ import {
   IonToolbar,
   modalController,
 } from "@ionic/vue";
-import { close, save } from "ionicons/icons";
+import { closeOutline, save } from "ionicons/icons";
 import { computed, onBeforeMount, ref } from "vue";
 import { useTimeZones } from "@/composables/useTimeZones";
 import { useUserStore } from "@/store/user";

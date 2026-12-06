@@ -2,17 +2,14 @@
   <ion-header>
     <ion-toolbar>
       <ion-buttons slot="start">
-        <ion-button fill="clear" data-testid="multi-facility-cancel" @click="close">
-          {{ translate("Cancel") }}
+        <ion-button :aria-label="translate('Close')" fill="clear" data-testid="multi-facility-cancel" @click="close">
+          <ion-icon slot="icon-only" :icon="closeOutline" />
         </ion-button>
       </ion-buttons>
       <ion-title>{{ translate(single ? "Select facility" : "Select facilities") }}</ion-title>
-      <ion-buttons slot="end">
-        <ion-button v-if="allowAll && !single" data-testid="facility-filter-clear-all-btn" :disabled="!selectedFacilityIds.length" @click="selectedFacilityIds = []">
+      <ion-buttons v-if="allowAll && !single" slot="end">
+        <ion-button data-testid="facility-filter-clear-all-btn" :disabled="!selectedFacilityIds.length" @click="selectedFacilityIds = []">
           {{ translate("Clear all") }}
-        </ion-button>
-        <ion-button data-testid="multi-facility-apply" :disabled="!allowAll && !selectedFacilityIds.length" @click="apply">
-          {{ translate("Apply") }}
         </ion-button>
       </ion-buttons>
     </ion-toolbar>
@@ -52,6 +49,16 @@
     <p v-if="!filteredFacilities.length" class="ion-padding ion-text-center">
       {{ translate("No facilities found") }}
     </p>
+    <ion-fab slot="fixed" vertical="bottom" horizontal="end">
+      <ion-fab-button
+        data-testid="multi-facility-apply"
+        :disabled="!allowAll && !selectedFacilityIds.length"
+        :aria-label="translate('Apply')"
+        @click="apply"
+      >
+        <ion-icon :icon="checkmarkOutline" />
+      </ion-fab-button>
+    </ion-fab>
   </ion-content>
 </template>
 
@@ -64,7 +71,8 @@ export interface FacilityOption {
 
 <script setup lang="ts">
 import { translate } from "@common";
-import { IonButton, IonButtons, IonCheckbox, IonContent, IonHeader, IonItem, IonLabel, IonList, IonRadio, IonRadioGroup, IonSearchbar, IonTitle, IonToolbar, modalController } from "@ionic/vue";
+import { IonButton, IonButtons, IonCheckbox, IonContent, IonFab, IonFabButton, IonHeader, IonIcon, IonItem, IonLabel, IonList, IonRadio, IonRadioGroup, IonSearchbar, IonTitle, IonToolbar, modalController } from "@ionic/vue";
+import { checkmarkOutline, closeOutline } from "ionicons/icons";
 import { computed, ref, toValue } from "vue";
 
 const props = defineProps<{

@@ -2,7 +2,7 @@
   <ion-header>
     <ion-toolbar>
       <ion-buttons slot="start">
-        <ion-button data-testid="add-product-close-btn" @click="modalController.dismiss()">
+        <ion-button :aria-label="translate('Close')" data-testid="add-product-close-btn" @click="modalController.dismiss()">
           <ion-icon slot="icon-only" :icon="closeOutline" />
         </ion-button>
       </ion-buttons>

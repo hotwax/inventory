@@ -64,8 +64,8 @@
       <ion-header>
         <ion-toolbar>
           <ion-buttons slot="start">
-            <ion-button data-testid="export-history-error-modal-close-btn" @click="closeErrorModal">
-              <ion-icon slot="icon-only" :icon="close" />
+            <ion-button :aria-label="translate('Close')" data-testid="export-history-error-modal-close-btn" @click="closeErrorModal">
+              <ion-icon slot="icon-only" :icon="closeOutline" />
             </ion-button>
           </ion-buttons>
           <ion-title data-testid="export-history-error-modal-title">
@@ -99,7 +99,7 @@
 import { commonUtil, logger, translate } from "@common";
 import { IonBackButton, IonButton, IonButtons, IonChip, IonContent, IonHeader, IonIcon, IonItem, IonLabel, IonList, IonListHeader, IonModal, IonPage, IonTitle, IonToolbar, onIonViewDidEnter } from "@ionic/vue";
 import { saveAs } from "file-saver";
-import { alertCircleOutline, close, documentOutline, downloadOutline } from "ionicons/icons";
+import { alertCircleOutline, closeOutline, documentOutline, downloadOutline } from "ionicons/icons";
 import { ref } from "vue";
 import { useInventoryCountRun } from "@/composables/useInventoryCountRun";
 

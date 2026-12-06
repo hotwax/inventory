@@ -91,12 +91,12 @@
     <ion-modal :is-open="isThresholdModalOpen" data-testid="smart-filter-threshold-modal" @did-dismiss="closeThresholdModal">
       <ion-header>
         <ion-toolbar>
-          <ion-title>{{ t("Configure Threshold") }}</ion-title>
-          <ion-buttons slot="end">
-            <ion-button data-testid="smart-filter-threshold-close-btn" @click="closeThresholdModal">
+          <ion-buttons slot="start">
+            <ion-button :aria-label="t('Close')" data-testid="smart-filter-threshold-close-btn" @click="closeThresholdModal">
               <ion-icon slot="icon-only" :icon="closeOutline" />
             </ion-button>
           </ion-buttons>
+          <ion-title>{{ t("Configure Threshold") }}</ion-title>
         </ion-toolbar>
       </ion-header>
 

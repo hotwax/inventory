@@ -440,3 +440,8 @@ ion-popover.inventory-sort-popover {
   }
 
 }
+
+/* Let the last modal row scroll clear of its fixed primary action. */
+ion-modal ion-content:has(> ion-fab[slot="fixed"].fab-vertical-bottom) {
+  --padding-bottom: calc(var(--spacer-2xl) + env(safe-area-inset-bottom));
+}

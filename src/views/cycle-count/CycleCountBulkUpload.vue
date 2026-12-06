@@ -95,8 +95,8 @@
           <ion-header>
             <ion-toolbar>
               <ion-buttons slot="start">
-                <ion-button data-testid="bulk-upload-error-modal-close-btn" @click="closeErrorModal">
-                  <ion-icon :icon="close" />
+                <ion-button :aria-label="translate('Close')" data-testid="bulk-upload-error-modal-close-btn" @click="closeErrorModal">
+                  <ion-icon slot="icon-only" :icon="closeOutline" />
                 </ion-button>
               </ion-buttons>
               <ion-title data-testid="bulk-upload-error-modal-title">
@@ -135,7 +135,7 @@
 <script setup>
 import { commonUtil, logger, translate } from "@common";
 import { IonButton, IonButtons, IonContent, IonHeader, IonIcon, IonItem, IonLabel, IonList, IonListHeader, IonMenuButton, IonModal, IonNote, IonPage, IonPopover, IonTitle, IonToolbar, onIonViewDidEnter } from "@ionic/vue";
-import { bookOutline, close, cloudUploadOutline, downloadOutline, ellipsisVerticalOutline, openOutline } from "ionicons/icons";
+import { bookOutline, closeOutline, cloudUploadOutline, downloadOutline, ellipsisVerticalOutline, openOutline } from "ionicons/icons";
 import { DateTime } from "luxon";
 import { onBeforeUnmount, ref } from "vue";
 import CsvFieldMapping from "@/components/CsvFieldMapping.vue";

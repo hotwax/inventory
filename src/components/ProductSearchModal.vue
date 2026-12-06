@@ -7,8 +7,11 @@
         </ion-button>
       </ion-buttons>
       <ion-title>{{ selectedStyle ? translate("Select variants") : translate("Search products") }}</ion-title>
-      <ion-buttons v-if="selectedStyle" slot="end">
-        <ion-button @click="backToStyles">
+      <ion-buttons v-if="selectedStyle || !singleSelect" slot="end">
+        <ion-button v-if="!singleSelect" fill="clear" @click="clearFilter">
+          {{ translate("Clear filter") }}
+        </ion-button>
+        <ion-button v-if="selectedStyle" @click="backToStyles">
           {{ translate("Back") }}
         </ion-button>
       </ion-buttons>
@@ -100,34 +103,27 @@
         {{ translate("No variants found") }}
       </p>
     </template>
+    <ion-fab v-if="!singleSelect" slot="fixed" vertical="bottom" horizontal="end">
+      <ion-fab-button
+        data-testid="apply-product-filter"
+        :disabled="isLoading || !!loadError || !selectedProductIds.length"
+        :aria-label="translate('Show {count} products', { count: selectedProductIds.length })"
+        :title="translate('Show {count} products', { count: selectedProductIds.length })"
+        @click="applyFilter"
+      >
+        <ion-icon :icon="checkmarkOutline" />
+      </ion-fab-button>
+    </ion-fab>
   </ion-content>
-
-  <ion-footer v-if="!singleSelect">
-    <ion-toolbar>
-      <ion-buttons slot="end">
-        <ion-button fill="clear" @click="clearFilter">
-          {{ translate("Clear filter") }}
-        </ion-button>
-        <ion-button
-          fill="solid"
-          :disabled="isLoading || !!loadError || !selectedProductIds.length"
-          data-testid="apply-product-filter"
-          @click="applyFilter"
-        >
-          {{ translate("Show {count} products", { count: selectedProductIds.length }) }}
-        </ion-button>
-      </ion-buttons>
-    </ion-toolbar>
-  </ion-footer>
 </template>
 
 <script setup lang="ts">
 import { DxpShopifyImg, translate } from "@common";
 import {
-  IonButton, IonButtons, IonCheckbox, IonContent, IonFooter, IonHeader, IonIcon, IonItem, IonLabel,
+  IonButton, IonButtons, IonCheckbox, IonContent, IonFab, IonFabButton, IonHeader, IonIcon, IonItem, IonLabel,
   IonList, IonSearchbar, IonSpinner, IonThumbnail, IonTitle, IonToolbar, modalController
 } from "@ionic/vue";
-import { closeOutline } from "ionicons/icons";
+import { checkmarkOutline, closeOutline } from "ionicons/icons";
 import { computed, onMounted, ref } from "vue";
 import { type ProductSummary, useProductSearch } from "@/composables/useProductSearch";
 
