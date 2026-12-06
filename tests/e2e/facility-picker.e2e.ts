@@ -42,6 +42,18 @@ for(const { path, ids, multiple } of findPages) {
       await dialog.getByRole("button", { name: "Apply", exact: true }).click();
       await expect(summary).toHaveText(name);
 
+      const otherPicker = path === "/transfers/inventory" ? page.getByTestId(ids.find(other => other !== id)!) : undefined;
+      if(otherPicker) {
+        await otherPicker.click();
+        await expect(dialog.getByTestId("facility-filter-all")).toBeVisible();
+        await expect(option).toBeVisible();
+        await expect(option).toBeDisabled();
+        await dialog.getByPlaceholder("Search facilities").fill(facilityId);
+        await expect(option).toBeVisible();
+        await expect(option).toBeDisabled();
+        await dialog.getByTestId("multi-facility-cancel").click();
+      }
+
       if(path === "/pending-review") {
         await picker.click();
         await dialog.getByRole("checkbox", { checked: false }).first().click();
@@ -60,6 +72,11 @@ for(const { path, ids, multiple } of findPages) {
       await reset.click();
       await dialog.getByRole("button", { name: "Apply", exact: true }).click();
       await expect(summary).toHaveText("All facilities");
+      if(otherPicker) {
+        await otherPicker.click();
+        await expect(option).toBeEnabled();
+        await dialog.getByTestId("multi-facility-cancel").click();
+      }
     }
     // Window resource timings exclude the sync worker. A page-level directory fetch is a regression
     // even when the picker happens to display exactly the same options.
@@ -71,6 +88,30 @@ for(const { path, ids, multiple } of findPages) {
     expect(directoryRequests).toEqual([]);
   });
 }
+
+test("new inventory transfers disable the facility chosen in the opposite picker", async ({ page }) => {
+  await page.goto("/transfers/inventory");
+  await page.getByRole("button", { name: "Create inventory transfer" }).click();
+  const form = page.locator("ion-modal");
+  const source = form.locator("ion-select").first();
+  const destination = form.locator("ion-select").nth(1);
+  const popover = page.locator("ion-popover");
+  const options = popover.getByRole("radio");
+  await source.click();
+  const from = await options.first().innerText();
+  await options.first().click();
+  await expect(popover).toHaveCount(0);
+  await destination.click();
+  await expect(options.first()).toHaveText(from);
+  await expect(options.first()).toBeDisabled();
+  const to = await options.nth(1).innerText();
+  await options.nth(1).click();
+  await expect(popover).toHaveCount(0);
+  await source.click();
+  await expect(options.nth(1)).toHaveText(to);
+  await expect(options.nth(1)).toBeDisabled();
+  await expect(options.first()).toBeEnabled();
+});
 
 test("Inventory Lookup requires a facility selection", async ({ page }) => {
   await page.goto("/inventory");

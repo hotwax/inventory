@@ -27,7 +27,7 @@
           </ion-radio>
         </ion-item>
         <ion-item v-for="facility in filteredFacilities" :key="facility.facilityId">
-          <ion-radio :value="facility.facilityId" label-placement="end" justify="start" :data-testid="'facility-filter-radio-' + facility.facilityId">
+          <ion-radio :value="facility.facilityId" :disabled="facility.facilityId === disabledFacilityId" label-placement="end" justify="start" :data-testid="'facility-filter-radio-' + facility.facilityId">
             <ion-label>
               {{ facility.facilityName || facility.facilityId }}
               <p>{{ facility.facilityId }}</p>
@@ -78,6 +78,7 @@ import { computed, ref, toValue } from "vue";
 const props = defineProps<{
   currentFacilityIds: string[];
   facilities: FacilityOption[] | (() => FacilityOption[]);
+  disabledFacilityId?: string;
   single?: boolean;
   allowAll?: boolean;
 }>();

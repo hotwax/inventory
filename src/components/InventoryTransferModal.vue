@@ -13,14 +13,14 @@
     <ion-list lines="full">
       <ion-item>
         <ion-select v-model="facilityId" :label="translate('Source facility')" label-placement="stacked" interface="popover">
-          <ion-select-option v-for="facility in facilities" :key="facility.facilityId" :value="facility.facilityId">
+          <ion-select-option v-for="facility in facilities" :key="facility.facilityId" :value="facility.facilityId" :disabled="facility.facilityId === facilityIdTo">
             {{ facility.facilityName || facility.facilityId }}
           </ion-select-option>
         </ion-select>
       </ion-item>
       <ion-item>
         <ion-select v-model="facilityIdTo" :label="translate('Destination facility')" label-placement="stacked" interface="popover">
-          <ion-select-option v-for="facility in facilities" :key="facility.facilityId" :value="facility.facilityId">
+          <ion-select-option v-for="facility in facilities" :key="facility.facilityId" :value="facility.facilityId" :disabled="facility.facilityId === facilityId">
             {{ facility.facilityName || facility.facilityId }}
           </ion-select-option>
         </ion-select>

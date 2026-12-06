@@ -4,6 +4,7 @@ import FacilitySelectModal, { type FacilityOption } from "@/components/FacilityS
 export async function selectFacilities(options: {
   facilities: FacilityOption[] | (() => FacilityOption[]);
   currentFacilityIds: string[];
+  disabledFacilityId?: string;
   single?: boolean;
   allowAll?: boolean;
 }): Promise<string[] | undefined> {

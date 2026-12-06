@@ -18,6 +18,7 @@ const props = defineProps<{
   label?: string;
   facilities: FacilityOption[];
   facilityId?: string;
+  disabledFacilityId?: string;
   facilityIds?: string[];
 }>();
 const emit = defineEmits<{
@@ -38,6 +39,7 @@ async function selectFacility() {
   const single = props.facilityIds === undefined;
   const ids = await openPicker({
     currentFacilityIds: selectedIds.value,
+    disabledFacilityId: props.disabledFacilityId,
     facilities: () => props.facilities,
     allowAll: true,
     single,

@@ -30,6 +30,7 @@
           data-testid="inventory-transfers-source-facility"
           :label="translate('Source facility')"
           :facilities="facilities"
+          :disabled-facility-id="filters.facilityIdTo"
           :facility-id="filters.facilityId"
           @update:facility-id="applyFilter('facilityId', $event)"
         />
@@ -37,6 +38,7 @@
           data-testid="inventory-transfers-destination-facility"
           :label="translate('Destination facility')"
           :facilities="facilities"
+          :disabled-facility-id="filters.facilityId"
           :facility-id="filters.facilityIdTo"
           @update:facility-id="applyFilter('facilityIdTo', $event)"
         />
