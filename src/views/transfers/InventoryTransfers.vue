@@ -25,13 +25,6 @@
             {{ translate('Clear') }}
           </ion-button>
         </div>
-        <ion-input
-          :value="filters.orderItemSeqId"
-          :label="translate('Order item sequence ID')"
-          fill="outline"
-          label-placement="stacked"
-          @ion-change="applyFilter('orderItemSeqId', $event.detail.value || '')"
-        />
         <ProductFilterItem :product-id="filters.productId" test-id="inventory-transfers-product-search-btn" @update:product-id="applyFilter('productId', $event)" />
         <FacilityFilterItem
           data-testid="inventory-transfers-source-facility"
@@ -121,7 +114,7 @@ import { commonUtil, logger, translate } from "@common";
 import { useSeedData } from "@common/db";
 import {
   IonBadge, IonButton, IonButtons, IonContent, IonFab, IonFabButton, IonHeader, IonIcon,
-  IonInfiniteScroll, IonInfiniteScrollContent, IonInput, IonItem, IonLabel, IonList,
+  IonInfiniteScroll, IonInfiniteScrollContent, IonItem, IonLabel, IonList,
   IonListHeader, IonMenuButton, IonNote, IonPage, IonProgressBar, IonSelect, IonSelectOption, IonTitle, IonToolbar,
   alertController, modalController, onIonViewWillEnter,
 } from "@ionic/vue";

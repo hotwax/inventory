@@ -4,7 +4,6 @@ import { defineStore } from "pinia";
 export type InventoryTransferFilters = {
   inventoryTransferId: string;
   orderId: string;
-  orderItemSeqId: string;
   productId: string;
   facilityId: string;
   facilityIdTo: string;
@@ -14,7 +13,6 @@ export type InventoryTransferFilters = {
 const defaultFilters = (): InventoryTransferFilters => ({
   inventoryTransferId: "",
   orderId: "",
-  orderItemSeqId: "",
   productId: "",
   facilityId: "",
   facilityIdTo: "",
