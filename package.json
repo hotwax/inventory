@@ -42,7 +42,8 @@
     "vue-i18n": "catalog:",
     "vue-logger-plugin": "catalog:",
     "vue-router": "catalog:",
-    "vue-virtual-scroller": "catalog:"
+    "vue-virtual-scroller": "catalog:",
+    "leaflet": "1.9.4"
   },
   "devDependencies": {
     "@capacitor/cli": "catalog:",
@@ -60,6 +61,7 @@
     "vite": "catalog:",
     "vite-plugin-pwa": "catalog:",
     "vitest": "catalog:",
-    "vue-tsc": "catalog:"
+    "vue-tsc": "catalog:",
+    "@types/leaflet": "1.9.21"
   }
 }

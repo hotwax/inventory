@@ -55,6 +55,7 @@ import {
   downloadOutline,
   listOutline,
   lockClosedOutline,
+  mapOutline,
   sendOutline,
   settingsOutline,
   speedometerOutline,
@@ -119,6 +120,7 @@ const sections: { title: string; pages: MenuPage[] }[] = [
   ] },
   { title: "Transfers", pages: [
     { title: "Transfer Dashboard", url: "/transfers/dashboard", permission: Actions.APP_TRANSFERS_VIEW, icon: speedometerOutline },
+    { title: "Plan transfers", url: "/transfers/plan", permission: Actions.APP_TRANSFERS_VIEW, icon: mapOutline },
     { title: "Transfer Orders", url: "/transfers/orders", permission: Actions.APP_TRANSFERS_VIEW, childRoutes: ["/transfers/orders/", "/transfers/create-order"], icon: sendOutline },
     { title: "Inventory Transfers", url: "/transfers/inventory", permission: Actions.APP_TRANSFERS_VIEW, icon: swapVerticalOutline },
     { title: "Bulk Upload Orders", url: "/transfers/bulk-upload", permission: Actions.APP_TRANSFER_ORDER_CREATE, icon: cloudUploadOutline },

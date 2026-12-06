@@ -41,6 +41,10 @@ export function useInventoryFacilities(storeId: () => string = () => "") {
     return await seed.getFacilities() as Facility[];
   }
 
+  async function readRetailStores() {
+    return (await readAllFacilities()).filter(s => s.facilityTypeId === "RETAIL_STORE" || s.parentTypeId === "RETAIL_STORE");
+  }
+
   // Validate deep links and inventory scope against the complete store membership on a cold launch.
   async function readStoreFacilities() {
     if(seed.facilities.withSync().synced && seed.productStoreFacilities.withSync(storeId()).synced) {return storeFacilities.value;}
@@ -50,5 +54,5 @@ export function useInventoryFacilities(storeId: () => string = () => "") {
     return storeLocations(locations as Facility[], memberships).filter(isPhysical);
   }
 
-  return { facilities, storeFacilities, configFacilities, readAllFacilities, readStoreFacilities };
+  return { facilities, storeFacilities, configFacilities, readAllFacilities, readRetailStores, readStoreFacilities };
 }

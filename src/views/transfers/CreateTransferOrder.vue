@@ -280,7 +280,16 @@ const currencyUom = computed(() => productStores.value.find(store => store.produ
 const { methodsByCarrier, carrierMethods } = useTransferShippingMethods(() => currentOrder.value.productStoreId, () => currentOrder.value.carrierPartyId,);
 
 onIonViewDidEnter(() => {
-  currentOrder.value.productStoreId = productStore.currentProductStore.productStoreId;
+  if(router.currentRoute.value.name === "PlannedTransferOrder" && window.history.state?.plan && !currentOrder.value.items.length) {
+    const plan = window.history.state.plan;
+    currentOrder.value.productStoreId = plan.storeId;
+    currentOrder.value.originFacilityId = plan.from;
+    currentOrder.value.destinationFacilityId = plan.to;
+    addProductToOrder({ productId: plan.productId, sku: plan.sku }, plan.quantity);
+    void catalog.fetchProducts([plan.productId]);
+  } else if(!currentOrder.value.productStoreId) {
+    currentOrder.value.productStoreId = productStore.currentProductStore.productStoreId;
+  }
 });
 
 watch(methodsByCarrier, methods => {
@@ -290,9 +299,9 @@ watch(methodsByCarrier, methods => {
   }
 });
 
-function addProductToOrder(product: any) {
+function addProductToOrder(product: any, quantity = 0) {
   if(!product?.productId || isProductAvailableInOrder(product.productId)) {return;}
-  const item = reactive({ productId: product.productId, sku: product.sku, quantity: 0, isChecked: false });
+  const item = reactive({ productId: product.productId, sku: product.sku, quantity, isChecked: false });
   currentOrder.value.items.push(item);
   void refreshStock(item);
 }

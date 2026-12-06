@@ -74,6 +74,8 @@ const routes: Array<RouteRecordRaw> = [
   { path: "/store-permissions", name: "StorePermissions", component: StorePermissions, beforeEnter: requirePermission(Actions.APP_COUNT_STORE_PERMISSIONS) },
 
   // Transfers routes
+  { path: "/transfers/plan", name: "PlanTransfers", component: () => import("@/views/transfers/PlanTransfers.vue"), beforeEnter: requirePermission(Actions.APP_TRANSFERS_VIEW) },
+  { path: "/transfers/plan/draft", name: "PlannedTransferOrder", component: CreateTransferOrder, beforeEnter: requirePermission(Actions.APP_TRANSFER_ORDER_CREATE) },
   { path: "/transfers/dashboard", name: "TransferDashboard", component: TransferDashboard, beforeEnter: requirePermission(Actions.APP_TRANSFERS_VIEW) },
   { path: "/transfers/orders", name: "TransferOrders", component: TransferOrders, beforeEnter: requirePermission(Actions.APP_TRANSFERS_VIEW) },
   { path: "/transfers/orders/:orderId", name: "TransferOrderDetail", component: TransferOrderDetail, props: true, beforeEnter: requirePermission(Actions.APP_TRANSFERS_VIEW) },

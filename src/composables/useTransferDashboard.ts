@@ -13,7 +13,7 @@ import {
 } from "@/utils/transferAnalytics";
 
 export function useTransferDashboard() {
-  const { allRows } = useDataDocument();
+  const { allRows, batches } = useDataDocument();
   const dates = useReportPeriod();
   const productStoreId = ref("");
   const scope = () => ({ ...(productStoreId.value ? { productStoreId: productStoreId.value } : {}), orderTypeId: "TRANSFER_ORDER" });
@@ -27,29 +27,20 @@ export function useTransferDashboard() {
   });
 
   async function reconcile(orders: (string | undefined)[], signal: AbortSignal) {
-    async function batches<T>(id: string, field: string, ids: (string | undefined)[], filters: Record<string, unknown>, order: string) {
-      const result: T[] = [];
-      const keys = [...new Set(ids.filter(Boolean))];
-      for(let at = 0; at < keys.length; at += 100) {
-        result.push(...(await allRows<T>(id, { ...filters, [field]: keys.slice(at, at + 100).join(","), [`${field}_op`]: "in" }, order, signal)));
-      }
-
-      return result;
-    }
     const [lines, receipts] = await Promise.all([
       batches<ShipmentLine>(
         "InvOpsTransferShipped",
         "orderId",
         orders,
         flow(),
-        "orderId,orderItemSeqId,shipGroupSeqId,shipmentId,shipmentItemSeqId"
+        "orderId,orderItemSeqId,shipGroupSeqId,shipmentId,shipmentItemSeqId", signal
       ),
-      batches<Receipt>("InvOpsTransferReceipts", "orderId", orders, flow(), "receiptId"),
+      batches<Receipt>("InvOpsTransferReceipts", "orderId", orders, flow(), "receiptId", signal),
     ]);
     const shipments = lines.map((l) => l.shipmentId);
     const [history, noOrder] = await Promise.all([
-      batches<Dispatch>("InvOpsTransferDispatch", "shipmentId", shipments, dispatched(), "shipmentStatusId"),
-      batches<Receipt>("InvOpsTransferReceipts", "shipmentId", shipments, { orderId_op: "empty" }, "receiptId"),
+      batches<Dispatch>("InvOpsTransferDispatch", "shipmentId", shipments, dispatched(), "shipmentStatusId", signal),
+      batches<Receipt>("InvOpsTransferReceipts", "shipmentId", shipments, { orderId_op: "empty" }, "receiptId", signal),
     ]);
 
     return reconcileTransfers(lines, [...receipts, ...noOrder], history);

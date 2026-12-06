@@ -1,0 +1,76 @@
+<?xml version='1.0' encoding='utf-8'?>
+<entity-facade-xml type="ext-seed">
+    <dataDocuments dataDocumentId="InvPlanMovements" documentName="Store stock movements" documentTitle="Store stock movements" primaryEntityName="org.apache.ofbiz.product.inventory.InventoryItemDetail">
+        <fields fieldSeqId="01" fieldPath="inventoryItemId" fieldNameAlias="inventoryItemId" sequenceNum="1" />
+        <fields fieldSeqId="02" fieldPath="inventoryItemDetailSeqId" fieldNameAlias="inventoryItemDetailSeqId" sequenceNum="2" />
+        <fields fieldSeqId="03" fieldPath="effectiveDate" fieldNameAlias="effectiveDate" sequenceNum="3" />
+        <fields fieldSeqId="04" fieldPath="quantityOnHandDiff" fieldNameAlias="quantityOnHandDiff" sequenceNum="4" />
+        <fields fieldSeqId="05" fieldPath="itemIssuanceId" fieldNameAlias="itemIssuanceId" sequenceNum="5" />
+        <fields fieldSeqId="06" fieldPath="receiptId" fieldNameAlias="receiptId" sequenceNum="6" />
+        <fields fieldSeqId="07" fieldPath="returnId" fieldNameAlias="returnId" sequenceNum="7" />
+        <fields fieldSeqId="08" fieldPath="orderId" fieldNameAlias="orderId" sequenceNum="8" />
+        <fields fieldSeqId="09" fieldPath="org.apache.ofbiz.product.inventory.InventoryItem:productId" fieldNameAlias="productId" sequenceNum="9" />
+        <fields fieldSeqId="10" fieldPath="org.apache.ofbiz.product.inventory.InventoryItem:facilityId" fieldNameAlias="facilityId" sequenceNum="10" />
+        <fields fieldSeqId="11" fieldPath="org.apache.ofbiz.shipment.issuance.ItemIssuance:org.apache.ofbiz.order.order.OrderHeader:salesChannelEnumId" fieldNameAlias="salesChannelEnumId" sequenceNum="11" />
+        <fields fieldSeqId="12" fieldPath="org.apache.ofbiz.shipment.issuance.ItemIssuance:org.apache.ofbiz.order.order.OrderHeader:originFacilityId" fieldNameAlias="originFacilityId" sequenceNum="12" />
+        <fields fieldSeqId="13" fieldPath="org.apache.ofbiz.shipment.issuance.ItemIssuance:org.apache.ofbiz.order.order.OrderHeader:orderTypeId" fieldNameAlias="orderTypeId" sequenceNum="13" />
+    </dataDocuments>
+    <dataDocuments dataDocumentId="InvPlanOrigins" documentName="Origin of returned sales" documentTitle="Origin of returned sales" primaryEntityName="org.apache.ofbiz.order.order.OrderHeader">
+        <fields fieldSeqId="01" fieldPath="orderId" fieldNameAlias="orderId" sequenceNum="1" />
+        <fields fieldSeqId="02" fieldPath="salesChannelEnumId" fieldNameAlias="salesChannelEnumId" sequenceNum="2" />
+        <fields fieldSeqId="03" fieldPath="originFacilityId" fieldNameAlias="originFacilityId" sequenceNum="3" />
+        <fields fieldSeqId="04" fieldPath="orderTypeId" fieldNameAlias="orderTypeId" sequenceNum="4" />
+    </dataDocuments>
+    <dataDocuments dataDocumentId="InvPlanVariants" documentName="Style variants" documentTitle="Style variants" primaryEntityName="org.apache.ofbiz.product.product.ProductAssoc">
+        <fields fieldSeqId="01" fieldPath="productId" fieldNameAlias="styleId" sequenceNum="1" />
+        <fields fieldSeqId="02" fieldPath="productIdTo" fieldNameAlias="productId" sequenceNum="2" />
+        <fields fieldSeqId="03" fieldPath="productAssocTypeId" fieldNameAlias="productAssocTypeId" sequenceNum="3" />
+        <fields fieldSeqId="04" fieldPath="fromDate" fieldNameAlias="fromDate" sequenceNum="4" />
+        <fields fieldSeqId="05" fieldPath="thruDate" fieldNameAlias="thruDate" sequenceNum="5" />
+        <fields fieldSeqId="06" fieldPath="Main#org.apache.ofbiz.product.product.Product:productName" fieldNameAlias="styleName" sequenceNum="6" />
+        <fields fieldSeqId="07" fieldPath="Assoc#org.apache.ofbiz.product.product.Product:internalName" fieldNameAlias="sku" sequenceNum="7" />
+        <conditions conditionSeqId="01" fieldNameAlias="productAssocTypeId" fieldValue="PRODUCT_VARIANT" />
+    </dataDocuments>
+    <dataDocuments dataDocumentId="InvPlanFeatures" documentName="Variant sizes and colours" documentTitle="Variant sizes and colours" primaryEntityName="org.apache.ofbiz.product.feature.ProductFeatureAppl">
+        <fields fieldSeqId="01" fieldPath="productId" fieldNameAlias="productId" sequenceNum="1" />
+        <fields fieldSeqId="02" fieldPath="productFeatureId" fieldNameAlias="productFeatureId" sequenceNum="2" />
+        <fields fieldSeqId="03" fieldPath="productFeatureApplTypeId" fieldNameAlias="productFeatureApplTypeId" sequenceNum="3" />
+        <fields fieldSeqId="04" fieldPath="fromDate" fieldNameAlias="fromDate" sequenceNum="4" />
+        <fields fieldSeqId="05" fieldPath="thruDate" fieldNameAlias="thruDate" sequenceNum="5" />
+        <fields fieldSeqId="06" fieldPath="org.apache.ofbiz.product.feature.ProductFeature:productFeatureTypeId" fieldNameAlias="featureType" sequenceNum="6" />
+        <fields fieldSeqId="07" fieldPath="org.apache.ofbiz.product.feature.ProductFeature:description" fieldNameAlias="label" sequenceNum="7" />
+        <conditions conditionSeqId="01" fieldNameAlias="productFeatureApplTypeId" fieldValue="STANDARD_FEATURE" />
+    </dataDocuments>
+    <dataDocuments dataDocumentId="InvPlanStock" documentName="Store stock by variant" documentTitle="Store stock by variant" primaryEntityName="org.apache.ofbiz.product.inventory.InventoryItem">
+        <fields fieldSeqId="01" fieldPath="productId" fieldNameAlias="productId" sequenceNum="1" />
+        <fields fieldSeqId="02" fieldPath="facilityId" fieldNameAlias="facilityId" sequenceNum="2" />
+        <fields fieldSeqId="03" fieldPath="quantityOnHandTotal" fieldNameAlias="qoh" sequenceNum="3" functionName="sum" />
+        <fields fieldSeqId="04" fieldPath="availableToPromiseTotal" fieldNameAlias="atp" sequenceNum="4" functionName="sum" />
+    </dataDocuments>
+    <dataDocuments dataDocumentId="InvPlanTransfers" documentName="Open transfer lines" documentTitle="Open transfer lines" primaryEntityName="org.apache.ofbiz.order.order.OrderItem">
+        <fields fieldSeqId="01" fieldPath="orderId" fieldNameAlias="orderId" sequenceNum="1" />
+        <fields fieldSeqId="02" fieldPath="orderItemSeqId" fieldNameAlias="orderItemSeqId" sequenceNum="2" />
+        <fields fieldSeqId="03" fieldPath="shipGroupSeqId" fieldNameAlias="shipGroupSeqId" sequenceNum="3" />
+        <fields fieldSeqId="04" fieldPath="productId" fieldNameAlias="productId" sequenceNum="4" />
+        <fields fieldSeqId="05" fieldPath="quantity" fieldNameAlias="quantity" sequenceNum="5" />
+        <fields fieldSeqId="06" fieldPath="statusId" fieldNameAlias="itemStatusId" sequenceNum="6" />
+        <fields fieldSeqId="07" fieldPath="org.apache.ofbiz.order.order.OrderHeader:statusId" fieldNameAlias="orderStatusId" sequenceNum="7" />
+        <fields fieldSeqId="08" fieldPath="org.apache.ofbiz.order.order.OrderHeader:orderTypeId" fieldNameAlias="orderTypeId" sequenceNum="8" />
+        <conditions conditionSeqId="01" fieldNameAlias="orderTypeId" fieldValue="TRANSFER_ORDER" />
+    </dataDocuments>
+    <dataDocuments dataDocumentId="InvPlanRoutes" documentName="Transfer endpoints" documentTitle="Transfer endpoints" primaryEntityName="org.apache.ofbiz.order.order.OrderItemShipGroup">
+        <fields fieldSeqId="01" fieldPath="orderId" fieldNameAlias="orderId" sequenceNum="1" />
+        <fields fieldSeqId="02" fieldPath="shipGroupSeqId" fieldNameAlias="shipGroupSeqId" sequenceNum="2" />
+        <fields fieldSeqId="03" fieldPath="facilityId" fieldNameAlias="facilityId" sequenceNum="3" />
+        <fields fieldSeqId="04" fieldPath="orderFacilityId" fieldNameAlias="orderFacilityId" sequenceNum="4" />
+    </dataDocuments>
+    <dataDocuments dataDocumentId="InvPlanStoreLocations" documentName="Store map locations" documentTitle="Store map locations" primaryEntityName="org.apache.ofbiz.product.facility.FacilityContactMech">
+        <fields fieldSeqId="01" fieldPath="facilityId" fieldNameAlias="facilityId" sequenceNum="1" />
+        <fields fieldSeqId="02" fieldPath="contactMechId" fieldNameAlias="contactMechId" sequenceNum="2" />
+        <fields fieldSeqId="03" fieldPath="fromDate" fieldNameAlias="fromDate" sequenceNum="3" />
+        <fields fieldSeqId="04" fieldPath="thruDate" fieldNameAlias="thruDate" sequenceNum="4" />
+        <fields fieldSeqId="05" fieldPath="org.apache.ofbiz.party.contact.ContactMech:org.apache.ofbiz.party.contact.PostalAddress:countryGeoId" fieldNameAlias="countryGeoId" sequenceNum="5" />
+        <fields fieldSeqId="06" fieldPath="org.apache.ofbiz.party.contact.ContactMech:org.apache.ofbiz.party.contact.PostalAddress:moqui.basic.GeoPoint:latitude" fieldNameAlias="latitude" sequenceNum="6" />
+        <fields fieldSeqId="07" fieldPath="org.apache.ofbiz.party.contact.ContactMech:org.apache.ofbiz.party.contact.PostalAddress:moqui.basic.GeoPoint:longitude" fieldNameAlias="longitude" sequenceNum="7" />
+    </dataDocuments>
+</entity-facade-xml>

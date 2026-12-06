@@ -38,6 +38,22 @@ async function allRows<T>(
   }
 }
 
+async function batches<T>(doc: string, field: string, ids: (string | undefined)[], params: Params, order: string, signal: AbortSignal, fields?: string) {
+  const keys = [...new Set(ids.filter(Boolean))],
+    rows: T[] = [];
+  let offset = 0;
+  async function next() {
+    while(offset < keys.length) {
+      const batch = keys.slice(offset, offset + 220);
+      offset += batch.length;
+      rows.push(...(await allRows<T>(doc, { ...params, [field]: batch.join(","), [`${field}_op`]: "in" }, order, signal, fields)));
+    }
+  }
+  await Promise.all([next(), next(), next()]);
+
+  return rows;
+}
+
 export function useDataDocument() {
-  return { reportPage, allRows };
+  return { reportPage, allRows, batches };
 }
