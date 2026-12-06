@@ -78,7 +78,7 @@
             <p>{{ row.physicalInventoryId }}</p>
           </ion-label>
           <ion-label>{{ seed.facilityName(row.facilityId) || '—' }}<p>{{ translate("Facility") }}</p></ion-label>
-          <ion-label>{{ reasonLabel(row.reasonEnumId || row.varianceReasonId) }}<p>{{ translate("Reason") }}</p></ion-label>
+          <ion-label>{{ row.reasonEnumId ? reasonLabel(row.reasonEnumId) : row.legacyReasonDescription || reasonLabel(row.varianceReasonId) }}<p>{{ translate("Reason") }}</p></ion-label>
           <ion-label>{{ signedUnits(row.quantityOnHandVar) }}<p>{{ translate("Quantity change") }}</p></ion-label>
           <ion-label class="metadata">
             {{ commonUtil.formatDateTimeValue(row.createdStamp) || '—' }}<p>{{ recordedBy(row) }}</p>
@@ -120,12 +120,13 @@ import { useVarianceFind } from "@/composables/useVarianceFind";
 const { rows, filters, sort, sortOptions, setSort, failure, loading, hasMore, invalidDates, load, setFilter, clear, recordedBy, retry } = useVarianceFind();
 const { facilities } = useInventoryFacilities();
 const seed = useSeedData();
-const { fetchInventoryReasonEnums } = useInventory();
+const { fetchInventoryReasons } = useInventory();
 const reasonLabels = ref(new Map<string, string>());
+const businessReasons = ref<string[]>([]);
 const reasons = computed(() => {
-  const options = new Map(reasonLabels.value);
+  const options = new Map(businessReasons.value.map(id => [id, reasonLabel(id)]));
   for(const id of [filters.value.reasonEnumId, ...rows.value.map(row => row.reasonEnumId || row.varianceReasonId)]) {
-    if(id && !options.has(id)) {options.set(id, id);}
+    if(id && !options.has(id)) {options.set(id, reasonLabel(id));}
   }
 
   return [...options].sort((a, b) => a[1].localeCompare(b[1]));
@@ -134,7 +135,8 @@ const reasons = computed(() => {
 onIonViewWillEnter(() => {
   void load(false, true);
   if(!reasonLabels.value.size) {
-    void fetchInventoryReasonEnums().then(enums => {
+    void fetchInventoryReasons("history").then(enums => {
+      businessReasons.value = enums.filter(item => item.enumTypeId === "INV_VARIANCE_REASON").map(item => item.enumId);
       reasonLabels.value = new Map(enums.map(item => [item.enumId, item.description || item.enumId]));
     }).catch(error => logger.error("Could not load inventory reason labels", error));
   }

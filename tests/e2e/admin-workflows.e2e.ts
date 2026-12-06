@@ -139,6 +139,31 @@ test("variances sort the filtered results across pages", async ({ page }) => {
   }
 });
 
+test("variance adjustment offers only configured business reasons", async ({ page }) => {
+  const report = page.waitForResponse(response => response.ok() && response.url().endsWith("/oms/dataDocumentView") &&
+    response.request().postDataJSON()?.dataDocumentId === "InvReportRecordedVariances");
+  await page.goto("/variances");
+  const rows = (await (await report).json()).entityValueList;
+  const item = rows.find((row: Record<string, string>) => row.productId && row.facilityId);
+  expect(item, "A recorded variance supplies the real product and facility").toBeTruthy();
+  await page.goto(`/inventory/${encodeURIComponent(item.productId)}?facilityId=${encodeURIComponent(item.facilityId)}`);
+  const reasons = page.waitForResponse(response => {
+    const url = new URL(response.url());
+
+    return url.pathname.endsWith("/admin/enums") && url.searchParams.get("enumTypeId") === "INV_VARIANCE_REASON";
+  });
+  await page.getByRole("button", { name: "Adjust", exact: true }).click();
+  const modal = page.locator("ion-modal.show-modal");
+  await expect(modal).toBeVisible();
+  const response = await reasons;
+  expect(response.ok(), `Enumeration lookup returned ${response.status()}`).toBeTruthy();
+  const enums = await response.json();
+  expect(enums.every((reason: { enumTypeId: string }) => reason.enumTypeId === "INV_VARIANCE_REASON")).toBeTruthy();
+  await expect(modal.locator("ion-select-option")).toHaveCount(enums.length);
+  if(!enums.length) {await expect(modal.getByRole("status")).toContainText("No inventory variance reasons");}
+  await expect(modal.getByRole("button", { name: "Save" })).toBeDisabled();
+});
+
 test("variances combine the selected SKU, facility, reason and date range", async ({ page }) => {
   const firstPage = page.waitForResponse(response => response.ok() && response.url().endsWith("/oms/dataDocumentView") &&
     response.request().postDataJSON()?.dataDocumentId === "InvReportRecordedVariances");

@@ -75,7 +75,7 @@
 
             <ion-item-divider color="light">
               <ion-label>{{ translate("Inventory") }}</ion-label>
-              <ion-button v-if="!isChannelScope" slot="end" fill="clear" @click="openInventoryEditModal">
+              <ion-button v-if="!isChannelScope" slot="end" fill="clear" :disabled="!selectedFacilityId" @click="openInventoryEditModal">
                 {{ translate("Adjust") }}
               </ion-button>
             </ion-item-divider>
@@ -796,6 +796,9 @@
                       <template v-if="impactFor(m)?.data?.acceptedBy">
                         <dt>{{ translate("Variance accepted by") }}</dt><dd>{{ impactFor(m)?.data?.acceptedBy }}</dd>
                       </template>
+                      <template v-if="impactFor(m)?.data?.varianceReason">
+                        <dt>{{ translate("Variance reason") }}</dt><dd>{{ impactFor(m)?.data?.varianceReason }}</dd>
+                      </template>
                       <template v-if="impactFor(m)?.data?.loggedBy">
                         <dt>{{ translate("Logged by") }}</dt><dd>{{ impactFor(m)?.data?.loggedBy }}</dd>
                       </template>
@@ -975,6 +978,7 @@ interface MovementImpact {
   countedBy?: string;
   acceptedBy?: string;
   loggedBy?: string;
+  varianceReason?: string;
   rejectionReasonDesc?: string;
   returnOrderName?: string; // order the return was raised against
   returnReason?: string; // customer's return reason, not the inventory reason code
@@ -1077,7 +1081,7 @@ const addingFacilityId = ref("");
 const isHistoryLoading = ref(true); // starts true so the skeleton shows from mount through the first load (no empty-state flash); toggled by loadInventoryHistory thereafter
 const orderSummaries = ref<Record<string, any>>({}); // orderId -> { orderName, orderTypeId, ... }
 const returnSummaries = ref<Record<string, { orderName?: string; orderId?: string }>>({});
-const reasonDescById = ref<Record<string, string>>({}); // IID_REASON enumId -> description
+const reasonDescById = ref<Record<string, string>>({});
 const historyQuery = ref("");
 const activeTypeFilter = ref<string>("ALL");
 // Lazy per-row "business impact + who did it": resolved only when a row is expanded and cached per
@@ -1867,6 +1871,8 @@ async function resolveMovementImpact(m: any): Promise<MovementImpact | null> {
     if(!va) {return { empty: true };}
     const impact: MovementImpact = {};
     if(va.changeByUserLoginId) {impact.loggedBy = inventoryApi.displayName(va.changeByUserLoginId);}
+    const cause = va.reasonEnumId || va.varianceReasonId;
+    if(cause) {impact.varianceReason = reasonDescById.value[cause] || cause;}
     if(va.comments) {impact.comments = va.comments;}
 
     return isEmptyImpact(impact) ? { empty: true } : impact;
@@ -1881,7 +1887,7 @@ let reasonsLoaded = false;
 async function loadReasonEnums() {
   if(reasonsLoaded) {return;}
   try {
-    const data = await inventoryApi.fetchInventoryReasonEnums();
+    const data = await inventoryApi.fetchInventoryReasons("history");
     const map: Record<string, string> = {};
     data.forEach((enumItem: any) => {
       if(enumItem?.enumId) {map[enumItem.enumId] = enumItem.description || enumItem.enumId;}
