@@ -91,6 +91,70 @@ test("variances can be found by physical inventory ID", async ({ page }) => {
   expect(await references.allTextContents()).toEqual(Array(await references.count()).fill(reference));
 });
 
+test("variance rows open the selected line and its recorded comments", async ({ page }) => {
+  const report = page.waitForResponse(response => response.ok() && response.url().endsWith("/oms/dataDocumentView") &&
+    response.request().postDataJSON()?.dataDocumentId === "InvReportRecordedVariances");
+  await page.goto("/variances");
+  const records: { physicalInventoryId: string; inventoryItemId: string; comments?: string }[] = (await (await report).json()).entityValueList;
+  expect(records.length).toBeGreaterThan(0);
+  const rows = page.getByTestId("variance-list").getByRole("button");
+  const examples = [records.findIndex(row => row.comments?.trim()), records.findIndex(row => !row.comments?.trim())].filter(i => i >= 0);
+  for(const index of examples) {
+    const row = rows.nth(index);
+    await row.focus();
+    await row.press("Enter");
+    const modal = page.locator("ion-modal.show-modal");
+    await expect(page.getByRole("dialog", { name: "Variance details" })).toBeVisible();
+    await expect(modal.getByTestId("variance-details")).toContainText(records[index].physicalInventoryId);
+    await expect(modal.getByTestId("variance-details")).toContainText(records[index].inventoryItemId);
+    await expect(modal.getByTestId("variance-comments")).toHaveText(records[index].comments?.trim() || "No comments recorded");
+    await modal.getByTestId("variance-detail-close").click();
+    await expect(modal).toBeHidden();
+  }
+});
+
+test("variances filter by a login chosen in the Company user search", async ({ page }) => {
+  await page.goto("/variances");
+  const rows = page.getByTestId("variance-list").locator("button.list-item");
+  const actors = rows.locator(".metadata p");
+  const known = actors.filter({ hasNotText: /^(Party ID |User not recorded$)/ }).first();
+  await expect(known).toBeVisible();
+  const login = (await known.innerText()).trim();
+  const lineId = await known.locator("xpath=ancestor::button").locator("ion-label").first().locator("p").innerText();
+  const filter = page.getByTestId("variance-user-login");
+  const modal = page.locator("ion-modal.show-modal");
+  await filter.click();
+  await expect(modal.getByRole("radio", { name: "All users" })).toBeVisible();
+  const input = modal.getByPlaceholder("Search users");
+  const partial = login.slice(0, Math.max(1, login.length - 2));
+  const search = page.waitForResponse(response => response.ok() && response.url().endsWith("/admin/search/query") &&
+    response.request().postDataJSON()?.filter?.includes("docType:EMPLOYEE") && response.request().postDataJSON()?.query?.includes(partial));
+  await input.fill(partial);
+  const query = (await search).request().postDataJSON();
+  expect(query.params.qf).toContain("username^50 firstName^30 lastName^30");
+  const request = page.waitForResponse(response => response.ok() && response.url().endsWith("/oms/dataDocumentView") &&
+    response.request().postDataJSON()?.customParametersMap?.changeByUserLoginId === login);
+  const option = modal.getByRole("radio").filter({ hasText: login });
+  await option.click();
+  await expect(option).toBeChecked();
+  await modal.getByRole("button", { name: "Apply" }).click();
+  await request;
+  await expect(filter).toContainText(login);
+  await expect(rows.filter({ hasText: lineId }).first()).toBeVisible();
+  await expect.poll(async () => [...new Set(await actors.allTextContents())]).toEqual([login]);
+
+  await filter.click();
+  await input.fill(`no-such-login-${Date.now()}`);
+  await expect(modal.getByText("No users found")).toBeVisible();
+  await modal.getByRole("button", { name: "Close" }).click();
+  await expect(filter).toContainText(login);
+  await filter.click();
+  await modal.getByRole("radio", { name: "All users" }).click();
+  await modal.getByRole("button", { name: "Apply" }).click();
+  await expect(filter).toContainText("All users");
+  await expect(rows.first()).toBeVisible();
+});
+
 test("variances sort the filtered results across pages", async ({ page }) => {
   const responseFor = (index: number) => page.waitForResponse(response => {
     if(!response.ok() || !response.url().endsWith("/oms/dataDocumentView")) {return false;}
