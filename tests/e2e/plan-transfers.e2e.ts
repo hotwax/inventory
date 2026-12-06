@@ -3,6 +3,7 @@ import { test } from "./fixtures";
 
 test("review suggested replenishments and prepare a draft", async ({ page }) => {
   test.setTimeout(180_000);
+  page.setDefaultTimeout(20_000);
   await page.goto("/transfers/plan");
   const current = page.locator(".ion-page:not(.ion-page-hidden)").last();
   const opportunity = current
@@ -21,12 +22,16 @@ test("review suggested replenishments and prepare a draft", async ({ page }) => 
   const reason = current.locator(".find-filters ion-select");
   await reason.click({ timeout: 12000 });
   await page.getByRole("radio", { name: "Below model stock", exact: true }).click();
+  await expect(page.locator("ion-popover")).toHaveCount(0);
   await expect(reason).toHaveJSProperty("value", "model");
-  for(const row of await current.getByTestId("plan-opportunity").all()) {
+  const matches = await current.getByTestId("plan-opportunity").all();
+  if(!matches.length) {await expect(current.getByText(/No model stock is set|No moves match/)).toBeVisible();}
+  for(const row of matches) {
     await expect(row).toContainText("SKUs below model stock");
   }
   await reason.click({ timeout: 12000 });
   await page.getByRole("radio", { name: "All opportunities", exact: true }).click();
+  await expect(page.locator("ion-popover")).toHaveCount(0);
   await opportunity.click({ timeout: 12000 });
   await expect(current.getByText("Stock across stores", { exact: true })).toBeVisible();
   await expect(current.getByText("Available stock by size", { exact: true })).toBeVisible();
