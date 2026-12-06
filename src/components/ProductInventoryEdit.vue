@@ -36,33 +36,29 @@
     <div class="form-fields ion-padding">
       <ion-input v-model="variance" fill="outline" label-placement="floating" type="number" min="0" inputmode="numeric" :label="translate('Variance')" />
       <div>
-        <table class="stock-preview" :aria-label="translate('Quantity on hand')">
-          <thead>
-            <tr>
-              <th v-if="bulk" scope="col">
-                {{ translate("Product") }}
-              </th>
-              <th scope="col">
-                {{ translate("Current on hand") }}
-              </th>
-              <th scope="col">
-                {{ translate("Projected on hand") }}
-              </th>
-            </tr>
-          </thead>
-          <tbody aria-live="polite">
-            <tr v-for="{ product, current, projected } in previewRows" :key="product.productId">
-              <th v-if="bulk" scope="row">
+        <ion-list class="ion-no-padding" :aria-label="translate('Quantity on hand')" aria-live="polite">
+          <ion-item-group v-for="{ product, current, projected } in previewRows" :key="product.productId">
+            <ion-item-divider v-if="bulk">
+              <ion-label class="ion-text-wrap">
                 {{ product.primaryId || product.productId }}
-                <ion-note v-if="product.secondaryId && product.secondaryId !== product.primaryId">
+                <p v-if="product.secondaryId && product.secondaryId !== product.primaryId">
                   {{ product.secondaryId }}
-                </ion-note>
-              </th>
-              <td>{{ current }}</td>
-              <td><strong>{{ projected }}</strong></td>
-            </tr>
-          </tbody>
-        </table>
+                </p>
+              </ion-label>
+            </ion-item-divider>
+            <ion-item lines="none">
+              <ion-label class="ion-text-wrap">
+                {{ current }}
+                <p>{{ translate("Current on hand") }}</p>
+              </ion-label>
+              <ion-icon :icon="arrowForwardOutline" aria-hidden="true" />
+              <ion-label class="ion-text-end ion-text-wrap">
+                {{ projected }}
+                <p>{{ translate("Projected on hand") }}</p>
+              </ion-label>
+            </ion-item>
+          </ion-item-group>
+        </ion-list>
         <ion-button v-if="selectedProducts.length > previewLimit" fill="clear" size="small" :aria-expanded="showAll" @click="showAll = !showAll">
           {{ showAll ? translate("Show fewer") : translate("Show all {count} products", { count: selectedProducts.length }) }}
         </ion-button>
@@ -89,8 +85,8 @@
 
 <script setup lang="ts">
 import { commonUtil, logger, translate } from "@common";
-import { IonButton, IonButtons, IonContent, IonFab, IonFabButton, IonHeader, IonIcon, IonInput, IonItem, IonList, IonNote, IonRadio, IonRadioGroup, IonSelect, IonSelectOption, IonTextarea, IonTitle, IonToolbar, modalController } from "@ionic/vue";
-import { closeOutline, saveOutline } from "ionicons/icons";
+import { IonButton, IonButtons, IonContent, IonFab, IonFabButton, IonHeader, IonIcon, IonInput, IonItem, IonItemDivider, IonItemGroup, IonLabel, IonList, IonRadio, IonRadioGroup, IonSelect, IonSelectOption, IonTextarea, IonTitle, IonToolbar, modalController } from "@ionic/vue";
+import { arrowForwardOutline, closeOutline, saveOutline } from "ionicons/icons";
 import { computed, ref } from "vue";
 import { useInventory } from "@/composables/useInventory";
 import { useVarianceReasons } from "@/composables/useVarianceReasons";
@@ -184,29 +180,5 @@ async function updateInventory() {
 .direction-options {
   display: grid;
   grid-template-columns: repeat(2, minmax(0, 1fr));
-}
-
-.stock-preview {
-  width: 100%;
-  border-collapse: collapse;
-  font-variant-numeric: tabular-nums;
-}
-
-.stock-preview :is(th, td) {
-  text-align: end;
-  padding: var(--spacer-xs);
-  overflow-wrap: anywhere;
-}
-
-.stock-preview :is(th, td):first-child {
-  text-align: start;
-}
-
-.stock-preview thead {
-  border-bottom: var(--border-medium);
-}
-
-.stock-preview ion-note {
-  display: block;
 }
 </style>

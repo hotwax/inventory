@@ -274,10 +274,10 @@ test("bulk adjustments preview each balance and send the signed change and optio
   await expect(comment).toHaveValue("");
   await expect(comment).toHaveAttribute("maxlength", "255");
   await expect(modal.getByText("Applies to every selected product.")).toBeVisible();
-  const preview = modal.getByRole("table", { name: "Quantity on hand" });
-  await expect(preview.locator("tbody tr")).toHaveCount(3);
+  const preview = modal.getByRole("list", { name: "Quantity on hand" });
+  await expect(preview.locator("ion-item-group")).toHaveCount(3);
   await modal.getByRole("button", { name: "Show all 4 products" }).click();
-  await expect(preview.locator("tbody tr")).toHaveCount(4);
+  await expect(preview.locator("ion-item-group")).toHaveCount(4);
   await expect(modal.getByRole("radio", { name: "Add", exact: true })).toBeChecked();
   await modal.locator("ion-select").click();
   await page.locator("ion-popover").getByRole("radio").first().click();
@@ -287,9 +287,10 @@ test("bulk adjustments preview each balance and send the signed change and optio
     const delta = index === 1 ? -1 : 1;
     await modal.getByRole("radio", { name: delta < 0 ? "Remove" : "Add", exact: true }).click();
     for(const [i, { label, qoh }] of balances.entries()) {
-      const line = preview.locator("tbody tr").nth(i);
-      await expect(line.getByRole("rowheader")).toContainText(label);
-      await expect(line.getByRole("cell")).toHaveText(qoh === "-" ? ["Not available", "Not available"] : [format(Number(qoh)), format(Number(qoh) + delta)]);
+      const line = preview.locator("ion-item-group").nth(i);
+      await expect(line.locator("ion-item-divider")).toContainText(label);
+      const [current, projected] = qoh === "-" ? ["Not available", "Not available"] : [format(Number(qoh)), format(Number(qoh) + delta)];
+      await expect(line.locator("ion-item ion-label")).toHaveText([`${current} Current on hand`, `${projected} Projected on hand`]);
     }
     await comment.fill(note);
     const submission = page.waitForRequest(endpoint);

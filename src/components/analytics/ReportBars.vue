@@ -15,7 +15,7 @@
         </p>
         <dl v-if="row.metrics?.length" class="metrics" :class="{ paired: diverging }">
           <div v-for="metric in row.metrics" :key="metric.label">
-            <dt>{{ metric.label }}</dt><dd>{{ metric.value }}</dd>
+            <dt><ion-note>{{ metric.label }}</ion-note></dt><dd>{{ metric.value }}</dd>
           </div>
         </dl>
         <svg v-if="row.bars.length" viewBox="0 0 100 8" preserveAspectRatio="none" aria-hidden="true">
@@ -35,7 +35,7 @@
   </ion-list>
 </template>
 <script setup lang="ts">
-import { IonItem, IonLabel, IonList } from "@ionic/vue";
+import { IonItem, IonLabel, IonList, IonNote } from "@ionic/vue";
 import { computed } from "vue";
 
 export interface ChartRow {
@@ -69,8 +69,7 @@ function positions(row: ChartRow) {
 <style scoped>
 .metrics { display: grid; grid-template-columns: repeat(auto-fit, minmax(5rem, 1fr)); gap: var(--spacer-xs); margin: var(--spacer-xs) 0; }
 .metrics.paired { grid-template-columns: repeat(2, minmax(0, 1fr)); }
-.metrics dt { color: var(--ion-color-medium); font-size: smaller; }
-.metrics dd { margin: 0; font-variant-numeric: tabular-nums; font-weight: 500; }
+.metrics dd { margin: 0; }
 svg {
   display: block;
   width: 100%;

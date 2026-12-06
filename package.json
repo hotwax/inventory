@@ -13,7 +13,7 @@
     "test:unit": "vitest run --no-cache",
     "test:watch": "vitest",
     "typecheck": "vue-tsc -p tsconfig.json --noEmit",
-    "lint": "eslint src tests *.ts eslint.config.js --max-warnings=0"
+    "lint": "node ../../scripts/lint/check-typography.mjs && eslint src tests *.ts eslint.config.js --max-warnings=0"
   },
   "dependencies": {
     "@capacitor/android": "catalog:",

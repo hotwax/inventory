@@ -238,5 +238,4 @@ function varianceLink(productId: string, facilityId: string) {
 <style scoped>
 table { width: 100%; border-collapse: collapse; }
 th, td { padding: var(--spacer-xs); text-align: start; overflow-wrap: anywhere; border-bottom: 1px solid var(--ion-color-step-150, var(--ion-color-light)); }
-tbody th { font-weight: normal; }
 </style>
