@@ -156,8 +156,8 @@ const search = defineModel<string>("search", { required: true });
 const filters = computed(() => userProfile.uiFilters.reviewDetail);
 const sortOptions = [
   { label: "Alphabetic", value: "alphabetic" },
-  { label: "Variance (Low → High)", value: "variance-asc" },
-  { label: "Variance (High → Low)", value: "variance-desc" },
+  { label: "Variance (lowest first)", value: "variance-asc" },
+  { label: "Variance (highest first)", value: "variance-desc" },
 ];
 const statusOptions = computed(() => [
   ...(props.queue === "pendingReview" ? [{ label: "Open", value: "open" }] : []),

@@ -40,6 +40,7 @@
               {{ t("Retry") }}
             </ion-button>
           </ion-item>
+          <ion-progress-bar v-else type="indeterminate" :aria-label="t('Loading transfer network')" />
         </template>
         <template v-else>
           <ion-card v-if="!selected">
@@ -55,6 +56,9 @@
               <ion-searchbar v-model="query" :placeholder="t('Search styles')" />
               <div class="find-filters">
                 <FacilityFilterItem v-model:facility-id="facility" :facilities="result.stores" :label="t('Destination store')" />
+                <ion-checkbox v-model="onlyMoves" justify="start" label-placement="end">
+                  {{ t("Only show suggested moves") }}
+                </ion-checkbox>
               </div>
             </ion-card-content>
           </ion-card>
@@ -82,7 +86,7 @@
                 </ion-badge>
               </ion-item>
               <ion-item v-if="!rows.length">
-                <ion-label>{{ t("No selling styles match these filters.") }}</ion-label>
+                <ion-label>{{ onlyMoves ? t("No suggested moves match. Turn off the suggested moves filter to see all selling styles.") : t("No selling styles match these filters.") }}</ion-label>
               </ion-item>
             </ion-list>
             <ion-infinite-scroll :disabled="limit >= rows.length" @ion-infinite="more">
@@ -109,18 +113,11 @@
                 <ion-item v-for="m in selected.pos.moves" :key="m.productId">
                   <ion-label class="ion-text-wrap">
                     <h2>{{ t("Size {size}", { size: m.size }) }} ({{ m.sku }})</h2>
-                    <p>{{ name(m.from) }} → {{ name(m.to) }}</p>
-                    <p>
-                      {{
-                        t("Move {qty}. Source available {from} → {after}. Destination {to} → {next}.", {
-                          qty: m.quantity,
-                          from: m.sourceAtp,
-                          after: m.sourceAtp - m.quantity,
-                          to: m.destinationAtp,
-                          next: m.destinationAtp + m.quantity,
-                        })
-                      }}
-                    </p>
+                    <p>{{ t("From {origin} to {destination}", { origin: name(m.from), destination: name(m.to) }) }}</p>
+                    <p>{{ t("Units sold at the destination in the last four weeks") }} {{ m.sold }}</p>
+                    <p>{{ t("Suggested quantity") }} {{ m.quantity }}</p>
+                    <p>{{ t("Source stock would change from {current} to {projected}", { current: m.sourceAtp, projected: m.sourceAtp - m.quantity }) }}</p>
+                    <p>{{ t("Destination stock would change from {current} to {projected}", { current: m.destinationAtp, projected: m.destinationAtp + m.quantity }) }}</p>
                     <ion-button v-if="canCreate" :disabled="preparing" fill="outline" @click="draft(m)">
                       {{ t("Draft transfer order") }}
                     </ion-button>
@@ -150,18 +147,6 @@
               </ion-item>
             </ion-card>
             <SizeRun :positions="selected.style.positions" />
-            <TransferNetworkMap
-              v-if="network"
-              :nodes="network.nodes"
-              :lanes="network.lanes"
-              :stock="new Map(selected.style.positions.map((p) => [p.store.facilityId, p.atp]))"
-              :style-name="selected.style.name"
-            />
-            <ion-item v-else-if="mapFailed">
-              <ion-label>{{ t("The transfer network could not be loaded.") }}</ion-label><ion-button slot="end" @click="loadNetwork">
-                {{ t("Retry") }}
-              </ion-button>
-            </ion-item>
           </template>
         </template>
         <ion-accordion-group>
@@ -212,6 +197,7 @@ import {
   IonCardHeader,
   IonCardSubtitle,
   IonCardTitle,
+  IonCheckbox,
   IonContent,
   IonHeader,
   IonIcon,
@@ -245,14 +231,15 @@ import { useUserStore } from "@/store/user";
 import { type Move, type Position, type Style } from "@/utils/transferPlanning";
 
 const { result, failed, loading, load, prepareDraft } = useTransferPlanning();
-const { result: network, failed: mapFailed, load: loadNetwork } = useTransferNetwork();
+const tab = ref("opportunities");
+const { result: network, failed: mapFailed, load: loadNetwork } = useTransferNetwork(() => tab.value === "network");
 const refresh = () => Promise.all([load(), loadNetwork()]);
 const facility = ref(""),
   query = ref(""),
+  onlyMoves = ref(true),
   sort = ref("moves"),
   limit = ref(35),
   preparing = ref(false);
-const tab = ref("opportunities");
 const sortChoices = [
   { value: "moves", label: "Suggested moves first" },
   { value: "weeks", label: "Lowest weeks of supply" },
@@ -301,10 +288,10 @@ const rows = computed(() => {
 
   return matches
     .flatMap((style) =>
-      style.positions.filter((p) => p.sold > 0 && (!facility.value || p.store.facilityId === facility.value)).map((pos) => ({ style, pos })))
+      style.positions.filter((p) => p.sold > 0 && (!onlyMoves.value || p.moves.length > 0) && (!facility.value || p.store.facilityId === facility.value)).map((pos) => ({ style, pos })))
     .sort((a, b) => rank(b.pos) - rank(a.pos) || b.pos.sold - a.pos.sold || a.style.name.localeCompare(b.style.name));
 });
-watch([query, facility, sort], () => {
+watch([query, facility, onlyMoves, sort], () => {
   limit.value = 35;
 });
 function more(e: InfiniteScrollCustomEvent) {

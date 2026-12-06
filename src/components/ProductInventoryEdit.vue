@@ -51,7 +51,6 @@
                 {{ current }}
                 <p>{{ translate("Current on hand") }}</p>
               </ion-label>
-              <ion-icon :icon="arrowForwardOutline" aria-hidden="true" />
               <ion-label class="ion-text-end ion-text-wrap">
                 {{ projected }}
                 <p>{{ translate("Projected on hand") }}</p>
@@ -86,7 +85,7 @@
 <script setup lang="ts">
 import { commonUtil, logger, translate } from "@common";
 import { IonButton, IonButtons, IonContent, IonFab, IonFabButton, IonHeader, IonIcon, IonInput, IonItem, IonItemDivider, IonItemGroup, IonLabel, IonList, IonRadio, IonRadioGroup, IonSelect, IonSelectOption, IonTextarea, IonTitle, IonToolbar, modalController } from "@ionic/vue";
-import { arrowForwardOutline, closeOutline, saveOutline } from "ionicons/icons";
+import { closeOutline, saveOutline } from "ionicons/icons";
 import { computed, ref } from "vue";
 import { useInventory } from "@/composables/useInventory";
 import { useVarianceReasons } from "@/composables/useVarianceReasons";

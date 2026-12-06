@@ -7,11 +7,14 @@
       <p>{{ t("{connected} of {total} stores exchanged {units} units.", networkSummary) }}</p>
       {{
         t(
-          "Larger circles mean more available stock. Thicker lines mean more units shipped in both directions between stores across all products in the last four complete weeks. Zoom in to separate nearby stores."
+          "Larger circles mean more available stock. Thicker lines mean more units shipped in both directions between stores across all products in the last four complete weeks. Drag or scroll to pan. Pinch or hold Ctrl and scroll to zoom."
         )
       }}
+      <ion-button fill="clear" size="small" @click="showAllStores">
+        {{ t("Fit all stores") }}
+      </ion-button>
     </ion-card-content>
-    <div ref="host" class="network-map" role="region" :aria-label="t('Store transfer map')" />
+    <div ref="host" class="network-map" role="region" :aria-label="t('Store transfer map')" @wheel.capture="panOnScroll" />
     <ion-item>
       <ion-select v-model="focus" :label="t('Inspect store')" interface="popover">
         <ion-select-option value="">
@@ -38,7 +41,7 @@
       </ion-list-header>
       <ion-item v-for="l in visibleLanes" :key="l.from + '/' + l.to">
         <ion-label class="ion-text-wrap">
-          {{ names.get(l.from) }} → {{ names.get(l.to) }}
+          {{ t("From {origin} to {destination}", { origin: names.get(l.from), destination: names.get(l.to) }) }}
         </ion-label><ion-note slot="end">
           {{ l.units === 1 ? t("1 unit") : t("{count} units", { count: l.units }) }}
         </ion-note>
@@ -52,6 +55,7 @@
 <script setup lang="ts">
 import { translate as t } from "@common";
 import {
+  IonButton,
   IonCard,
   IonCardContent,
   IonCardHeader,
@@ -85,19 +89,27 @@ const networkSummary = computed(() => ({
 }));
 const partners = computed(() => new Set(visibleLanes.value.map((l) => (l.from === focus.value ? l.to : l.from))).size);
 let map: L.Map | undefined, layer: L.LayerGroup | undefined, observer: ResizeObserver | undefined;
-function frame() {
+function showAllStores() {
+  focus.value = "";
   if(!map) {
-    return;
-  }
-  if(selected.value?.coordinates) {
-    map.setView(selected.value.coordinates, 13);
-
     return;
   }
   const points = props.nodes.flatMap((n) => (n.coordinates ? [n.coordinates] : []));
   if(points.length) {
     map.fitBounds(L.latLngBounds(points).pad(0.2), { maxZoom: 11 });
+  } else {
+    map.setView([38, -97], 4);
   }
+}
+// Browser trackpad pinches arrive as Ctrl+wheel. Leave these to Leaflet's pointer-anchored zoom.
+function panOnScroll(event: WheelEvent) {
+  if(!map || event.ctrlKey || event.metaKey) {
+    return;
+  }
+  event.preventDefault();
+  event.stopImmediatePropagation();
+  const pixels = event.deltaMode === WheelEvent.DOM_DELTA_LINE ? 16 : event.deltaMode === WheelEvent.DOM_DELTA_PAGE ? map.getSize().y : 1;
+  map.panBy([event.deltaX * pixels, event.deltaY * pixels], { animate: false });
 }
 function draw() {
   if(!layer) {
@@ -121,7 +133,7 @@ function draw() {
       continue;
     }
     const text = document.createElement("span");
-    text.textContent = t("{first} ↔ {second}: {count} units", { first: names.value.get(l.from), second: names.value.get(l.to), count: l.units });
+    text.textContent = t("{count} units between {first} and {second}", { first: names.value.get(l.from), second: names.value.get(l.to), count: l.units });
     L.polyline([from, to], { color: "#4875ac", weight: 1 + 7 * Math.sqrt(l.units / max), opacity: 0.65 })
       .bindTooltip(text)
       .addTo(layer);
@@ -147,28 +159,43 @@ function draw() {
     });
   }
 }
-onMounted(() => {
-  if(!host.value) {
-    return;
-  }
-  map = L.map(host.value, { zoomSnap: 0.25, minZoom: 2, maxZoom: 17, scrollWheelZoom: false, attributionControl: false }).setView([38, -97], 4);
+function initialize(container: HTMLElement) {
+  map = L.map(container, {
+    minZoom: 2, maxZoom: 17, zoomSnap: 0, zoomAnimation: false, wheelDebounceTime: 16,
+    trackResize: false, attributionControl: false,
+  });
+  showAllStores();
+  L.control.scale({ metric: false }).addTo(map);
   L.geoJSON(states as Parameters<typeof L.geoJSON>[0], {
     interactive: false,
     style: { color: "#8995a0", weight: 1, fillColor: "#e5e9ed", fillOpacity: 1 },
   }).addTo(map);
   layer = L.layerGroup().addTo(map);
   draw();
-  frame();
+}
+onMounted(() => {
+  const container = host.value;
+  if(!container) {
+    return;
+  }
   observer = new ResizeObserver(() => {
-    if(host.value?.clientWidth && host.value.clientHeight) {
-      map?.invalidateSize();
-      frame();
+    if(!container.clientWidth || !container.clientHeight) {
+      return;
+    }
+    if(map) {
+      map.invalidateSize();
+    } else {
+      initialize(container);
     }
   });
-  observer.observe(host.value);
+  observer.observe(container);
 });
 watch([() => props.stock, visibleLanes, () => props.nodes], draw);
-watch(focus, frame);
+watch(selected, (store) => {
+  if(store?.coordinates && map && !map.getBounds().contains(store.coordinates)) {
+    map.panTo(store.coordinates);
+  }
+});
 onBeforeUnmount(() => {
   observer?.disconnect();
   map?.remove();

@@ -149,7 +149,7 @@
             <ion-accordion v-for="lane in affectedLanes" :key="lane.key" :value="lane.key">
               <ion-item slot="header" color="light" data-testid="receiving-route">
                 <ion-label class="ion-text-wrap">
-                  {{ name(lane.origin) }} → {{ name(lane.dest) }}
+                  {{ t("From {origin} to {destination}", { origin: name(lane.origin), destination: name(lane.dest) }) }}
                   <p>{{ t("{affected} of {total} finalized lines affected ({rate}%)", { affected: lane.affected, total: lane.finalized, rate: (100 * lane.affected / lane.finalized).toFixed(1) }) }}</p>
                 </ion-label>
               </ion-item>
@@ -194,7 +194,7 @@
             <ion-item v-for="e in openIssues" :key="JSON.stringify([e.line.orderId, e.line.orderItemSeqId, e.line.shipmentId, e.line.shipmentItemSeqId])" button detail @click="openOrder(e.line.orderId)">
               <ion-label class="ion-text-wrap">
                 {{ e.line.orderName || e.line.orderId }}<p>{{ t("Product ID") }} {{ e.line.productId }}</p>
-                <p>{{ name(e.line.originFacilityId || "") }} → {{ name(e.line.destinationFacilityId || "") }}</p><p v-for="issue in issues(e)" :key="issue.label">
+                <p>{{ t("From {origin} to {destination}", { origin: name(e.line.originFacilityId || ""), destination: name(e.line.destinationFacilityId || "") }) }}</p><p v-for="issue in issues(e)" :key="issue.label">
                   {{ issue.label }} {{ issue.value }}
                 </p>
               </ion-label>

@@ -24,14 +24,17 @@ export interface Lane {
   to: string;
   units: number;
 }
-export function useTransferNetwork() {
+export function useTransferNetwork(isVisible: () => boolean) {
   const { allRows, batches } = useDataDocument();
   const { readRetailStores } = useInventoryFacilities();
   const user = useUserStore();
 
   return useReportData(
-    () => user.current.userTimeZone,
+    () => [user.current.userTimeZone, isVisible()],
     async (signal) => {
+      if(!isVisible()) {
+        return;
+      }
       const end = DateTime.now()
         .setZone(user.current.userTimeZone || "local")
         .startOf("day");

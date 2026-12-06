@@ -56,7 +56,7 @@
       <ion-list class="find-results transfer-results">
         <FindResultsHeader v-if="transfers.length" :selectable="false" :count-label="translate('{count} inventory transfers loaded', { count: transfers.length })" />
         <div v-if="!transferStore.isFetching && !transfers.length" class="empty-state">
-          <ion-icon :icon="swapHorizontalOutline" color="medium" size="large" /><h1>{{ translate('No inventory transfers found') }}</h1>
+          <h1>{{ translate('No inventory transfers found') }}</h1>
         </div>
         <template v-else>
           <div v-for="transfer in transfers" :key="transfer.inventoryTransferId" class="list-item inventory-transfer">
@@ -122,7 +122,7 @@ import {
   IonMenuButton, IonNote, IonPage, IonProgressBar, IonSelect, IonSelectOption, IonTitle, IonToolbar,
   alertController, modalController, onIonViewWillEnter,
 } from "@ionic/vue";
-import { addOutline, swapHorizontalOutline } from "ionicons/icons";
+import { addOutline } from "ionicons/icons";
 import { DateTime } from "luxon";
 import { computed } from "vue";
 import Actions from "@/authorization/actions";

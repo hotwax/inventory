@@ -1,7 +1,7 @@
 import { expect } from "@playwright/test";
 import { test } from "./fixtures";
 
-test("review live stock, inspect transfer routes and prepare a draft", async ({ page }) => {
+test("review suggested replenishments and prepare a draft", async ({ page }) => {
   test.setTimeout(180_000);
   await page.goto("/transfers/plan");
   const current = page.locator(".ion-page:not(.ion-page-hidden)").last();
@@ -11,11 +11,13 @@ test("review live stock, inspect transfer routes and prepare a draft", async ({ 
     .first();
   await expect(opportunity).toBeVisible({ timeout: 120_000 });
   await expect(page.getByRole("img", { name: /Sell-through by weeks/ })).toBeVisible();
-  await page.locator("ion-segment-button").filter({ hasText: "Store map" }).click();
-  const overview = page.getByRole("region", { name: "Store transfer map" });
-  await expect(overview).toBeVisible();
-  await expect(overview.locator(".leaflet-overlay-pane path.leaflet-interactive").first()).toBeAttached();
-  await page.locator("ion-segment-button").filter({ hasText: "Opportunities" }).click();
+  const filter = current.getByRole("checkbox", { name: "Only show suggested moves" });
+  await expect(filter).toBeChecked();
+  const count = current.getByText(/\d+ style and store combinations/);
+  const suggested = Number.parseInt(await count.innerText());
+  await filter.click();
+  await expect.poll(async () => Number.parseInt(await count.innerText())).toBeGreaterThan(suggested);
+  await filter.click();
   await opportunity.click();
   await expect(current.getByText("Stock across stores", { exact: true })).toBeVisible();
   await expect(current.getByText("Available stock by size", { exact: true })).toBeVisible();
@@ -25,10 +27,8 @@ test("review live stock, inspect transfer routes and prepare a draft", async ({ 
     return scroller.scrollWidth - scroller.clientWidth;
   });
   expect(width).toBeLessThanOrEqual(1);
-  const map = current.getByRole("region", { name: "Store transfer map" });
-  await expect(map).toBeVisible();
-  await map.getByRole("button", { name: "Zoom in" }).click();
-  await expect(current.getByText("Shipped routes", { exact: true })).toBeVisible();
+  await expect(current.getByRole("region", { name: "Store transfer map" })).toHaveCount(0);
+  await expect(current.getByText(/Units sold at the destination in the last four weeks/).first()).toBeVisible();
   const action = current.getByRole("button", { name: "Draft transfer order" }).first();
   await action.click();
   await expect(page).toHaveURL(/\/transfers\/plan\/draft$/, { timeout: 20000 });
