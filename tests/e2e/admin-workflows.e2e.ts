@@ -233,6 +233,8 @@ test("variance find and adjustment show only the cached, configured reasons", as
   const modal = page.locator("ion-modal.show-modal");
   await expect(modal).toBeVisible();
   await expect.poll(() => optionIds(modal)).toEqual(expected);
+  await expect(modal.getByRole("textbox", { name: "Comment (optional)" })).toHaveValue("");
+  await expect(modal.getByText("Applies to every selected product.")).toHaveCount(0);
   if(!expected.length) {await expect(modal.getByRole("status")).toContainText("No inventory variance reasons");}
   const save = modal.getByRole("button", { name: "Save" });
   await expect(save).toBeDisabled();
@@ -244,6 +246,36 @@ test("variance find and adjustment show only the cached, configured reasons", as
     await expect(save).toBeEnabled();
   }
   await modal.getByRole("button", { name: "Close" }).click();
+});
+
+test("bulk adjustments send one optional comment per selected product", async ({ page, isMobile }) => {
+  // Inspect what the form submits without changing the connected OMS's inventory.
+  const endpoint = "**/inventory-cycle-count/recordVariance";
+  await page.route(endpoint, route => route.abort());
+  await page.goto("/inventory");
+  await page.getByTestId("inventory-list-header").getByRole("button", { name: "Select", exact: true }).click();
+  const rows = page.getByTestId("inventory-product-primary-id");
+  await rows.nth(0).click();
+  await rows.nth(1).click();
+  if(isMobile) {await page.getByRole("button", { name: "More actions" }).click();}
+  await page.getByRole("button", { name: "Adjust inventory", exact: true }).click();
+  const modal = page.locator("ion-modal.show-modal");
+  const comment = modal.getByRole("textbox", { name: "Comment (optional)" });
+  await expect(comment).toHaveValue("");
+  await expect(comment).toHaveAttribute("maxlength", "255");
+  await expect(modal.getByText("Applies to every selected product.")).toBeVisible();
+  await modal.locator("ion-select").click();
+  await page.getByRole("radio").first().click();
+  await modal.getByRole("spinbutton").fill("1");
+  for(const note of ["", "Shelf recount\nConfirmed by receiving", "   "]) {
+    await comment.fill(note);
+    const submission = page.waitForRequest(endpoint);
+    await modal.getByRole("button", { name: "Save", exact: true }).click();
+    const { varianceList } = (await submission).postDataJSON();
+    expect(varianceList).toHaveLength(2);
+    expect(new Set(varianceList.map((row: { productId: string }) => row.productId)).size).toBe(2);
+    for(const row of varianceList) {expect(row.comments).toBe(note.trim() || undefined);}
+  }
 });
 
 test("variances combine the selected SKU, facility, reason and date range", async ({ page }) => {

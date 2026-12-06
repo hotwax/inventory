@@ -36,6 +36,18 @@
       <ion-input v-model="variance" type="number" min="0" inputmode="numeric" placeholder="Enter variance" :label="'Variance'" />
     </ion-item>
 
+    <ion-item>
+      <ion-textarea
+        v-model="comment"
+        :label="translate('Comment (optional)')"
+        label-placement="stacked"
+        :helper-text="selectedProducts.length > 1 ? translate('Applies to every selected product.') : undefined"
+        :maxlength="255"
+        :counter="true"
+        :rows="3"
+      />
+    </ion-item>
+
     <ion-fab slot="fixed" vertical="bottom" horizontal="end">
       <ion-fab-button :disabled="saving || !validReason || !(Number(variance) > 0)" :aria-label="translate('Save')" @click="updateInventory()">
         <ion-icon :icon="saveOutline" />
@@ -46,7 +58,7 @@
 
 <script setup lang="ts">
 import { commonUtil, logger, translate } from "@common";
-import { IonButton, IonButtons, IonContent, IonFab, IonFabButton, IonHeader, IonIcon, IonInput, IonSegment, IonSegmentButton, IonSelect, IonSelectOption, IonTitle, IonToolbar, modalController } from "@ionic/vue";
+import { IonButton, IonButtons, IonContent, IonFab, IonFabButton, IonHeader, IonIcon, IonInput, IonSegment, IonSegmentButton, IonSelect, IonSelectOption, IonTextarea, IonTitle, IonToolbar, modalController } from "@ionic/vue";
 import { closeOutline, saveOutline } from "ionicons/icons";
 import { computed, ref } from "vue";
 import { useInventory } from "@/composables/useInventory";
@@ -59,6 +71,7 @@ const { reasons, reasonMessage } = useVarianceReasons();
 const props = defineProps<{ selectedProducts: Record<string, any>[]; selectedFacility: string; currentConfig?: Record<string, any> }>()
 
 const variance = ref<number | string>(0);
+const comment = ref("");
 const saving = ref(false);
 const varianceAction = ref("ADD")
 const selectedVarianceReason = ref("")
@@ -78,6 +91,7 @@ async function updateInventory() {
   saving.value = true;
   try {
     const reasonEnumId = selectedVarianceReason.value;
+    const comments = comment.value.trim() || undefined;
     const varianceList = props.selectedProducts
       .map((item: any) => {
         return {
@@ -86,7 +100,7 @@ async function updateInventory() {
           facilityId: props.selectedFacility,
           reasonEnumId,
           quantity: Number(variance.value) * (varianceAction.value === "REMOVE" ? -1 : 1),
-          comments: "Variance Logged from Inventory App inventory screen"
+          comments
         };
       });
 
