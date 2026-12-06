@@ -91,6 +91,54 @@ test("variances can be found by physical inventory ID", async ({ page }) => {
   expect(await references.allTextContents()).toEqual(Array(await references.count()).fill(reference));
 });
 
+test("variances sort the filtered results across pages", async ({ page }) => {
+  const responseFor = (index: number) => page.waitForResponse(response => {
+    if(!response.ok() || !response.url().endsWith("/oms/dataDocumentView")) {return false;}
+    const body = response.request().postDataJSON();
+
+    return body.dataDocumentId === "InvReportRecordedVariances" && body.pageIndex === index;
+  });
+  const initial = responseFor(0);
+  await page.goto("/variances");
+  await initial;
+  const filter = page.getByTestId("variance-from").locator("input");
+  const filtered = responseFor(0);
+  await filter.fill("2000-01-01");
+  await filter.blur();
+  await filtered;
+  const sort = page.getByTestId("variance-sort");
+  const rows = page.getByTestId("variance-list").locator(".list-item");
+  for(const [label, field, direction] of [
+    ["Largest decrease first", "quantityOnHandVar", 1],
+    ["Largest increase first", "quantityOnHandVar", -1],
+    ["Oldest first", "createdStamp", 1],
+    ["Newest first", "createdStamp", -1],
+  ] as const) {
+    await sort.click();
+    const next = responseFor(0);
+    await page.getByRole("radio", { name: label, exact: true }).click();
+    const response = await next;
+    const params = response.request().postDataJSON().customParametersMap;
+    expect(params.createdStamp_from).toBe("2000-01-01");
+    expect(params.orderByField.split(",")[0]).toBe((direction < 0 ? "-" : "") + field);
+    const records = (await response.json()).entityValueList;
+    expect(records.length).toBeGreaterThan(1);
+    await expect(rows).toHaveCount(records.length);
+    if(label === "Largest decrease first") {
+      const more = responseFor(1);
+      await rows.last().scrollIntoViewIfNeeded();
+      const following = await more;
+      expect(following.request().postDataJSON().customParametersMap).toEqual(params);
+      const secondPage = (await following.json()).entityValueList;
+      expect(secondPage.length).toBeGreaterThan(0);
+      records.push(...secondPage);
+    }
+    const values = records.map((record: Record<string, number>) => record[field]);
+    expect(values).toEqual([...values].sort((a, b) => direction * (a - b)));
+    await expect(rows.locator("ion-label:first-child p")).toHaveText(records.map((row: { physicalInventoryId: string }) => row.physicalInventoryId));
+  }
+});
+
 test("variances combine the selected SKU, facility, reason and date range", async ({ page }) => {
   const firstPage = page.waitForResponse(response => response.ok() && response.url().endsWith("/oms/dataDocumentView") &&
     response.request().postDataJSON()?.dataDocumentId === "InvReportRecordedVariances");

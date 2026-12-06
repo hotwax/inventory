@@ -16,6 +16,13 @@ interface Variance {
   createdStamp?: number;
 }
 
+const sortOptions = {
+  newest: { label: "Newest first", order: "-createdStamp" },
+  oldest: { label: "Oldest first", order: "createdStamp" },
+  decreases: { label: "Largest decrease first", order: "quantityOnHandVar,-createdStamp" },
+  increases: { label: "Largest increase first", order: "-quantityOnHandVar,-createdStamp" },
+} as const;
+
 function initialFilters() {
   return { physicalInventoryId: "", productId: "", facilityId: "", reasonEnumId: "", createdStamp_from: "", createdStamp_thru: "" };
 }
@@ -23,6 +30,7 @@ function initialFilters() {
 export function useVarianceFind() {
   const { fetchInventoryReportRows } = useInventoryReports();
   const filters = ref(initialFilters());
+  const sort = ref<keyof typeof sortOptions>("newest");
   const rows = ref<Variance[]>([]);
   const loading = ref(false);
   const failure = ref<"missing" | "request" | null>(null);
@@ -86,7 +94,7 @@ export function useVarianceFind() {
       const params = Object.fromEntries(Object.entries(filters.value).filter(([, value]) => value));
       const result: Variance[] = await fetchInventoryReportRows({
         dataDocumentId: "InvReportRecordedVariances", pageIndex: nextPage, pageSize,
-        customParametersMap: { ...params, orderByField: "-createdStamp,physicalInventoryId,inventoryItemId" }
+        customParametersMap: { ...params, orderByField: `${sortOptions[sort.value].order},physicalInventoryId,inventoryItemId` }
       });
       if(generation !== request) {return;}
       rows.value = append ? [...rows.value, ...result] : result;
@@ -112,11 +120,18 @@ export function useVarianceFind() {
     return load();
   }
 
+  function setSort(value: keyof typeof sortOptions) {
+    if(value === sort.value) {return;}
+    sort.value = value;
+
+    return load();
+  }
+
   function clear() {
     filters.value = initialFilters();
 
     return load();
   }
 
-  return { rows, filters, failure, loading, hasMore, invalidDates, load, setFilter, clear, recordedBy, retry: () => load(retryAppend, true) };
+  return { rows, filters, sort, sortOptions, setSort, failure, loading, hasMore, invalidDates, load, setFilter, clear, recordedBy, retry: () => load(retryAppend, true) };
 }

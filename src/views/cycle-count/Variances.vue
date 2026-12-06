@@ -58,7 +58,20 @@
         {{ translate("On this OMS, use the physical inventory ID to find older variances that used a legacy reason code.") }}
       </p>
       <ion-progress-bar v-if="loading" type="indeterminate" data-testid="variance-loading" />
-      <ion-list v-if="rows.length" class="find-results variance-results" data-testid="variance-list">
+      <ion-list class="find-results variance-results" data-testid="variance-list">
+        <ion-list-header class="ion-padding-end">
+          <ion-select
+            :value="sort"
+            :label="translate('Sort by')"
+            interface="popover"
+            data-testid="variance-sort"
+            @ion-change="setSort($event.detail.value)"
+          >
+            <ion-select-option v-for="(option, key) in sortOptions" :key="key" :value="key">
+              {{ translate(option.label) }}
+            </ion-select-option>
+          </ion-select>
+        </ion-list-header>
         <div v-for="row in rows" :key="row.physicalInventoryId + '/' + row.inventoryItemId" class="list-item">
           <ion-label>
             {{ row.sku || row.productId || row.inventoryItemId }}
@@ -95,7 +108,7 @@
 import { commonUtil, logger, translate } from "@common";
 import { useSeedData } from "@common/db";
 import type { InfiniteScrollCustomEvent } from "@ionic/vue";
-import { IonButton, IonContent, IonHeader, IonInfiniteScroll, IonInfiniteScrollContent, IonInput, IonLabel, IonList, IonMenuButton, IonPage, IonProgressBar, IonSelect, IonSelectOption, IonTitle, IonToolbar, onIonViewWillEnter } from "@ionic/vue";
+import { IonButton, IonContent, IonHeader, IonInfiniteScroll, IonInfiniteScrollContent, IonInput, IonLabel, IonList, IonListHeader, IonMenuButton, IonPage, IonProgressBar, IonSelect, IonSelectOption, IonTitle, IonToolbar, onIonViewWillEnter } from "@ionic/vue";
 import { computed, ref } from "vue";
 import FacilityFilterItem from "@/components/FacilityFilterItem.vue";
 import FindFilterCard from "@/components/FindFilterCard.vue";
@@ -104,7 +117,7 @@ import { useInventory } from "@/composables/useInventory";
 import { useInventoryFacilities } from "@/composables/useInventoryFacilities";
 import { useVarianceFind } from "@/composables/useVarianceFind";
 
-const { rows, filters, failure, loading, hasMore, invalidDates, load, setFilter, clear, recordedBy, retry } = useVarianceFind();
+const { rows, filters, sort, sortOptions, setSort, failure, loading, hasMore, invalidDates, load, setFilter, clear, recordedBy, retry } = useVarianceFind();
 const { facilities } = useInventoryFacilities();
 const seed = useSeedData();
 const { fetchInventoryReasonEnums } = useInventory();
