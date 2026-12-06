@@ -1,3 +1,5 @@
+import { type PlanningSupply, key, replenishmentNeed } from "./planningSupply";
+
 export interface Variant {
   styleId: string;
   styleName: string;
@@ -49,6 +51,14 @@ export interface Move {
   sourceAtp: number;
   destinationAtp: number;
   reserve: number;
+  belowModel: boolean;
+  brokenSize: boolean;
+  model: number;
+  sourceModel: number;
+  qoh: number;
+  inbound: number;
+  expectedReturns: number;
+  hasDraft: boolean;
 }
 export interface Position {
   store: Store;
@@ -58,6 +68,8 @@ export interface Position {
   sellThrough: number | null;
   broken: string[];
   sellingSizes: number;
+  shortages: { productId: string; sku: string; gap: number; inbound: number; expected: number }[];
+  expectedReturns: number;
   bySize: Record<string, number | null>;
   moves: Move[];
 }
@@ -66,7 +78,7 @@ export interface Style {
   name: string;
   positions: Position[];
 }
-export const key = (store: string, sku: string) => JSON.stringify([store, sku]);
+export { key } from "./planningSupply";
 export const activeAt = (v: { fromDate: number; thruDate?: number }, now: number) => v.fromDate <= now && (!v.thruDate || v.thruDate > now);
 export const localSale = (m: Movement) => m.quantityOnHandDiff < 0 && !!m.itemIssuanceId && localOrder(m, m.facilityId);
 function localOrder(o: Origin | undefined, facility: string) {
@@ -80,7 +92,7 @@ export function planStyles(
   balances: Balance[],
   movements: Movement[],
   origins: Origin[],
-  pending: { inbound: Set<string>; outbound: Set<string> },
+  pipeline: PlanningSupply,
   end: number
 ): Style[] {
   const stock = new Map(balances.map((b) => [key(b.facilityId, b.productId), b]));
@@ -118,6 +130,7 @@ export function planStyles(
     groups.set(id, members);
   }
   const styles: Style[] = [];
+  const requests: { position: Position; choices: Move[] }[] = [];
   for(const [id, members] of groups) {
     const first = [...members.values()][0];
     const color = attrs.get(first.productId)?.get("COLOR");
@@ -148,10 +161,7 @@ export function planStyles(
         net += units - (a?.returned ?? 0);
         supply += opening + (a?.receipts ?? 0);
         atp += Math.max(0, b?.atp ?? 0);
-        const size = attrs.get(v.productId)?.get("SIZE");
-        if(!size) {
-          continue;
-        }
+        const size = attrs.get(v.productId)?.get("SIZE") ?? "";
         const s = sizes.get(size) ?? { sold: 0, atp: 0, unknown: false, known: false, items: [] };
         s.sold += units;
         s.atp += Math.max(0, b?.atp ?? 0);
@@ -168,62 +178,83 @@ export function planStyles(
         sellThrough: known && valid && supply > 0 && net >= 0 && net <= supply ? net / supply : null,
         broken: [],
         sellingSizes: 0,
-        bySize: Object.fromEntries([...sizes].map(([size, s]) => [size, s.known && !s.unknown ? s.atp : null])),
+        shortages: [],
+        expectedReturns: 0,
+        bySize: Object.fromEntries([...sizes].filter(([size]) => size).map(([size, s]) => [size, s.known && !s.unknown ? s.atp : null])),
         moves: [],
       };
       for(const [size, s] of sizes) {
-        if(!s.sold) {
-          continue;
-        }
-        position.sellingSizes++;
-        if(s.atp || s.unknown) {
-          continue;
-        }
-        position.broken.push(size);
-        if(s.items.some((v) => pending.inbound.has(key(dest, v.productId)))) {
-          continue;
-        }
-        const choices: Move[] = [];
+        const brokenSize = !!size && s.sold > 0 && !s.atp && !s.unknown;
+        if(size && s.sold) {position.sellingSizes++;}
+        if(brokenSize) {position.broken.push(size);}
+        // Other SKUs of the same size can also fill a size gap. Model targets are per SKU.
+        const sizeInbound = s.items.reduce((sum, v) => sum + (pipeline.inbound.get(key(dest, v.productId)) ?? 0), 0);
+        const brokenCandidates: Move[] = [];
         for(const v of s.items) {
-          const units = activity.get(key(dest, v.productId))?.sold ?? 0;
-          if(!units) {
-            continue;
-          }
+          const k = key(dest, v.productId), b = stock.get(k), a = activity.get(k);
+          const model = pipeline.model.get(k) ?? 0, inbound = pipeline.inbound.get(k) ?? 0;
+          const expectedReturns = pipeline.expected.get(k) ?? 0;
+          position.expectedReturns += expectedReturns;
+          if(!b && (!model || a)) {continue;}
+          const qoh = b?.qoh ?? 0, units = a?.sold ?? 0;
+          const broken = brokenSize && units > 0;
+          const need = replenishmentNeed(model, qoh, inbound, broken, units, sizeInbound);
+          if(need.belowModel) {position.shortages.push({ productId: v.productId, sku: v.sku, gap: need.quantity, inbound, expected: expectedReturns });}
+          if(!need.quantity) {continue;}
+          const choices: Move[] = [];
           for(const source of stores) {
-            const from = source.facilityId,
-              donor = stock.get(key(from, v.productId));
-            if(from === dest || !donor || pending.outbound.has(key(from, v.productId))) {
-              continue;
-            }
-            const reserve = Math.max(1, Math.ceil((activity.get(key(from, v.productId))?.sold ?? 0) / 4));
-            const quantity = Math.min(Math.ceil(units / 4), Math.floor(Math.min(donor.atp, donor.qoh) - reserve));
+            const from = source.facilityId, sourceKey = key(from, v.productId), donor = stock.get(sourceKey);
+            if(from === dest || !donor || pipeline.outbound.has(sourceKey)) {continue;}
+            const sourceModel = pipeline.model.get(sourceKey) ?? 0;
+            const reserve = Math.max(1, sourceModel, Math.ceil((activity.get(sourceKey)?.sold ?? 0) / 4));
+            const quantity = Math.min(need.quantity, Math.floor(Math.min(donor.atp, donor.qoh) - reserve));
             if(quantity > 0) {
               choices.push({
-                productId: v.productId,
-                sku: v.sku,
-                size,
-                from,
-                to: dest,
-                quantity,
-                sold: units,
-                sourceAtp: donor.atp,
-                destinationAtp: stock.get(key(dest, v.productId))!.atp,
-                reserve,
+                productId: v.productId, sku: v.sku, size, from, to: dest, quantity, sold: units,
+                sourceAtp: donor.atp, destinationAtp: b?.atp ?? 0, reserve, sourceModel,
+                model, qoh, inbound, expectedReturns, belowModel: need.belowModel, brokenSize: broken,
+                hasDraft: pipeline.drafts.has(k),
               });
             }
           }
+          if(!choices.length) {continue;}
+          if(need.belowModel) {requests.push({ position, choices });} else {brokenCandidates.push(...choices);}
         }
-        choices.sort((a, b) => b.quantity - a.quantity || b.sourceAtp - b.reserve - (a.sourceAtp - a.reserve) || a.from.localeCompare(b.from));
-        if(choices.length) {
-          position.moves.push(choices[0]);
-        }
+        if(brokenCandidates.length) {requests.push({ position, choices: brokenCandidates });}
       }
       style.positions.push(position);
     }
-    if(style.positions.some((p) => p.sold)) {
+    if(style.positions.some((p) => p.sold || p.shortages.length)) {
       styles.push(style);
     }
   }
 
+  // Allocate physical units once across the network. Resolve selling size gaps first,
+  // then other model deficits, with recent local sales breaking ties.
+  const priority = (m: Move) => Number(m.brokenSize) * 2 + Number(m.belowModel);
+  requests.sort((a, b) => priority(b.choices[0]) - priority(a.choices[0]) || b.choices[0].sold - a.choices[0].sold ||
+    a.choices[0].to.localeCompare(b.choices[0].to) || a.choices[0].productId.localeCompare(b.choices[0].productId));
+  const committed = new Map<string, number>(), assigned = new Set<string>();
+  for(const { position, choices } of requests) {
+    const first = choices[0];
+    if(!first.belowModel && position.moves.some((m) => m.size === first.size && m.brokenSize)) {continue;}
+    for(const m of choices) {
+      const k = key(m.from, m.productId), donor = stock.get(k)!;
+      m.quantity = Math.min(m.quantity, Math.floor(Math.min(donor.qoh, donor.atp) - m.reserve) - (committed.get(k) ?? 0));
+    }
+    const best = choices.filter((m) => m.quantity > 0 && !assigned.has(key(m.to, m.productId))).sort(compareMoves)[0];
+    if(!best) {continue;}
+    position.moves.push(best);
+    assigned.add(key(best.to, best.productId));
+    if(!best.hasDraft) {
+      const k = key(best.from, best.productId);
+      committed.set(k, (committed.get(k) ?? 0) + best.quantity);
+    }
+  }
+
   return styles;
+}
+
+function compareMoves(a: Move, b: Move) {
+  return b.quantity - a.quantity || b.sourceAtp - b.reserve - (a.sourceAtp - a.reserve) || a.from.localeCompare(b.from) || a.productId.localeCompare(b.productId);
 }

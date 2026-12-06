@@ -227,6 +227,7 @@ import Image from "@/components/Image.vue";
 import OrderItemActionsPopover from "@/components/OrderItemActionsPopover.vue";
 import { useInventoryFacilities } from "@/composables/useInventoryFacilities";
 import { useOrderProductSearch } from "@/composables/useOrderProductSearch";
+import { useTransferPlanReader } from "@/composables/useTransferPlanning";
 import { useTransferShippingMethods } from "@/composables/useTransferShippingMethods";
 import { inventoryDb } from "@/db/inventoryDb";
 import router from "@/router";
@@ -247,6 +248,7 @@ const userStore = useAppUserStore();
 const { keyword: queryString, products, total: productSearchCount, loading: isSearchingProduct } = useOrderProductSearch("", 1);
 const searchedProduct = computed(() => products.value[0]);
 const submitting = ref(false);
+const { canDraft } = useTransferPlanReader();
 const dateTimeModalOpen = ref(false);
 const selectedDateFilter = ref("");
 
@@ -400,6 +402,14 @@ async function createOrder() {
   emitter.emit("presentLoader", { message: translate("Creating transfer order..."), backdropDismiss: false });
 
   try {
+    const planned = router.currentRoute.value.name === "PlannedTransferOrder" && window.history.state?.plan;
+    const item = planned && currentOrder.value.items.find((row) => row.productId === planned.productId);
+    if(item && !(await canDraft({ productId: item.productId, from: currentOrder.value.originFacilityId,
+      to: currentOrder.value.destinationFacilityId, quantity: Number(item.quantity) }))) {
+      commonUtil.showToast(translate("This move has changed. Refresh the plan before drafting."));
+
+      return;
+    }
     const productIds = currentOrder.value.items?.map((item: any) => item.productId);
     const productAverageCostDetail = await orderStore.fetchProductsAverageCost(productIds, currentOrder.value.originFacilityId)
 

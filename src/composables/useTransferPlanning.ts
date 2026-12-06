@@ -1,3 +1,4 @@
+import { api, commonUtil } from "@common";
 import { useSeedData } from "@common/db";
 import { DateTime } from "luxon";
 import { useDataDocument } from "@/composables/useDataDocument";
@@ -5,98 +6,128 @@ import { useInventoryFacilities } from "@/composables/useInventoryFacilities";
 import { useReportData } from "@/composables/useReportData";
 import { useProductStore } from "@/store/productStore";
 import { useUserStore } from "@/store/user";
-import {
-  type Balance,
-  type Feature,
-  type Move,
-  type Movement,
-  type Origin,
-  type Variant,
-  activeAt,
-  key,
-  localSale,
-  planStyles,
-} from "@/utils/transferPlanning";
+import { type ExpectedReturn, type ModelStock, type SupplyLine, type SupplyReceipt, confirmedLine, planningSupply } from "@/utils/planningSupply";
+import { type Balance, type Feature, type Move, type Movement, type Origin, type Variant, activeAt, localSale, planStyles } from "@/utils/transferPlanning";
 
 const { batches } = useDataDocument();
-interface Transfer {
-  orderId: string;
-  shipGroupSeqId: string;
-  productId: string;
-}
-interface Route {
-  orderId: string;
-  shipGroupSeqId: string;
-  orderFacilityId: string;
-  facilityId: string;
-}
-async function openTransfers(products: string[], signal: AbortSignal) {
-  const transfers = await batches<Transfer>(
-    "InvPlanTransfers",
-    "productId",
-    products,
-    {
-      orderTypeId: "TRANSFER_ORDER",
-      orderStatusId: "ORDER_CREATED,ORDER_APPROVED,ORDER_HOLD",
-      orderStatusId_op: "in",
-      itemStatusId: "ITEM_CREATED,ITEM_APPROVED,ITEM_PENDING_FULFILL,ITEM_PENDING_RECEIPT",
-      itemStatusId_op: "in",
-    },
-    "orderId,orderItemSeqId",
-    signal
-  );
-  const groups = await batches<Route>(
-    "InvPlanRoutes",
-    "orderId",
-    transfers.map((t) => t.orderId),
-    {},
-    "orderId,shipGroupSeqId",
-    signal
-  );
-  const routes = new Map(groups.map((r) => [key(r.orderId, r.shipGroupSeqId), r]));
-  const inbound = new Set<string>(),
-    outbound = new Set<string>();
-  for(const line of transfers) {
-    const route = routes.get(key(line.orderId, line.shipGroupSeqId));
-    if(route) {
-      inbound.add(key(route.orderFacilityId, line.productId));
-      outbound.add(key(route.facilityId, line.productId));
-    }
+
+async function readModels(stores: string[], signal: AbortSignal, productId?: string) {
+  const models: ModelStock[] = [];
+  for(let pageIndex = 0; stores.length; pageIndex++) {
+    signal.throwIfAborted();
+    const response = await api({
+      url: "oms/productFacilities", method: "GET", signal,
+      params: { facilityId: stores.join(","), facilityId_op: "in", reorderPoint_from: "0", ...(productId && { productId }),
+        pageIndex, pageSize: 500, orderByField: "facilityId,productId" },
+    });
+    if(commonUtil.hasError(response) || !Array.isArray(response.data)) {throw new Error("Could not read model stock");}
+    models.push(...response.data.filter((row: ModelStock) => Number(row.reorderPoint) > 0));
+    if(response.data.length < 500) {break;}
   }
 
-  return { inbound, outbound };
+  return models;
+}
+
+async function readSupply(products: string[], stores: string[], models: ModelStock[], signal: AbortSignal) {
+  const [lines, returns] = await Promise.all([
+    batches<SupplyLine>("InvPlanOrderSupply", "productId", products, {
+      orderTypeId: "TRANSFER_ORDER,PURCHASE_ORDER", orderTypeId_op: "in",
+      orderStatusId: "ORDER_CREATED,ORDER_APPROVED,ORDER_HOLD,ORDER_SENT", orderStatusId_op: "in",
+      itemStatusId: "ITEM_CREATED,ITEM_APPROVED,ITEM_PENDING_FULFILL,ITEM_PENDING_RECEIPT", itemStatusId_op: "in",
+    }, "orderId,orderItemSeqId", signal),
+    batches<ExpectedReturn>("InvPlanReturns", "productId", products, {
+      facilityId: stores.join(","), facilityId_op: "in", headerStatusId: "RETURN_REQUESTED,RETURN_ACCEPTED", headerStatusId_op: "in",
+      returnHeaderTypeId: "CUSTOMER_RETURN",
+    }, "returnId,returnItemSeqId", signal),
+  ]);
+  const relevant = lines.filter((l) => l.orderTypeId === "TRANSFER_ORDER"
+    ? stores.includes(l.facilityId) || stores.includes(l.orderFacilityId ?? "")
+    : confirmedLine(l) && stores.includes(l.facilityId));
+  const receipts = await batches<SupplyReceipt>(
+    "InvOpsTransferReceipts", "orderId",
+    relevant.filter(confirmedLine).map((l) => l.orderId),
+    {}, "receiptId", signal, "receiptId,orderId,orderItemSeqId,quantityAccepted,quantityRejected"
+  );
+
+  return planningSupply(models, relevant, receipts, returns);
+}
+
+async function readVariants(seeds: string[], now: number, signal: AbortSignal) {
+  const parents = (await batches<Variant>(
+    "InvPlanVariants", "productId", seeds, { productAssocTypeId: "PRODUCT_VARIANT" },
+    "productId,styleId,fromDate", signal
+  )).filter((v) => activeAt(v, now));
+  const variants = (await batches<Variant>(
+    "InvPlanVariants", "styleId", parents.map((v) => v.styleId), { productAssocTypeId: "PRODUCT_VARIANT" },
+    "styleId,productId,fromDate", signal
+  )).filter((v) => activeAt(v, now));
+  const linked = new Set(variants.map((v) => v.productId));
+  for(const id of new Set(seeds)) {
+    if(!linked.has(id)) {variants.push({ styleId: id, styleName: id, productId: id, sku: id, fromDate: 0 });}
+  }
+
+  return variants;
+}
+
+type ProposedMove = Pick<Move, "from" | "to" | "productId" | "quantity">;
+
+export function useTransferPlanReader() {
+  const user = useUserStore();
+  const { readRetailStores } = useInventoryFacilities();
+
+  async function readPlan(signal: AbortSignal, focus?: ProposedMove) {
+    const today = DateTime.now().setZone(user.current.userTimeZone || "local").startOf("day");
+    const end = today.toMillis(), start = today.minus({ days: 28 }).toMillis(), now = Date.now();
+    const stores = (await readRetailStores()).filter((s) => !focus || s.facilityId === focus.to || s.facilityId === focus.from);
+    const ids = stores.map((s) => s.facilityId);
+    const scope = { facilityId: ids.join(","), facilityId_op: "in" };
+    const movementFilter = { effectiveDate_from: start, effectiveDate_thru: now, quantityOnHandDiff: "0", quantityOnHandDiff_not: "Y" };
+    // At draft time, re-evaluate the same rules using just the two stores and the selected style.
+    const focused = focus ? await readVariants([focus.productId], now, signal) : undefined;
+    const [movements, models] = await Promise.all([
+      focused
+        ? batches<Movement>("InvPlanMovements", "productId", focused.map((v) => v.productId), { ...movementFilter, ...scope }, "inventoryItemId,inventoryItemDetailSeqId", signal)
+        : batches<Movement>("InvPlanMovements", "facilityId", ids, movementFilter, "inventoryItemId,inventoryItemDetailSeqId", signal),
+      readModels(ids, signal, focus?.productId),
+    ]);
+    const sales = movements.filter((m) => m.effectiveDate < end && localSale(m));
+    const candidates = [...new Set([...models, ...sales].map((r) => r.productId))];
+    const variants = focused ?? await readVariants(candidates, now, signal);
+    const products = variants.map((v) => v.productId);
+    const [features, stock, origins, supply] = await Promise.all([
+      batches<Feature>(
+        "InvPlanFeatures", "productId", products,
+        { productFeatureApplTypeId: "STANDARD_FEATURE", featureType: "SIZE,COLOR", featureType_op: "in" }, "productId,productFeatureId,fromDate", signal
+      ),
+      batches<Balance>("InvPlanStock", "productId", products, scope, "productId,facilityId", signal, "productId,facilityId,qoh,atp"),
+      batches<Origin>("InvPlanOrigins", "orderId", movements.flatMap((m) => m.returnId && m.orderId ? [m.orderId] : []), {}, "orderId", signal),
+      readSupply(products, ids, models, signal),
+    ]);
+
+    return {
+      stores, start, end,
+      period: [today.minus({ days: 28 }).toLocaleString(), today.minus({ days: 1 }).toLocaleString()].join(" – "),
+      styles: planStyles(stores, variants, features.filter((f) => activeAt(f, now)), stock, movements, origins, supply, end),
+    };
+  }
+
+  async function canDraft(m: ProposedMove) {
+    const fresh = await readPlan(new AbortController().signal, m);
+    const current = fresh.styles.flatMap((s) => s.positions).filter((p) => p.store.facilityId === m.to)
+      .flatMap((p) => p.moves).find((candidate) => candidate.productId === m.productId && candidate.from === m.from);
+
+    return !!current && !current.hasDraft && current.quantity >= m.quantity;
+  }
+
+  return { readPlan, canDraft };
 }
 
 export function useTransferPlanning() {
   const user = useUserStore();
-  const { readRetailStores } = useInventoryFacilities();
-
-  const seed = useSeedData();
-  const productStore = useProductStore();
+  const { readPlan, canDraft } = useTransferPlanReader();
+  const seed = useSeedData(), productStore = useProductStore();
   async function prepareDraft(m: Move) {
-    const signal = new AbortController().signal;
-    const [stock, pending] = await Promise.all([
-      batches<Balance>(
-        "InvPlanStock",
-        "facilityId",
-        [m.from, m.to],
-        { productId: m.productId },
-        "productId,facilityId",
-        signal,
-        "productId,facilityId,qoh,atp"
-      ),
-      openTransfers([m.productId], signal),
-    ]);
-    const src = stock.find((b) => b.facilityId === m.from),
-      dst = stock.find((b) => b.facilityId === m.to);
-    if(
-      !src ||
-      !dst ||
-      Math.min(src.atp, src.qoh) - m.reserve < m.quantity ||
-      dst.atp > 0 ||
-      pending.inbound.has(key(m.to, m.productId)) ||
-      pending.outbound.has(key(m.from, m.productId))
-    ) {
+    if(!(await canDraft(m))) {
       return { error: "This move has changed. Refresh the plan before drafting." } as const;
     }
     const stores = await seed.getProductStores();
@@ -110,95 +141,7 @@ export function useTransferPlanning() {
 
     return { error: "These facilities do not share a product store." } as const;
   }
-  const report = useReportData(
-    () => user.current.userTimeZone,
-    async (signal) => {
-      const today = DateTime.now()
-        .setZone(user.current.userTimeZone || "local")
-        .startOf("day");
-      const end = today.toMillis(),
-        start = today.minus({ days: 28 }).toMillis(),
-        now = Date.now();
-      const stores = await readRetailStores();
-      const ids = stores.map((s) => s.facilityId);
-      const movements = await batches<Movement>(
-        "InvPlanMovements",
-        "facilityId",
-        ids,
-        { effectiveDate_from: start, effectiveDate_thru: now, quantityOnHandDiff: "0", quantityOnHandDiff_not: "Y" },
-        "inventoryItemId,inventoryItemDetailSeqId",
-        signal
-      );
-      const sales = movements.filter((m) => m.effectiveDate < end && localSale(m));
-      const sold = await batches<Variant>(
-        "InvPlanVariants",
-        "productId",
-        sales.map((m) => m.productId),
-        { productAssocTypeId: "PRODUCT_VARIANT" },
-        "productId,styleId,fromDate",
-        signal
-      );
-      const variants = (
-        await batches<Variant>(
-          "InvPlanVariants",
-          "styleId",
-          sold.filter((v) => activeAt(v, now)).map((v) => v.styleId),
-          { productAssocTypeId: "PRODUCT_VARIANT" },
-          "styleId,productId,fromDate",
-          signal
-        )
-      ).filter((v) => activeAt(v, now));
-      const products = variants.map((v) => v.productId);
-      const [features, stock, origins, inbound] = await Promise.all([
-        batches<Feature>(
-          "InvPlanFeatures",
-          "productId",
-          products,
-          { productFeatureApplTypeId: "STANDARD_FEATURE", featureType: "SIZE,COLOR", featureType_op: "in" },
-          "productId,productFeatureId,fromDate",
-          signal
-        ),
-        batches<Balance>(
-          "InvPlanStock",
-          "productId",
-          products,
-          { facilityId: ids.join(","), facilityId_op: "in" },
-          "productId,facilityId",
-          signal,
-          "productId,facilityId,qoh,atp"
-        ),
-        batches<Origin>(
-          "InvPlanOrigins",
-          "orderId",
-          movements.flatMap((m) => (m.returnId && m.orderId ? [m.orderId] : [])),
-          {},
-          "orderId",
-          signal
-        ),
-        openTransfers(
-          sales.map((m) => m.productId),
-          signal
-        ),
-      ]);
-
-      return {
-        stores,
-        start,
-        end,
-        period: [DateTime.fromMillis(start, { zone: today.zone }).toLocaleString(), today.minus({ days: 1 }).toLocaleString()].join(" – "),
-        styles: planStyles(
-          stores,
-          variants,
-          features.filter((f) => activeAt(f, now)),
-          stock,
-          movements,
-          origins,
-          inbound,
-          end
-        ),
-      };
-    }
-  );
+  const report = useReportData(() => user.current.userTimeZone, (signal) => readPlan(signal));
 
   return { ...report, prepareDraft };
 }

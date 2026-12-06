@@ -18,6 +18,15 @@ test("review suggested replenishments and prepare a draft", async ({ page }) => 
   await filter.click();
   await expect.poll(async () => Number.parseInt(await count.innerText())).toBeGreaterThan(suggested);
   await filter.click();
+  const reason = current.locator("ion-select").filter({ has: page.locator("ion-select-option[value=\"model\"]") });
+  await reason.click();
+  await page.getByRole("radio", { name: "Below model stock", exact: true }).click();
+  await expect(reason).toHaveJSProperty("value", "model");
+  for(const row of await current.getByTestId("plan-opportunity").all()) {
+    await expect(row).toContainText("SKUs below model stock");
+  }
+  await reason.click();
+  await page.getByRole("radio", { name: "All opportunities", exact: true }).click();
   await opportunity.click();
   await expect(current.getByText("Stock across stores", { exact: true })).toBeVisible();
   await expect(current.getByText("Available stock by size", { exact: true })).toBeVisible();
@@ -29,7 +38,9 @@ test("review suggested replenishments and prepare a draft", async ({ page }) => 
   expect(width).toBeLessThanOrEqual(1);
   await expect(current.getByRole("region", { name: "Store transfer map" })).toHaveCount(0);
   await expect(current.getByText(/Units sold at the destination in the last four weeks/).first()).toBeVisible();
-  const action = current.getByRole("button", { name: "Draft transfer order" }).first();
+  await expect(current.getByText(/^Confirmed inbound:/).first()).toBeVisible();
+  await expect(current.getByText(/Expected customer returns:.*excluded from supply/).first()).toBeVisible();
+  const action = current.getByRole("button", { name: "Draft transfer order", disabled: false }).first();
   await action.click();
   await expect(page).toHaveURL(/\/transfers\/plan\/draft$/, { timeout: 20000 });
   await expect(page.getByTestId("create-order-origin-chip")).toBeVisible();

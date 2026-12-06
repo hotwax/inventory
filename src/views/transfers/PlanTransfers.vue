@@ -50,12 +50,23 @@
             <ion-card-content>
               <p>
                 {{
-                  t("Compare styles with local sales in the last four complete weeks. Review a store to see which sizes another store can spare.")
+                  t("Find stores below model stock or missing a size that sold in the last four weeks. Select a store and style to review a move.")
                 }}
               </p>
               <ion-searchbar v-model="query" :placeholder="t('Search styles')" />
               <div class="find-filters">
                 <FacilityFilterItem v-model:facility-id="facility" :facilities="result.stores" :label="t('Destination store')" />
+                <ion-select v-model="reason" :label="t('Opportunity')" fill="outline" label-placement="floating" interface="popover">
+                  <ion-select-option value="all">
+                    {{ t("All opportunities") }}
+                  </ion-select-option>
+                  <ion-select-option value="model">
+                    {{ t("Below model stock") }}
+                  </ion-select-option>
+                  <ion-select-option value="broken">
+                    {{ t("Broken size") }}
+                  </ion-select-option>
+                </ion-select>
                 <ion-checkbox v-model="onlyMoves" justify="start" label-placement="end">
                   {{ t("Only show suggested moves") }}
                 </ion-checkbox>
@@ -80,13 +91,16 @@
                   <h2>{{ r.style.name }}</h2>
                   <p>{{ r.pos.store.facilityName || r.pos.store.facilityId }}</p>
                   <p>{{ summary(r.pos) }}</p>
+                  <p v-if="r.pos.shortages.length">
+                    {{ t("SKUs below model stock: {count}", { count: r.pos.shortages.length }) }}
+                  </p>
                 </ion-label>
                 <ion-badge v-if="r.pos.moves.length" slot="end">
                   {{ r.pos.moves.length === 1 ? t("1 move") : t("{count} moves", { count: r.pos.moves.length }) }}
                 </ion-badge>
               </ion-item>
               <ion-item v-if="!rows.length">
-                <ion-label>{{ onlyMoves ? t("No suggested moves match. Turn off the suggested moves filter to see all selling styles.") : t("No selling styles match these filters.") }}</ion-label>
+                <ion-label>{{ onlyMoves ? t("No moves match. Turn off the suggested moves filter to see shortages without an available source.") : t("No styles match these filters.") }}</ion-label>
               </ion-item>
             </ion-list>
             <ion-infinite-scroll :disabled="limit >= rows.length" @ion-infinite="more">
@@ -104,6 +118,9 @@
               <ion-card-content>
                 {{ result.period }}
                 <p>{{ summary(selected.pos) }}</p>
+                <p v-if="selected.pos.expectedReturns">
+                  {{ t("Expected customer returns at this store: {count} units across this style", { count: selected.pos.expectedReturns }) }}
+                </p>
                 <p>{{ t("Recently selling sizes with no available stock") }} {{ selected.pos.broken.join(", ") || t("None") }}</p>
               </ion-card-content>
               <ion-list>
@@ -112,22 +129,42 @@
                 </ion-list-header>
                 <ion-item v-for="m in selected.pos.moves" :key="m.productId">
                   <ion-label class="ion-text-wrap">
-                    <h2>{{ t("Size {size}", { size: m.size }) }} ({{ m.sku }})</h2>
+                    <h2>{{ m.size ? t("Size {size}", { size: m.size }) + " (" + m.sku + ")" : m.sku }}</h2>
+                    <p>{{ m.belowModel && m.brokenSize ? t("Below model stock and broken size") : m.belowModel ? t("Below model stock") : t("Broken size") }}</p>
                     <p>{{ t("From {origin} to {destination}", { origin: name(m.from), destination: name(m.to) }) }}</p>
                     <p>{{ t("Units sold at the destination in the last four weeks") }} {{ m.sold }}</p>
+                    <p v-if="m.model">
+                      {{ t("Destination model: {model}. On hand: {qoh}.", { model: m.model, qoh: m.qoh }) }}
+                    </p>
+                    <p>{{ t("Confirmed inbound: {count}", { count: m.inbound }) }}</p>
+                    <p>{{ t("Expected customer returns: {count} (excluded from supply)", { count: m.expectedReturns }) }}</p>
                     <p>{{ t("Suggested quantity") }} {{ m.quantity }}</p>
                     <p>{{ t("Source stock would change from {current} to {projected}", { current: m.sourceAtp, projected: m.sourceAtp - m.quantity }) }}</p>
                     <p>{{ t("Destination stock would change from {current} to {projected}", { current: m.destinationAtp, projected: m.destinationAtp + m.quantity }) }}</p>
-                    <ion-button v-if="canCreate" :disabled="preparing" fill="outline" @click="draft(m)">
+                    <p v-if="m.sourceModel">
+                      {{ t("Source model stock: {count}", { count: m.sourceModel }) }}
+                    </p>
+                    <p v-if="m.hasDraft">
+                      {{ t("An open transfer is awaiting approval for this SKU at the destination.") }}
+                    </p>
+                    <ion-button v-if="canCreate" :disabled="preparing || m.hasDraft" fill="outline" @click="draft(m)">
                       {{ t("Draft transfer order") }}
                     </ion-button>
                   </ion-label>
                 </ion-item>
-                <ion-item v-if="!selected.pos.moves.length">
+                <ion-item v-for="short in unfilled" :key="short.productId">
+                  <ion-label class="ion-text-wrap">
+                    <h2>{{ short.sku }}</h2>
+                    <p>{{ t("Below model stock by {count} units with no available source", { count: short.gap }) }}</p>
+                    <p>{{ t("Confirmed inbound: {count}", { count: short.inbound }) }}</p>
+                    <p>{{ t("Expected customer returns: {count} (excluded from supply)", { count: short.expected }) }}</p>
+                  </ion-label>
+                </ion-item>
+                <ion-item v-if="!selected.pos.moves.length && !unfilled.length">
                   <ion-label class="ion-text-wrap">
                     {{
                       t(
-                        "No eligible move. Stores keep at least one unit and one week of local demand. Sizes with an open inbound transfer are skipped."
+                        "No store can supply a move after inbound orders and source stock protection are considered."
                       )
                     }}
                   </ion-label>
@@ -172,10 +209,11 @@
               <p>
                 {{
                   t(
-                    "Each suggestion restores up to one week of sales in that size and keeps at least one unit or one week of sales at the source, whichever is higher."
+                    "Model stock is the SKU’s reorder point at the store. The planner fills the gap after on-hand stock and confirmed inbound. For a broken size without a model gap, it targets one week of local sales. Source stores keep their model, at least one unit and one week of local sales."
                   )
                 }}
               </p>
+              <p>{{ t("Confirmed inbound includes outstanding units on approved purchase and transfer lines, after cancellations and receipts. Expected customer returns are shown separately until received.") }}</p>
             </div>
           </ion-accordion>
         </ion-accordion-group>
@@ -213,6 +251,8 @@ import {
   IonSearchbar,
   IonSegment,
   IonSegmentButton,
+  IonSelect,
+  IonSelectOption,
   IonTitle,
   IonToolbar,
 } from "@ionic/vue";
@@ -237,6 +277,7 @@ const refresh = () => Promise.all([load(), loadNetwork()]);
 const facility = ref(""),
   query = ref(""),
   onlyMoves = ref(true),
+  reason = ref("all"),
   sort = ref("moves"),
   limit = ref(35),
   preparing = ref(false);
@@ -265,6 +306,12 @@ const selected = computed(() => {
 
   return style && pos ? { style, pos } : undefined;
 });
+const unfilled = computed(() => {
+  const pos = selected.value?.pos;
+  const suggested = new Set(pos?.moves.map((m) => m.productId));
+
+  return pos?.shortages.filter((s) => !suggested.has(s.productId)) ?? [];
+});
 const user = useUserStore();
 const canCreate = computed(() => user.hasPermission(Actions.APP_TRANSFER_ORDER_CREATE));
 const name = (id: string) => result.value?.stores.find((s) => s.facilityId === id)?.facilityName || id;
@@ -288,10 +335,12 @@ const rows = computed(() => {
 
   return matches
     .flatMap((style) =>
-      style.positions.filter((p) => p.sold > 0 && (!onlyMoves.value || p.moves.length > 0) && (!facility.value || p.store.facilityId === facility.value)).map((pos) => ({ style, pos })))
+      style.positions.filter((p) => (p.sold > 0 || p.shortages.length > 0) && (!facility.value || p.store.facilityId === facility.value) &&
+        (onlyMoves.value ? p.moves.some((m) => reason.value === "all" || (reason.value === "model" ? m.belowModel : m.brokenSize))
+          : reason.value === "all" || (reason.value === "model" ? p.shortages.length > 0 : p.broken.length > 0))).map((pos) => ({ style, pos })))
     .sort((a, b) => rank(b.pos) - rank(a.pos) || b.pos.sold - a.pos.sold || a.style.name.localeCompare(b.style.name));
 });
-watch([query, facility, onlyMoves, sort], () => {
+watch([query, facility, onlyMoves, reason, sort], () => {
   limit.value = 35;
 });
 function more(e: InfiniteScrollCustomEvent) {

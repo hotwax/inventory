@@ -1,4 +1,5 @@
 {
+  "Below model stock by {count} units with no available source": "Below model stock by {count} units with no available source",
   "View transfer order {order}": "View transfer order {order}",
   "{affected} of {total} finalized lines affected ({rate}%)": "{affected} of {total} finalized lines affected ({rate}%)",
   "Expand a route to see affected shipments, then select a transfer order to investigate.": "Expand a route to see affected shipments, then select a transfer order to investigate.",
@@ -1239,5 +1240,22 @@
   "Destination stock would change from {current} to {projected}": "Destination stock would change from {current} to {projected}",
   "{count} units between {first} and {second}": "{count} units between {first} and {second}",
   "Variance (highest first)": "Variance (highest first)",
-  "Variance (lowest first)": "Variance (lowest first)"
+  "Variance (lowest first)": "Variance (lowest first)",
+  "Find stores below model stock or missing a size that sold in the last four weeks. Select a store and style to review a move.": "Find stores below model stock or missing a size that sold in the last four weeks. Select a store and style to review a move.",
+  "Opportunity": "Opportunity",
+  "Below model stock": "Below model stock",
+  "Broken size": "Broken size",
+  "SKUs below model stock: {count}": "SKUs below model stock: {count}",
+  "No moves match. Turn off the suggested moves filter to see shortages without an available source.": "No moves match. Turn off the suggested moves filter to see shortages without an available source.",
+  "No styles match these filters.": "No styles match these filters.",
+  "Expected customer returns at this store: {count} units across this style": "Expected customer returns at this store: {count} units across this style",
+  "Below model stock and broken size": "Below model stock and broken size",
+  "Destination model: {model}. On hand: {qoh}.": "Destination model: {model}. On hand: {qoh}.",
+  "Confirmed inbound: {count}": "Confirmed inbound: {count}",
+  "Expected customer returns: {count} (excluded from supply)": "Expected customer returns: {count} (excluded from supply)",
+  "Source model stock: {count}": "Source model stock: {count}",
+  "An open transfer is awaiting approval for this SKU at the destination.": "An open transfer is awaiting approval for this SKU at the destination.",
+  "No store can supply a move after inbound orders and source stock protection are considered.": "No store can supply a move after inbound orders and source stock protection are considered.",
+  "Model stock is the SKU’s reorder point at the store. The planner fills the gap after on-hand stock and confirmed inbound. For a broken size without a model gap, it targets one week of local sales. Source stores keep their model, at least one unit and one week of local sales.": "Model stock is the SKU’s reorder point at the store. The planner fills the gap after on-hand stock and confirmed inbound. For a broken size without a model gap, it targets one week of local sales. Source stores keep their model, at least one unit and one week of local sales.",
+  "Confirmed inbound includes outstanding units on approved purchase and transfer lines, after cancellations and receipts. Expected customer returns are shown separately until received.": "Confirmed inbound includes outstanding units on approved purchase and transfer lines, after cancellations and receipts. Expected customer returns are shown separately until received."
 }
