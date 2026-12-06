@@ -53,9 +53,9 @@ import {
   downloadOutline,
   listOutline,
   lockClosedOutline,
+  sendOutline,
   settingsOutline,
   speedometerOutline,
-  sendOutline,
   swapVerticalOutline,
   warningOutline,
 } from "ionicons/icons";
