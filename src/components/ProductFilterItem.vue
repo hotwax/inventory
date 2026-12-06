@@ -1,9 +1,12 @@
 <template>
   <div class="lookup-filter">
-    <ion-button fill="outline" :data-testid="testId" @click="selectProduct">
-      {{ label }}
-    </ion-button>
-    <ion-button v-if="productId" fill="clear" :aria-label="translate('Clear product filter')" @click="emit('update:productId', '')">
+    <ion-item lines="none" button detail :data-testid="testId" @click="selectProduct">
+      <ion-label class="ion-text-wrap">
+        {{ translate("Product") }}
+        <p>{{ label }}</p>
+      </ion-label>
+    </ion-item>
+    <ion-button v-if="productId" type="reset" fill="clear" :aria-label="translate('Clear product filter')" @click="emit('update:productId', '')">
       <ion-icon slot="icon-only" :icon="closeOutline" />
     </ion-button>
   </div>
@@ -11,7 +14,7 @@
 
 <script setup lang="ts">
 import { translate } from "@common";
-import { IonButton, IonIcon, modalController } from "@ionic/vue";
+import { IonButton, IonIcon, IonItem, IonLabel, modalController } from "@ionic/vue";
 import { closeOutline } from "ionicons/icons";
 import { computed, ref } from "vue";
 import ProductSearchModal from "@/components/ProductSearchModal.vue";
@@ -23,7 +26,7 @@ const emit = defineEmits<{ "update:productId": [id: string] }>();
 const catalog = useProductCatalogStore();
 const selected = ref<ProductSummary>();
 const label = computed(() => {
-  if(!props.productId) {return translate("Search products");}
+  if(!props.productId) {return translate("All products");}
   const product = selected.value?.productId === props.productId ? selected.value : catalog.getProduct(props.productId);
 
   return [product.parentProductName || product.productName, product.sku || product.internalName || props.productId].filter(Boolean).join(" · ");
@@ -39,8 +42,3 @@ async function selectProduct() {
   }
 }
 </script>
-
-<style scoped>
-.lookup-filter { display: flex; align-items: center; min-width: 0; }
-ion-button { max-width: 100%; white-space: normal; }
-</style>

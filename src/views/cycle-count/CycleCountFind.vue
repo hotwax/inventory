@@ -41,10 +41,12 @@
           :facility-ids="filters.facilityIds"
           @update:facility-ids="updateFilter('facilityIds', $event)"
         />
-        <ion-button v-if="queue === 'closed'" color="medium" fill="outline" :data-testid="prefix + '-more-filters-btn'" @click="openDateFilters">
-          {{ translate("More filters") }}
-          <ion-icon slot="end" :icon="filterOutline" />
-        </ion-button>
+        <ion-item v-if="queue === 'closed'" lines="none" button detail :data-testid="prefix + '-more-filters-btn'" @click="openDateFilters">
+          <ion-label class="ion-text-wrap">
+            {{ translate("Date filters") }}
+            <p>{{ dateSummary }}</p>
+          </ion-label>
+        </ion-item>
       </FindFilterCard>
       <p v-if="syncError" role="status" class="empty-state">
         {{ translate("Could not refresh cycle counts.") }}
@@ -139,9 +141,9 @@
 import { commonUtil, logger, translate } from "@common";
 import { useSeedData } from "@common/db";
 import { IonBadge, IonButton, IonButtons, IonChip, IonContent, IonFab, IonFabButton, IonHeader, IonIcon, IonInfiniteScroll, IonInfiniteScrollContent, IonInput, IonItem, IonLabel, IonList, IonListHeader, IonMenuButton, IonModal, IonPage, IonProgressBar, IonSelect, IonSelectOption, IonTitle, IonToolbar, alertController } from "@ionic/vue";
-import { addOutline, downloadOutline, filterOutline, storefrontOutline } from "ionicons/icons";
+import { addOutline, downloadOutline, storefrontOutline } from "ionicons/icons";
 import { DateTime } from "luxon";
-import { reactive, ref } from "vue";
+import { computed, reactive, ref } from "vue";
 import FacilityFilterItem from "@/components/FacilityFilterItem.vue";
 import FindFilterCard from "@/components/FindFilterCard.vue";
 import { useCycleCountFind } from "@/composables/useCycleCountFind";
@@ -186,6 +188,8 @@ const dateFields = [
   { key: "closedDateTo", label: "Closed before", testId: "closed-filter-closed-to-input" },
   { key: "closedDate", label: "Closed after", testId: "closed-filter-closed-from-input" },
 ];
+const dateSummary = computed(() => dateFields.filter(({ key }) => filters.value[key])
+  .map(({ key, label }) => `${translate(label)} ${filters.value[key]}`).join(", ") || translate("All dates"));
 const draftDates = reactive<Record<string, string>>({});
 
 function openCount(workEffortId: string) {

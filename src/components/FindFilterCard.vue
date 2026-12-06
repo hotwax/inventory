@@ -71,6 +71,16 @@ onBeforeUnmount(() => clearTimeout(timer));
   min-width: 0;
 }
 
+.find-filters :deep(.lookup-filter) {
+  display: flex;
+  align-items: center;
+}
+
+.find-filters :deep(.lookup-filter > ion-item) {
+  flex: 1;
+  min-width: 0;
+}
+
 .find-filters :deep(ion-select) {
   width: 100%;
   max-width: none;

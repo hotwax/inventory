@@ -1,5 +1,5 @@
-import { commonUtil, logger } from "@common";
-import { computed, ref } from "vue";
+import { api, commonUtil, logger, translate } from "@common";
+import { computed, reactive, ref } from "vue";
 import { useInventoryReports } from "@/composables/useInventoryReports";
 
 interface Variance {
@@ -12,6 +12,7 @@ interface Variance {
   varianceReasonId?: string;
   quantityOnHandVar?: number;
   changeByUserLoginId?: string;
+  adjustmentPartyId?: string;
   createdStamp?: number;
 }
 
@@ -31,6 +32,43 @@ export function useVarianceFind() {
   const pageSize = Number(import.meta.env.VITE_VIEW_SIZE) || 20;
   let nextPage = 0;
   let generation = 0;
+
+  const partyLogins = reactive(new Map<string, string>());
+
+  function recordedBy(row: Variance) {
+    if(row.changeByUserLoginId) {return row.changeByUserLoginId;}
+    if(!row.adjustmentPartyId) {return translate("User not recorded");}
+
+    return partyLogins.get(row.adjustmentPartyId) || `${translate("Party ID")} ${row.adjustmentPartyId}`;
+  }
+
+  async function loadAdjustmentUsers(result: Variance[]) {
+    const parties = new Set<string>();
+    for(const { changeByUserLoginId, adjustmentPartyId } of result) {
+      if(!changeByUserLoginId && adjustmentPartyId && !partyLogins.has(adjustmentPartyId)) {parties.add(adjustmentPartyId);}
+    }
+    if(!parties.size) {return;}
+
+    const users = new Map<string, Set<string>>();
+    const size = 100;
+    for(let pageIndex = 0; ; pageIndex++) {
+      const response = await api({ url: "oms/users", method: "GET", params: {
+        partyId: [...parties].join(","), partyId_op: "in", pageIndex, pageSize: size, orderByField: "partyId,userLoginId",
+        fieldsToSelect: "partyId,userLoginId",
+      } });
+      if(commonUtil.hasError(response) || !Array.isArray(response.data)) {throw response;}
+      for(const { partyId, userLoginId } of response.data) {
+        if(!users.has(partyId)) {users.set(partyId, new Set());}
+        if(userLoginId) {users.get(partyId)!.add(userLoginId);}
+      }
+      if(response.data.length < size) {break;}
+    }
+    // A party with multiple logins identifies the person but cannot identify the account used.
+    for(const party of parties) {
+      const logins = users.get(party);
+      partyLogins.set(party, logins?.size === 1 ? [...logins][0] : "");
+    }
+  }
 
   async function load(append = false, keepRows = false) {
     if(append && (loading.value || !hasMore.value)) {return;}
@@ -54,6 +92,7 @@ export function useVarianceFind() {
       rows.value = append ? [...rows.value, ...result] : result;
       hasMore.value = result.length === pageSize;
       nextPage++;
+      await loadAdjustmentUsers(result).catch(error => logger.error("Could not resolve variance adjustment users", error));
     } catch (error) {
       if(generation === request) {
         retryAppend = append;
@@ -79,5 +118,5 @@ export function useVarianceFind() {
     return load();
   }
 
-  return { rows, filters, failure, loading, hasMore, invalidDates, load, setFilter, clear, retry: () => load(retryAppend, true) };
+  return { rows, filters, failure, loading, hasMore, invalidDates, load, setFilter, clear, recordedBy, retry: () => load(retryAppend, true) };
 }

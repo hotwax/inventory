@@ -75,20 +75,20 @@ test("a dashboard stage opens transfer orders with the matching status", async (
   await expect(page.getByTestId("transfer-filter-status-select")).toHaveJSProperty("value", "ORDER_CREATED");
 });
 
-test("variances can be found by a store's adjustment reference", async ({ page }) => {
+test("variances can be found by physical inventory ID", async ({ page }) => {
   await page.goto("/variances");
   const references = page.getByTestId("variance-list").locator(".list-item > ion-label:first-child p");
   await expect(references.first()).toBeVisible({ timeout: 40_000 });
-  const reference = (await references.first().innerText()).split(" · ")[1];
+  const reference = (await references.first().innerText()).trim();
   expect(reference).toBeTruthy();
-  const search = page.getByPlaceholder("Search by adjustment reference");
+  const search = page.getByPlaceholder("Search by physical inventory ID");
   await search.fill("NO-SUCH-QA-VARIANCE");
   await search.press("Enter");
   await expect(page.getByTestId("variance-empty")).toBeVisible();
   await search.fill(reference);
   await search.press("Enter");
-  await expect(references.first()).toHaveText(`Reference · ${ reference}`);
-  expect(await references.allTextContents()).toEqual(Array(await references.count()).fill(`Reference · ${ reference}`));
+  await expect(references.first()).toHaveText(reference);
+  expect(await references.allTextContents()).toEqual(Array(await references.count()).fill(reference));
 });
 
 test("variances combine the selected SKU, facility, reason and date range", async ({ page }) => {
@@ -100,7 +100,7 @@ test("variances combine the selected SKU, facility, reason and date range", asyn
     line.sku && line.productId && line.facilityId && line.reasonEnumId);
   expect(record, "The OMS has a posted variance with a current reason").toBeTruthy();
 
-  const search = page.getByPlaceholder("Search by adjustment reference");
+  const search = page.getByPlaceholder("Search by physical inventory ID");
   await search.fill(record.physicalInventoryId);
   await search.press("Enter");
   await page.getByTestId("variance-product").click();
@@ -124,7 +124,7 @@ test("variances combine the selected SKU, facility, reason and date range", asyn
   await through.fill("2099-12-31");
   await through.blur();
   const match = page.getByTestId("variance-list").locator(".list-item").filter({ hasText: record.sku });
-  await expect(match.first()).toContainText(record.physicalInventoryId);
+  await expect(match.first().locator("ion-label > p").first()).toHaveText(record.physicalInventoryId);
   await expect(match.first()).toContainText(reasonName!);
   await from.fill("2099-12-30");
   await from.blur();
@@ -134,15 +134,18 @@ test("variances combine the selected SKU, facility, reason and date range", asyn
 test("inventory transfer product search selects a real SKU and clears it", async ({ page }) => {
   await page.goto("/transfers/inventory");
   const picker = page.getByTestId("inventory-transfers-product-search-btn");
+  await expect(picker).toHaveJSProperty("tagName", "ION-ITEM");
+  await expect(picker.locator("ion-label > p")).toHaveText("All products");
   await picker.click();
   const modal = page.locator("ion-modal").last();
   const row = modal.locator("ion-list ion-item").first();
   await expect(row).toBeVisible();
   await row.click();
   await expect(modal).toHaveCount(0);
-  await expect(picker).not.toContainText("Search products");
-  await page.getByRole("button", { name: "Clear filters" }).click();
-  await expect(picker).toContainText("Search products");
+  await expect(picker).not.toContainText("All products");
+  await page.getByRole("button", { name: "Clear product filter" }).click();
+  await expect(picker.locator("ion-label > p")).toHaveText("All products");
+  await expect(modal).toHaveCount(0);
   await page.getByRole("button", { name: "Create inventory transfer" }).click();
   const form = page.locator("ion-modal").last();
   await expect(form.locator("ion-fab-button")).toHaveJSProperty("disabled", true);
@@ -167,7 +170,7 @@ test("mis-shipped receipts open the order reported by the OMS", async ({ page, i
 
 test("the order picker filters inventory transfers using the selected sales order", async ({ page }) => {
   await page.goto("/transfers/inventory");
-  const picker = page.getByRole("button", { name: /Order ID.*Select order/i });
+  const picker = page.getByRole("button", { name: /Order ID.*All orders/i });
   await picker.click();
   const dialog = page.locator("ion-modal").filter({ has: page.getByPlaceholder("Search sales orders") });
   const search = dialog.getByPlaceholder("Search sales orders");
@@ -177,6 +180,8 @@ test("the order picker filters inventory transfers using the selected sales orde
   const id = (await order.locator("p").innerText()).trim();
   await order.click();
   await expect(page.getByRole("button", { name: new RegExp(`Order ID.*${id}`) })).toBeVisible();
+  await page.getByRole("button", { name: "Clear order filter" }).click();
+  await expect(picker).toBeVisible();
 });
 
 test("a missing transfer order identifies the order and returns to the transfer list", async ({ page }) => {
@@ -185,6 +190,20 @@ test("a missing transfer order identifies the order and returns to the transfer 
   await expect(page.getByTestId("order-footer-cancel")).toHaveCount(0);
   await page.getByTestId("transfer-order-back-to-list").click();
   await expect(page).toHaveURL(/\/transfers\/orders$/);
+});
+
+test("closed count date filters show the applied date on the picker row", async ({ page }) => {
+  await page.goto("/closed");
+  const picker = page.getByTestId("closed-more-filters-btn");
+  await expect(picker).toHaveJSProperty("tagName", "ION-ITEM");
+  await expect(picker).toContainText("All dates");
+  await picker.click();
+  const modal = page.getByTestId("closed-filters-modal");
+  await modal.getByTestId("closed-filter-created-from-input").locator("input").fill("2020-01-01");
+  await modal.getByTestId("closed-filters-apply-btn").click();
+  await expect(picker).toContainText("Created after 2020-01-01");
+  await page.getByRole("button", { name: "Clear filters" }).click();
+  await expect(picker).toContainText("All dates");
 });
 
 test("cancelling an export with list-only filters keeps the closed queue filtered", async ({ page }) => {

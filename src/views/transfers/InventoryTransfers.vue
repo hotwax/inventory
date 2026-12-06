@@ -15,10 +15,13 @@
         @clear="resetFilters"
       >
         <div class="lookup-filter">
-          <ion-button fill="outline" @click="selectOrder">
-            {{ translate('Order ID') }} · {{ filters.orderId || translate('Select order') }}
-          </ion-button>
-          <ion-button v-if="filters.orderId" fill="clear" @click="applyFilter('orderId', '')">
+          <ion-item lines="none" button detail @click="selectOrder">
+            <ion-label>
+              {{ translate('Order ID') }}
+              <p>{{ filters.orderId || translate('All orders') }}</p>
+            </ion-label>
+          </ion-item>
+          <ion-button v-if="filters.orderId" type="reset" fill="clear" :aria-label="translate('Clear order filter')" @click="applyFilter('orderId', '')">
             {{ translate('Clear') }}
           </ion-button>
         </div>
@@ -280,7 +283,6 @@ function statusColor(statusId: string) {
 </script>
 
 <style scoped>
-.lookup-filter { display: flex; align-items: center; }
 .empty-state { display: flex; min-height: 16rem; flex-direction: column; align-items: center; justify-content: center; text-align: center; }
 .empty-state ion-icon { font-size: 72px; }
 

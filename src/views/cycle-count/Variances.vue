@@ -9,7 +9,7 @@
     <ion-content>
       <FindFilterCard
         :model-value="filters.physicalInventoryId"
-        :placeholder="translate('Search by adjustment reference')"
+        :placeholder="translate('Search by physical inventory ID')"
         search-test-id="variance-search"
         @search="setFilter('physicalInventoryId', $event)"
         @clear="clear"
@@ -55,20 +55,20 @@
       </FindFilterCard>
 
       <p v-if="filters.reasonEnumId" class="ion-padding-horizontal">
-        {{ translate("On this OMS, use the adjustment reference to find older variances that used a legacy reason code.") }}
+        {{ translate("On this OMS, use the physical inventory ID to find older variances that used a legacy reason code.") }}
       </p>
       <ion-progress-bar v-if="loading" type="indeterminate" data-testid="variance-loading" />
       <ion-list v-if="rows.length" class="find-results variance-results" data-testid="variance-list">
         <div v-for="row in rows" :key="row.physicalInventoryId + '/' + row.inventoryItemId" class="list-item">
           <ion-label>
             {{ row.sku || row.productId || row.inventoryItemId }}
-            <p>{{ translate("Reference") }} · {{ row.physicalInventoryId }}</p>
+            <p>{{ row.physicalInventoryId }}</p>
           </ion-label>
           <ion-label>{{ seed.facilityName(row.facilityId) || '—' }}<p>{{ translate("Facility") }}</p></ion-label>
           <ion-label>{{ reasonLabel(row.reasonEnumId || row.varianceReasonId) }}<p>{{ translate("Reason") }}</p></ion-label>
           <ion-label>{{ signedUnits(row.quantityOnHandVar) }}<p>{{ translate("Quantity change") }}</p></ion-label>
           <ion-label class="metadata">
-            {{ commonUtil.formatDateTimeValue(row.createdStamp) || '—' }}<p>{{ row.changeByUserLoginId || '—' }}</p>
+            {{ commonUtil.formatDateTimeValue(row.createdStamp) || '—' }}<p>{{ recordedBy(row) }}</p>
           </ion-label>
         </div>
       </ion-list>
@@ -104,7 +104,7 @@ import { useInventory } from "@/composables/useInventory";
 import { useInventoryFacilities } from "@/composables/useInventoryFacilities";
 import { useVarianceFind } from "@/composables/useVarianceFind";
 
-const { rows, filters, failure, loading, hasMore, invalidDates, load, setFilter, clear, retry } = useVarianceFind();
+const { rows, filters, failure, loading, hasMore, invalidDates, load, setFilter, clear, recordedBy, retry } = useVarianceFind();
 const { facilities } = useInventoryFacilities();
 const seed = useSeedData();
 const { fetchInventoryReasonEnums } = useInventory();

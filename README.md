@@ -15,6 +15,8 @@ pnpm --filter inventory dev
 
 Open [Inventory on localhost](http://localhost:5175).
 
+The Variances page reads the [recorded variances DataDocument](oms/InvReportRecordedVariances.xml). Its `adjustmentPartyId` field identifies the user on adjustments whose variance line has no login.
+
 ## Checks
 
 Run `pnpm --filter inventory typecheck`, `pnpm --filter inventory test:unit`, and `pnpm --filter inventory build`. The build runs the shared AccxUI ESLint rules and verifies the database sync wiring. For desktop alignment, phone overflow, and facility selection, see the [browser tests](tests/e2e/README.md).
