@@ -19,6 +19,28 @@ describe("OrderActionValidator", () => {
     expect(OrderActionValidator.validateFooterAction(received, "CANCEL", new Set(), true).allowed).toBe(false);
   });
 
+  it("uses the same whole-order transitions in the find and detail views", () => {
+    const validate = (order: any, action: "CANCEL" | "APPROVE") => {
+      const check = OrderActionValidator.validateOrderAction(order, action);
+      expect(OrderActionValidator.validateFooterAction(order, action, new Set(), false)).toEqual(check);
+
+      return check;
+    };
+    expect(validate({ statusId: "ORDER_CREATED" }, "APPROVE").allowed).toBe(true);
+    expect(validate({ statusId: "ORDER_APPROVED" }, "CANCEL")).toMatchObject({ allowed: false, needsDetails: true });
+    const approved = { statusId: "ORDER_APPROVED", statusFlowId: "TO_Fulfill_And_Receive", items: [], shipments: [], hasReceipts: false };
+    expect(validate(approved, "APPROVE").allowed).toBe(false);
+    expect(validate(approved, "CANCEL").allowed).toBe(true);
+    expect(validate({ ...approved, hasReceipts: true }, "CANCEL").allowed).toBe(false);
+    expect(validate({ ...approved, items: [{ totalIssuedQuantity: "1" }] }, "CANCEL").allowed).toBe(false);
+    for(const shipmentStatusId of ["SHIPMENT_PACKED", "SHIPMENT_SHIPPED"]) {
+      expect(validate({ ...approved, statusFlowId: "TO_Receive_Only", shipments: [{ shipmentTypeId: "OUT_TRANSFER", shipmentStatusId }] }, "CANCEL").allowed).toBe(false);
+    }
+    for(const statusId of ["ORDER_COMPLETED", "ORDER_CANCELLED", "ORDER_REJECTED"]) {
+      for(const action of ["APPROVE", "CANCEL"] as const) {expect(validate({ statusId }, action).allowed).toBe(false);}
+    }
+  });
+
   it("only acts on eligible items included in the selection", () => {
     const open = { orderItemSeqId: "1", statusId: "ITEM_PENDING_FULFILL", quantity: "10", totalIssuedQuantity: "3" };
     const done = { orderItemSeqId: "2", statusId: "ITEM_COMPLETED" };

@@ -320,7 +320,7 @@ import { useProductCatalogStore } from "@/store/productCatalog";
 
 import { formatTransferDateTime as formatDateTime } from "@/utils/dateTime";
 
-import { OrderActionValidator, OrderFooterAction } from "@/utils/orderActionValidator";
+import { OrderActionValidator, type OrderFooterAction, type OrderStatusAction } from "@/utils/orderActionValidator";
 
 const seed = useSeedData();
 const orderStore = useOrderStore();
@@ -429,7 +429,7 @@ function handleFooterAction(action: OrderFooterAction) {
       if(selectedItemSeqIds.value.size > 0 && !isAllSelected.value) {
         closeSelectedItems();
       } else {
-        changeOrderStatus("ORDER_CANCELLED");
+        confirmCancelOrder();
       }
       break;
     case "BULK_RECEIVE":
@@ -439,7 +439,7 @@ function handleFooterAction(action: OrderFooterAction) {
       openTransferItems("CLOSE_FULFILLMENT");
       break;
     case "APPROVE":
-      updateOrderStatus("ORDER_APPROVED");
+      updateOrderStatus("APPROVE");
       break;
     default:
   }
@@ -707,13 +707,7 @@ async function fetchOrderDetails() {
   isLoading.value = Object.values(active).some(task => task.status === "error");
 }
 
-async function changeOrderStatus(updatedStatusId: string) {
-  if(updatedStatusId === "ORDER_APPROVED") {
-    updateOrderStatus(updatedStatusId);
-
-    return;
-  }
-
+async function confirmCancelOrder() {
   const alert = await alertController.create({
     header: translate("Cancel Transfer Order"),
     message: translate("Cancelation cannot be reverted. Are you sure you want to cancel this transfer order?"),
@@ -723,7 +717,7 @@ async function changeOrderStatus(updatedStatusId: string) {
     }, {
       text: translate("Cancel"),
       handler: () => {
-        updateOrderStatus(updatedStatusId);
+        updateOrderStatus("CANCEL");
       }
     }]
   })
@@ -731,30 +725,13 @@ async function changeOrderStatus(updatedStatusId: string) {
 
 }
 
-async function updateOrderStatus(updatedStatusId: string) {
+async function updateOrderStatus(action: OrderStatusAction) {
+  if(isUpdatingOrderStatus.value) {return;}
   isUpdatingOrderStatus.value = true;
-  let resp;
   try {
-    if(updatedStatusId === "ORDER_APPROVED") {
-      if(currentOrder.value.statusFlowId === "TO_Receive_Only") {
-        resp = await orderStore.approveWarehouseFulfillOrder({ orderId: currentOrder.value.orderId })
-      } else {
-        resp = await orderStore.approveOrder({ orderId: currentOrder.value.orderId })
-      }
-    }
-    if(updatedStatusId === "ORDER_CANCELLED") {
-      resp = await orderStore.cancelOrder({ orderId: currentOrder.value.orderId })
-    }
-
-    if(!commonUtil.hasError(resp)) {
-      commonUtil.showToast(translate("Order status updated successfully."), { position: "top" })
-      await Promise.all([
-        orderStore.fetchOrderDetails(props.orderId),
-        fetchOrderTimeline()
-      ]);
-    } else {
-      throw resp.data;
-    }
+    await orderStore.applyStatusAction(props.orderId, action);
+    commonUtil.showToast(translate("Order status updated successfully."), { position: "top" });
+    await Promise.all([orderStore.fetchOrderDetails(props.orderId), fetchOrderTimeline()]);
   } catch (error: any) {
     const serverError = commonUtil.getErrorMessage(error);
     logger.error(error);

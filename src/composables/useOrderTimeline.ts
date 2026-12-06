@@ -19,7 +19,7 @@ export function useOrderTimeline(orderId: Ref<string>) {
 
     // Add shipments to timeline reactively
     const shipments = currentOrder.value?.shipments || [];
-    shipments.forEach((shipment: any) => {
+    shipments.filter((shipment: any) => (shipment.shipmentStatusId ?? shipment.statusId) === "SHIPMENT_SHIPPED").forEach((shipment: any) => {
       timeline.push({
         ...shipment,
         statusDatetime: commonUtil.parseDateTimeValue(shipment.statusDate)?.toMillis(),

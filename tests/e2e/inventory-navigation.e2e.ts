@@ -129,3 +129,27 @@ test("inventory lookup and transfer orders use the shared result controls", asyn
   await expect(orderSort).toHaveText("Oldest first");
   await expect(page.getByTestId(/^orders-row-/).first()).toBeVisible();
 });
+
+test("completed transfer orders can be selected but offer no status change", async ({ page, isMobile }) => {
+  await page.goto("/transfers/orders");
+  await page.getByTestId("transfer-filter-status-select").click();
+  await page.getByRole("radio", { name: /^(Completed|ORDER_COMPLETED)$/ }).click();
+  const rows = page.getByTestId(/^orders-row-/);
+  await expect(rows.first().locator("ion-badge")).toHaveText("Completed");
+  const header = page.locator("ion-list-header.find-results-header");
+  await header.getByRole("button", { name: "Select", exact: true }).click();
+  await rows.first().click();
+  const footer = page.locator("ion-footer.bulk-actions-footer");
+  await expect(footer).toContainText("1 selected");
+  await expect(page.getByRole("status").filter({ hasText: "Only Created or Approved orders can be cancelled." })).toBeVisible();
+  const actions = isMobile ? page.locator("ion-action-sheet") : footer;
+  if(isMobile) {await footer.getByRole("button", { name: "More actions" }).click();}
+  await expect(actions.getByRole("button", { name: "Export selected CSV" })).toBeVisible();
+  await expect(actions.getByRole("button", { name: /^(Approve|Cancel) orders$/ })).toHaveCount(0);
+  if(isMobile) {await actions.getByRole("button", { name: "Close", exact: true }).click();}
+  await header.getByRole("checkbox", { name: "Select all loaded transfer orders" }).click();
+  await expect(footer).toContainText(`${await rows.count()} selected`);
+  await header.getByRole("button", { name: "Done", exact: true }).click();
+  await expect(footer).toHaveCount(0);
+  await expect(rows.first()).toHaveAttribute("role", "link");
+});

@@ -1,7 +1,10 @@
 export type OrderItemActionId = "EDIT" | "REMOVE" | "FULFILL" | "RECEIVE" | "CLOSE_FULFILLMENT" | "APPROVE" | "CANCEL";
 export type OrderFooterActionId = "ADD_ITEMS" | "CANCEL" | "CLOSE_FULFILLMENT" | "BULK_RECEIVE" | "APPROVE";
 
+export type OrderStatusAction = "APPROVE" | "CANCEL";
+
 export interface ActionValidationResult {
+  needsDetails?: boolean;
   allowed: boolean;
   reason?: string;
 }
@@ -22,6 +25,28 @@ export interface OrderFooterAction {
 }
 
 export const OrderActionValidator = {
+  validateOrderAction(order: any, action: OrderStatusAction): ActionValidationResult {
+    if(order.statusId === "ORDER_CREATED") {return { allowed: true };}
+    if(action === "APPROVE") {return { allowed: false, reason: "Only Created orders can be approved." };}
+    if(order.statusId !== "ORDER_APPROVED") {return { allowed: false, reason: "Only Created or Approved orders can be cancelled." };}
+    if(!Array.isArray(order.items)) {return { allowed: false, needsDetails: true };}
+    if(order.hasReceipts || order.items.some((item: any) => Number(item.receivedQty) > 0)) {
+      return { allowed: false, reason: "Cannot cancel order once items have been received." };
+    }
+    if(order.hasReceipts === undefined || !Array.isArray(order.shipments)) {return { allowed: false, needsDetails: true };}
+    if(this.hasFulfillmentImpact(order)) {
+      return { allowed: false, reason: "Cannot cancel order once inventory has been impacted (packed or shipped)." };
+    }
+
+    return { allowed: true };
+  },
+
+  hasFulfillmentImpact(order: any): boolean {
+    return !!(order.shipments?.some((shipment: any) =>
+      shipment.shipmentTypeId === "OUT_TRANSFER" && ["SHIPMENT_PACKED", "SHIPMENT_SHIPPED"].includes(shipment.shipmentStatusId ?? shipment.statusId)) ||
+      (order.statusFlowId !== "TO_Receive_Only" && order.items?.some((item: any) => Number(item.totalIssuedQuantity) > 0)));
+  },
+
   /**
    * VALIDATION MODE: Validates a specific footer action.
    */
@@ -34,27 +59,9 @@ export const OrderActionValidator = {
 
         return { allowed: true };
 
-      case "CANCEL": {
-        if(order.statusId === "ORDER_CREATED") {return { allowed: true };}
-        if(order.statusId !== "ORDER_APPROVED") {
-          return { allowed: false, reason: "Only Created or Approved orders can be cancelled." };
-        }
-        // Receipts always block cancellation, regardless of flow
-        const hasReceipts = order.items?.some((item: any) => (item.receivedQty || 0) > 0);
-        if(hasReceipts) {return { allowed: false, reason: "Cannot cancel order once items have been received." };}
-
-        // Fulfillment impact only blocks cancellation for non-receive-only flows
-        if(order.statusFlowId !== "TO_Receive_Only") {
-          const hasInventoryImpact = order.shipments?.some((shipment: any) =>
-            shipment.shipmentTypeId === "OUT_TRANSFER" && ["SHIPMENT_PACKED", "SHIPMENT_SHIPPED"].includes(shipment.statusId)) || order.items?.some((item: any) => (item.totalIssuedQuantity || 0) > 0);
-
-          if(hasInventoryImpact) {
-            return { allowed: false, reason: "Cannot cancel order once inventory has been impacted (packed or shipped)." };
-          }
-        }
-
-        return { allowed: true };
-      }
+      case "APPROVE":
+      case "CANCEL":
+        return this.validateOrderAction(order, actionId);
 
       case "CLOSE_FULFILLMENT": {
         // Only applicable to non-receive-only flows
@@ -65,8 +72,7 @@ export const OrderActionValidator = {
           return { allowed: false, reason: "Order must be Approved to close fulfillment." };
         }
         // Only available once cancellation is blocked (i.e., inventory has been impacted)
-        const hasInventoryImpact = order.shipments?.some((shipment: any) =>
-          shipment.shipmentTypeId === "OUT_TRANSFER" && ["SHIPMENT_PACKED", "SHIPMENT_SHIPPED"].includes(shipment.statusId)) || order.items?.some((item: any) => (item.totalIssuedQuantity || 0) > 0 || (item.receivedQty || 0) > 0);
+        const hasInventoryImpact = this.hasFulfillmentImpact(order) || order.items?.some((item: any) => Number(item.receivedQty) > 0);
         if(!hasInventoryImpact) {
           return { allowed: false, reason: "Close Fulfillment is only available after inventory has been impacted." };
         }
@@ -205,11 +211,12 @@ export const OrderActionValidator = {
       });
     }
 
-    if(order.statusId === "ORDER_CREATED") {
+    const approval = this.validateOrderAction(order, "APPROVE");
+    if(approval.allowed) {
       actions.push({
         id: "APPROVE",
         label: "Approve",
-        validation: { allowed: true }
+        validation: approval
       });
     }
 

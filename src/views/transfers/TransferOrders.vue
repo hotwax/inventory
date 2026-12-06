@@ -20,10 +20,36 @@
         <TransferFiltersContent />
       </FindFilterCard>
       <ion-progress-bar v-if="orderStore.isFetching" type="indeterminate" data-testid="transfers-loading" />
+      <ion-item v-if="progress" lines="none" role="status">
+        <ion-label>{{ translate("Processing transfer orders ({done}/{total})", progress) }}</ion-label>
+      </ion-item>
+      <ion-list v-if="failures.length" aria-live="polite" data-testid="transfer-status-failures">
+        <ion-list-header>{{ translate("Orders that could not be updated") }}</ion-list-header>
+        <ion-item v-for="failure in failures" :key="failure.id">
+          <ion-label class="ion-text-wrap">
+            {{ failure.id }}<p>{{ failure.reason }}</p>
+          </ion-label>
+        </ion-item>
+      </ion-list>
       <ion-list class="find-results">
-        <FindResultsHeader v-if="orderStore.orders.length" :count-label="translate('{count} transfer orders loaded', { count: orderStore.orders.length })" :selectable="false">
+        <FindResultsHeader
+          v-if="orderStore.orders.length"
+          :count-label="translate('{count} transfer orders loaded', { count: orderStore.orders.length })"
+          :selectable="userStore.hasPermission(Actions.APP_TRANSFER_ORDER_UPDATE)"
+          :select-all-label="translate('Select all loaded transfer orders')"
+          :select-mode="selectMode"
+          :all-selected="allSelected"
+          :some-selected="someSelected"
+          @select-all="!busy && selectAll($event)"
+          @toggle-select-mode="!busy && toggleSelectMode()"
+        >
           <ResultSortPopover :model-value="orderStore.sort" :options="sortOptions" trigger-id="transfers-sort-btn" @update:model-value="orderStore.setSort" />
         </FindResultsHeader>
+        <ion-item v-if="selectMode && hint" lines="none">
+          <ion-note class="ion-text-wrap" role="status" data-testid="transfer-selection-hint">
+            {{ hint }}
+          </ion-note>
+        </ion-item>
         <div v-if="!orderStore.isFetching && !orderStore.orders.length" class="empty-state" data-testid="transfers-empty">
           <template v-if="orderStore.hasFilters">
             <p>{{ translate("No transfer orders found for the applied filters.") }}</p>
@@ -38,8 +64,27 @@
           </template>
         </div>
         <template v-else-if="orderStore.orders.length">
-          <div v-for="order in orderStore.orders" :key="order.orderId" class="list-item order" :data-testid="`orders-row-${order.orderId}`" role="link" tabindex="0" @keydown.enter="router.push(`/transfers/orders/${order.orderId}`)" @click="router.push(`/transfers/orders/${order.orderId}`)">
+          <div
+            v-for="order in orderStore.orders"
+            :key="order.orderId"
+            class="list-item order"
+            :data-testid="`orders-row-${order.orderId}`"
+            :role="selectMode ? undefined : 'link'"
+            :tabindex="selectMode ? undefined : 0"
+            @keydown.enter.self="!selectMode && openRow(order.orderId)"
+            @click="openRow(order.orderId)"
+          >
             <ion-item lines="none">
+              <ion-checkbox
+                v-if="selectMode"
+                slot="start"
+                :checked="selected.has(order.orderId)"
+                :disabled="busy"
+                :data-testid="`transfer-select-${order.orderId}`"
+                :aria-label="translate('Select transfer order {id}', { id: order.orderId })"
+                @click.stop
+                @ion-change="setSelected(order.orderId, $event.detail.checked)"
+              />
               <ion-label>
                 {{ order.orderName }}
                 <p>{{ order.orderId }}</p>
@@ -67,23 +112,27 @@
       <ion-infinite-scroll v-if="orderStore.hasMoreOrders" data-testid="transfers-infinite-scroll" threshold="100px" @ion-infinite="loadMoreOrders">
         <ion-infinite-scroll-content loading-spinner="crescent" :loading-text="translate('Loading')" />
       </ion-infinite-scroll>
-      <ion-fab slot="fixed" vertical="bottom" horizontal="end">
+      <ion-fab v-if="!selectMode" slot="fixed" vertical="bottom" horizontal="end">
         <ion-fab-button :aria-label="translate('Create transfer order')" @click="router.push('/transfers/create-order')">
           <ion-icon :icon="addOutline" />
         </ion-fab-button>
       </ion-fab>
     </ion-content>
+    <BulkSelectionFooter v-if="selectMode" :count="selected.size" :disabled="busy" :actions="actions" :build-csv="buildCsv" filename="transfer-orders.csv" />
   </ion-page>
 </template>
 
 <script setup lang="ts">
-import { FindResultsHeader, ResultSortPopover, commonUtil, translate } from "@common";
+import { BulkSelectionFooter, FindResultsHeader, ResultSortPopover, commonUtil, translate } from "@common";
 import { useSeedData } from "@common/db";
-import { IonBadge, IonButton, IonButtons, IonChip, IonContent, IonFab, IonFabButton, IonHeader, IonIcon, IonInfiniteScroll, IonInfiniteScrollContent, IonItem, IonLabel, IonList, IonMenuButton, IonNote, IonPage, IonProgressBar, IonTitle, IonToolbar, onIonViewWillEnter } from "@ionic/vue";
+import { IonBadge, IonButton, IonButtons, IonCheckbox, IonChip, IonContent, IonFab, IonFabButton, IonHeader, IonIcon, IonInfiniteScroll, IonInfiniteScrollContent, IonItem, IonLabel, IonList, IonListHeader, IonMenuButton, IonNote, IonPage, IonProgressBar, IonTitle, IonToolbar, onIonViewWillEnter, onIonViewWillLeave } from "@ionic/vue";
 import type { InfiniteScrollCustomEvent } from "@ionic/vue";
 import { addOutline, downloadOutline, sendOutline } from "ionicons/icons";
+import { watch } from "vue";
+import Actions from "@/authorization/actions";
 import FindFilterCard from "@/components/FindFilterCard.vue";
 import TransferFiltersContent from "@/components/TransferFiltersContent.vue";
+import { useTransferOrderSelection } from "@/composables/useTransferOrderSelection";
 import router from "@/router";
 import { useOrderStore } from "@/store/order";
 
@@ -94,7 +143,18 @@ const sortOptions = [{ value: "orderDate desc", label: "Newest first" }, { value
 const orderStore = useOrderStore();
 const userStore = useUserStore();
 
+const { selectMode, selected, allSelected, someSelected, selectAll, setSelected, toggleSelected, toggleSelectMode, exitSelectMode, actions, busy, progress, hint, failures, buildCsv } = useTransferOrderSelection();
+watch([() => orderStore.appliedFilters, () => orderStore.sort], exitSelectMode);
+onIonViewWillLeave(exitSelectMode);
 onIonViewWillEnter(() => orderStore.findTransferOrders());
+
+function openRow(orderId: string) {
+  if(selectMode.value) {
+    if(!busy.value) {toggleSelected(orderId);}
+  } else {
+    router.push(`/transfers/orders/${orderId}`);
+  }
+}
 
 async function loadMoreOrders(event: InfiniteScrollCustomEvent) {
   await orderStore.findTransferOrders(true);

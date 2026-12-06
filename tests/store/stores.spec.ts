@@ -110,6 +110,30 @@ describe("Inventory Pinia stores", () => {
     expect(store.missingOrderId).toBe("");
   });
 
+  it("rechecks status and permission before posting a transfer order action", async () => {
+    const store = useOrderStore();
+    await expect(store.applyStatusAction("A", "CANCEL")).rejects.toThrow("permission");
+    expect(mockApi).not.toHaveBeenCalled();
+    await useUserStore().setPermissions(["COMMON_ADMIN"]);
+    const order = { orderId: "A", statusId: "ORDER_CREATED", statusFlowId: "TO_Receive_Only", items: [] };
+    const shipments: any[] = [];
+    mockApi.mockImplementation(({ url, method }) => {
+      if(method === "POST") {return { data: {} };}
+      if(url.endsWith("/receipts")) {return { data: [] };}
+      if(url === "poorti/transferShipments") {return { data: { shipments } };}
+
+      return { data: { order } };
+    });
+    expect((await store.checkStatusAction("A", "CANCEL")).validation.allowed).toBe(true);
+    await store.applyStatusAction("A", "APPROVE");
+    expect(mockApi.mock.lastCall?.[0].url).toBe("oms/transferOrders/A/approveWhFulfill");
+    order.statusId = "ORDER_APPROVED";
+    shipments.push({ shipmentTypeId: "OUT_TRANSFER", shipmentStatusId: "SHIPMENT_PACKED" });
+    await expect(store.applyStatusAction("A", "CANCEL")).rejects.toThrow(/packed or shipped/);
+    expect(mockApi.mock.calls.filter(([r]) => r.method === "POST")).toHaveLength(1);
+    expect(store.current).toEqual({});
+  });
+
   it("discards a late response after another order search", async () => {
     const store = useOrderStore();
     let respond!: (response: any) => void;
