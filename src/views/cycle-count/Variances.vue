@@ -32,6 +32,9 @@
             {{ label }}
           </ion-select-option>
         </ion-select>
+        <ion-item lines="none" button detail data-testid="variance-user-login" @click="selectUser">
+          <ion-label>{{ translate("User login") }}<p>{{ filters.userLoginId || translate("All users") }}</p></ion-label>
+        </ion-item>
         <ion-input
           type="date"
           :label="translate('From date')"
@@ -72,18 +75,18 @@
             </ion-select-option>
           </ion-select>
         </ion-list-header>
-        <div v-for="row in rows" :key="row.physicalInventoryId + '/' + row.inventoryItemId" class="list-item">
+        <button v-for="row in rows" :key="row.physicalInventoryId + '/' + row.inventoryItemId" type="button" class="list-item" aria-haspopup="dialog" @click="openDetails(row)">
           <ion-label>
             {{ row.sku || row.productId || row.inventoryItemId }}
             <p>{{ row.physicalInventoryId }}</p>
           </ion-label>
           <ion-label>{{ seed.facilityName(row.facilityId) || '—' }}<p>{{ translate("Facility") }}</p></ion-label>
-          <ion-label>{{ row.reasonEnumId ? reasonLabel(row.reasonEnumId) : row.legacyReasonDescription || reasonLabel(row.varianceReasonId) }}<p>{{ translate("Reason") }}</p></ion-label>
+          <ion-label>{{ varianceReason(row) }}<p>{{ translate("Reason") }}</p></ion-label>
           <ion-label>{{ signedUnits(row.quantityOnHandVar) }}<p>{{ translate("Quantity change") }}</p></ion-label>
           <ion-label class="metadata">
             {{ commonUtil.formatDateTimeValue(row.createdStamp) || '—' }}<p>{{ recordedBy(row) }}</p>
           </ion-label>
-        </div>
+        </button>
       </ion-list>
       <div v-if="failure" class="ion-padding ion-text-center" role="alert" data-testid="variance-error">
         <p>{{ failure === "missing" ? translate("Variances are not configured on this OMS.") : translate("Could not load variances from this OMS.") }}</p>
@@ -108,16 +111,18 @@
 import { commonUtil, logger, translate } from "@common";
 import { useSeedData } from "@common/db";
 import type { InfiniteScrollCustomEvent } from "@ionic/vue";
-import { IonButton, IonContent, IonHeader, IonInfiniteScroll, IonInfiniteScrollContent, IonInput, IonLabel, IonList, IonListHeader, IonMenuButton, IonPage, IonProgressBar, IonSelect, IonSelectOption, IonTitle, IonToolbar, onIonViewWillEnter } from "@ionic/vue";
+import { IonButton, IonContent, IonHeader, IonInfiniteScroll, IonInfiniteScrollContent, IonInput, IonItem, IonLabel, IonList, IonListHeader, IonMenuButton, IonPage, IonProgressBar, IonSelect, IonSelectOption, IonTitle, IonToolbar, modalController, onIonViewWillEnter } from "@ionic/vue";
 import { computed, ref } from "vue";
 import FacilityFilterItem from "@/components/FacilityFilterItem.vue";
 import FindFilterCard from "@/components/FindFilterCard.vue";
 import ProductFilterItem from "@/components/ProductFilterItem.vue";
+import UserLoginSearchModal from "@/components/UserLoginSearchModal.vue";
+import VarianceDetailModal from "@/components/VarianceDetailModal.vue";
 import { useInventory } from "@/composables/useInventory";
 import { useInventoryFacilities } from "@/composables/useInventoryFacilities";
-import { useVarianceFind } from "@/composables/useVarianceFind";
+import { type Variance, useVarianceFind } from "@/composables/useVarianceFind";
 
-const { rows, filters, sort, sortOptions, setSort, failure, loading, hasMore, invalidDates, load, setFilter, clear, recordedBy, retry } = useVarianceFind();
+const { rows, filters, sort, sortOptions, setSort, setUser, failure, loading, hasMore, invalidDates, load, setFilter, clear, recordedBy, retry } = useVarianceFind();
 const { facilities } = useInventoryFacilities();
 const seed = useSeedData();
 const { fetchInventoryReasons } = useInventory();
@@ -152,6 +157,40 @@ function signedUnits(quantity?: number) {
   return quantity > 0 ? `+${quantity}` : String(quantity);
 }
 
+function varianceReason(row: Variance) {
+  return row.reasonEnumId ? reasonLabel(row.reasonEnumId) : row.legacyReasonDescription || reasonLabel(row.varianceReasonId);
+}
+
+async function selectUser() {
+  const modal = await modalController.create({ component: UserLoginSearchModal, componentProps: { selected: filters.value.userLoginId } });
+  await modal.present();
+  const { role, data } = await modal.onWillDismiss();
+  if(role === "confirm") {await setUser(data);}
+}
+
+async function openDetails(row: Variance) {
+  const modal = await modalController.create({
+    component: VarianceDetailModal,
+    componentProps: {
+      fields: () => [
+        { label: translate("SKU"), value: row.sku || "—" },
+        { label: translate("Product ID"), value: row.productId || "—" },
+        { label: translate("Inventory item ID"), value: row.inventoryItemId },
+        { label: translate("Physical inventory ID"), value: row.physicalInventoryId },
+        { label: translate("Facility"), value: seed.facilityName(row.facilityId) || "—" },
+        { label: translate("Reason"), value: varianceReason(row) },
+        { label: translate("Quantity change"), value: signedUnits(row.quantityOnHandVar) },
+        { label: translate("Available to promise change"), value: signedUnits(row.availableToPromiseVar) },
+        { label: translate("Recorded at"), value: commonUtil.formatDateTimeValue(row.createdStamp) || "—" },
+        { label: translate("Recorded by"), value: recordedBy(row) },
+      ],
+      comments: row.comments,
+    },
+    htmlAttributes: { "aria-label": translate("Variance details") },
+  });
+  await modal.present();
+}
+
 async function loadMore(event: InfiniteScrollCustomEvent) {
   await load(true);
   await event.target.complete();
@@ -160,8 +199,14 @@ async function loadMore(event: InfiniteScrollCustomEvent) {
 
 <style scoped>
 .variance-results .list-item {
+  width: 100%;
+  background: transparent;
+  color: inherit;
+  font: inherit;
+  text-align: start;
   grid-template-columns: repeat(2, minmax(0, 1fr));
 }
+.variance-results .list-item:focus-visible { outline: 2px solid var(--ion-color-primary); outline-offset: -2px; }
 .variance-results .list-item > ion-label {
   display: block;
   overflow-wrap: anywhere;
