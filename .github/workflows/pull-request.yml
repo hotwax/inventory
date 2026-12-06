@@ -9,7 +9,7 @@ jobs:
       - uses: actions/checkout@v4
         with:
           repository: hotwax/accxui
-          ref: e92a0c5d2e1b94e7e94e53159ac6f28b40c79359 # hotwax/accxui#310
+          ref: 15576445b8c9314d180ae416a13a3c68e7dbbe74 # hotwax/accxui#310
           persist-credentials: false
       - uses: actions/checkout@v4
         with:

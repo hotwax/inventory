@@ -32,4 +32,3 @@ const props = defineProps<{ submitted: number; total: number; filteredItems: { p
 const progress = computed(() => props.total ? props.submitted / props.total : 0);
 const variance = computed(() => props.filteredItems.reduce((sum, item) => sum + Number(item.proposedVarianceQuantity || 0), 0));
 </script>
-
