@@ -58,6 +58,7 @@ export interface Position {
   sellThrough: number | null;
   broken: string[];
   sellingSizes: number;
+  bySize: Record<string, number | null>;
   moves: Move[];
 }
 export interface Style {
@@ -131,7 +132,7 @@ export function planStyles(
         known = false,
         missingBalance = false,
         valid = true;
-      const sizes = new Map<string, { sold: number; atp: number; unknown: boolean; items: Variant[] }>();
+      const sizes = new Map<string, { sold: number; atp: number; unknown: boolean; known: boolean; items: Variant[] }>();
       for(const v of members.values()) {
         const k = key(dest, v.productId),
           b = stock.get(k),
@@ -151,10 +152,11 @@ export function planStyles(
         if(!size) {
           continue;
         }
-        const s = sizes.get(size) ?? { sold: 0, atp: 0, unknown: false, items: [] };
+        const s = sizes.get(size) ?? { sold: 0, atp: 0, unknown: false, known: false, items: [] };
         s.sold += units;
         s.atp += Math.max(0, b?.atp ?? 0);
         s.unknown ||= !!a && !b;
+        s.known ||= !!b;
         s.items.push(v);
         sizes.set(size, s);
       }
@@ -166,6 +168,7 @@ export function planStyles(
         sellThrough: known && valid && supply > 0 && net >= 0 && net <= supply ? net / supply : null,
         broken: [],
         sellingSizes: 0,
+        bySize: Object.fromEntries([...sizes].map(([size, s]) => [size, s.known && !s.unknown ? s.atp : null])),
         moves: [],
       };
       for(const [size, s] of sizes) {

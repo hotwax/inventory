@@ -59,6 +59,7 @@
             </ion-card-content>
           </ion-card>
           <template v-if="!selected">
+            <PlanningComparison :rows="rows" />
             <ion-list>
               <FindResultsHeader :selectable="false" :count-label="t('{count} style and store combinations', { count: rows.length })">
                 <ResultSortPopover v-model="sort" trigger-id="plan-sort" :options="sortChoices" />
@@ -148,6 +149,7 @@
                 </ion-label>
               </ion-item>
             </ion-card>
+            <SizeRun :positions="selected.style.positions" />
             <TransferNetworkMap
               v-if="network"
               :nodes="network.nodes"
@@ -231,6 +233,8 @@ import {
 import { arrowBackOutline, refreshOutline } from "ionicons/icons";
 import { computed, ref, watch } from "vue";
 import Actions from "@/authorization/actions";
+import PlanningComparison from "@/components/analytics/PlanningComparison.vue";
+import SizeRun from "@/components/analytics/SizeRun.vue";
 import FacilityFilterItem from "@/components/FacilityFilterItem.vue";
 import TransferNetworkMap from "@/components/TransferNetworkMap.vue";
 import { useTransferNetwork } from "@/composables/useTransferNetwork";

@@ -1223,5 +1223,13 @@
   "Most broken sizes": "Most broken sizes",
   "Lowest weeks of supply": "Lowest weeks of supply",
   "Highest sell-through": "Highest sell-through",
-  "Suggested moves first": "Suggested moves first"
+  "Suggested moves first": "Suggested moves first",
+  "Sell-through and weeks of supply": "Sell-through and weeks of supply",
+  "Styles high on the left are selling through with little stock remaining.": "Styles high on the left are selling through with little stock remaining.",
+  "Sell-through by weeks of supply for the filtered style and store combinations": "Sell-through by weeks of supply for the filtered style and store combinations",
+  "Horizontal axis shows weeks of supply. Outlined points have broken sizes. Only positions with both rates are plotted.": "Horizontal axis shows weeks of supply. Outlined points have broken sizes. Only positions with both rates are plotted.",
+  "No positions have both a known sell-through and weeks of supply.": "No positions have both a known sell-through and weeks of supply.",
+  "{weeks} weeks, {percent}% sell-through": "{weeks} weeks, {percent}% sell-through",
+  "Available stock by size": "Available stock by size",
+  "A dash means no recorded balance. Highlighted zeroes identify sizes that sold locally.": "A dash means no recorded balance. Highlighted zeroes identify sizes that sold locally."
 }

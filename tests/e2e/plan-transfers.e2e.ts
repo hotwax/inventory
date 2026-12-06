@@ -10,13 +10,21 @@ test("review live stock, inspect transfer routes and prepare a draft", async ({ 
     .filter({ has: page.locator("ion-badge") })
     .first();
   await expect(opportunity).toBeVisible({ timeout: 120_000 });
-  await page.getByText("Store map", { exact: true }).click();
+  await expect(page.getByRole("img", { name: /Sell-through by weeks/ })).toBeVisible();
+  await page.locator("ion-segment-button").filter({ hasText: "Store map" }).click();
   const overview = page.getByRole("region", { name: "Store transfer map" });
   await expect(overview).toBeVisible();
   await expect(overview.locator(".leaflet-overlay-pane path.leaflet-interactive").first()).toBeAttached();
-  await page.getByText("Opportunities", { exact: true }).click();
+  await page.locator("ion-segment-button").filter({ hasText: "Opportunities" }).click();
   await opportunity.click();
   await expect(current.getByText("Stock across stores", { exact: true })).toBeVisible();
+  await expect(current.getByText("Available stock by size", { exact: true })).toBeVisible();
+  const width = await current.locator("ion-content").evaluate(async (el) => {
+    const scroller = await (el as HTMLElement & { getScrollElement(): Promise<HTMLElement> }).getScrollElement();
+
+    return scroller.scrollWidth - scroller.clientWidth;
+  });
+  expect(width).toBeLessThanOrEqual(1);
   const map = current.getByRole("region", { name: "Store transfer map" });
   await expect(map).toBeVisible();
   await map.getByRole("button", { name: "Zoom in" }).click();
