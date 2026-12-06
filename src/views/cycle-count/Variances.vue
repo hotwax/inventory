@@ -54,7 +54,7 @@
         />
       </FindFilterCard>
 
-      <p v-if="legacyReasonFilter" class="ion-padding-horizontal">
+      <p v-if="filters.reasonEnumId" class="ion-padding-horizontal">
         {{ translate("On this OMS, use the adjustment reference to find older variances that used a legacy reason code.") }}
       </p>
       <ion-progress-bar v-if="loading" type="indeterminate" data-testid="variance-loading" />
@@ -104,7 +104,7 @@ import { useInventory } from "@/composables/useInventory";
 import { useInventoryFacilities } from "@/composables/useInventoryFacilities";
 import { useVarianceFind } from "@/composables/useVarianceFind";
 
-const { rows, filters, failure, loading, hasMore, invalidDates, legacyReasonFilter, load, setFilter, clear, retry } = useVarianceFind();
+const { rows, filters, failure, loading, hasMore, invalidDates, load, setFilter, clear, retry } = useVarianceFind();
 const { facilities } = useInventoryFacilities();
 const seed = useSeedData();
 const { fetchInventoryReasonEnums } = useInventory();

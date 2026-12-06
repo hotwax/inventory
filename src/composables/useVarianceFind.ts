@@ -1,4 +1,4 @@
-import { api, commonUtil, logger } from "@common";
+import { commonUtil, logger } from "@common";
 import { computed, ref } from "vue";
 import { useInventoryReports } from "@/composables/useInventoryReports";
 
@@ -31,25 +31,6 @@ export function useVarianceFind() {
   const pageSize = Number(import.meta.env.VITE_VIEW_SIZE) || 20;
   let nextPage = 0;
   let generation = 0;
-  const reportOnlyOms = ref<string>();
-  const legacyReasonFilter = computed(() => Boolean(reportOnlyOms.value && filters.value.reasonEnumId));
-
-  async function fetchPage(search: Record<string, string>, pageIndex: number): Promise<Variance[]> {
-    const oms = commonUtil.getMaargURL();
-    if(reportOnlyOms.value !== oms) {
-      try {
-        const response = await api({ url: "oms/inventoryVariances", method: "GET", params: { ...search, pageIndex, pageSize } });
-        if(commonUtil.hasError(response) || !Array.isArray(response.data)) {throw response;}
-
-        return response.data;
-      } catch (error: any) {
-        if(error?.response?.status !== 404 || !commonUtil.getErrorMessage(error).includes("Resource inventoryVariances not valid")) {throw error;}
-        reportOnlyOms.value = oms;
-      }
-    }
-
-    return fetchInventoryReportRows({ dataDocumentId: "InvReportRecordedVariances", pageIndex, pageSize, customParametersMap: search });
-  }
 
   async function load(append = false, keepRows = false) {
     if(append && (loading.value || !hasMore.value)) {return;}
@@ -65,7 +46,10 @@ export function useVarianceFind() {
     if(invalidDates.value) {return;}
     try {
       const params = Object.fromEntries(Object.entries(filters.value).filter(([, value]) => value));
-      const result = await fetchPage({ ...params, orderByField: "-createdStamp,physicalInventoryId,inventoryItemId" }, nextPage);
+      const result: Variance[] = await fetchInventoryReportRows({
+        dataDocumentId: "InvReportRecordedVariances", pageIndex: nextPage, pageSize,
+        customParametersMap: { ...params, orderByField: "-createdStamp,physicalInventoryId,inventoryItemId" }
+      });
       if(generation !== request) {return;}
       rows.value = append ? [...rows.value, ...result] : result;
       hasMore.value = result.length === pageSize;
@@ -95,11 +79,5 @@ export function useVarianceFind() {
     return load();
   }
 
-  function retry() {
-    if(failure.value === "missing") {reportOnlyOms.value = undefined;}
-
-    return load(retryAppend, true);
-  }
-
-  return { rows, filters, failure, loading, hasMore, invalidDates, legacyReasonFilter, load, setFilter, clear, retry };
+  return { rows, filters, failure, loading, hasMore, invalidDates, load, setFilter, clear, retry: () => load(retryAppend, true) };
 }

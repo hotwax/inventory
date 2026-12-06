@@ -92,16 +92,11 @@ test("variances can be found by a store's adjustment reference", async ({ page }
 });
 
 test("variances combine the selected SKU, facility, reason and date range", async ({ page }) => {
-  const firstPage = page.waitForResponse(response => {
-    if(!response.ok()) {return false;}
-    const request = response.request();
-
-    return response.url().includes("/oms/inventoryVariances") ||
-      (response.url().endsWith("/oms/dataDocumentView") && request.postDataJSON()?.dataDocumentId === "InvReportRecordedVariances");
-  });
+  const firstPage = page.waitForResponse(response => response.ok() && response.url().endsWith("/oms/dataDocumentView") &&
+    response.request().postDataJSON()?.dataDocumentId === "InvReportRecordedVariances");
   await page.goto("/variances");
   const payload = await (await firstPage).json();
-  const record = (payload.entityValueList || payload).find((line: Record<string, string>) =>
+  const record = payload.entityValueList.find((line: Record<string, string>) =>
     line.sku && line.productId && line.facilityId && line.reasonEnumId);
   expect(record, "The OMS has a posted variance with a current reason").toBeTruthy();
 
