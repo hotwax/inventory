@@ -84,7 +84,7 @@
             </ion-card-title>
             <ion-card-subtitle>
               {{
-                t("Finalized shipment lines by dispatch date. Select a route to inspect its exceptions.")
+                t("Check completed receipts for differences between shipped and received quantities. Dates refer to dispatch.")
               }}
             </ion-card-subtitle>
           </ion-card-header>
@@ -133,50 +133,57 @@
           <ion-card-content v-if="result?.excluded">
             {{ result.excluded }} {{ t("finalized lines excluded because receipt attribution is uncertain.") }}
           </ion-card-content>
-          <ReportBars v-if="laneRows.length" :rows="laneRows" :maximum="100" interactive @drill-down="chooseLane" />
-          <ion-card-content v-else-if="result">
-            {{ t("No finalized shipment lines for these filters.") }}
+          <ion-card-content v-if="result" role="status" data-testid="receiving-summary">
+            <p v-if="!finalized">
+              {{ t("No finalized shipment lines for these filters.") }}
+            </p>
+            <p v-else-if="!affectedLanes.length">
+              {{ t("No matching discrepancies. Finalized lines checked: {count}.", { count: finalized }) }}
+            </p>
+            <template v-else>
+              <p>{{ t("Shipment lines with a matching discrepancy: {affected} of {total} finalized.", { affected, total: finalized }) }}</p>
+              <p>{{ t("Expand a route to see affected shipments, then select a transfer order to investigate.") }}</p>
+            </template>
           </ion-card-content>
-        </ion-card>
-        <ion-card v-if="selectedLane" ref="laneDetails" tabindex="-1">
-          <ion-card-header>
-            <ion-card-title>{{ name(selectedLane.origin) }} → {{ name(selectedLane.dest) }}</ion-card-title>
-            <ion-card-subtitle>
-              {{ selectedLane.affected }} / {{ selectedLane.finalized }} {{ t("finalized lines with a discrepancy") }}
-            </ion-card-subtitle>
-          </ion-card-header>
-          <ion-list v-if="selectedLane.details.length">
-            <ion-item
-              v-for="e in selectedLane.details.slice(0, detailLimit)"
-              :key="JSON.stringify([e.line.orderId, e.line.orderItemSeqId, e.line.shipmentId, e.line.shipmentItemSeqId])"
-              button
-              detail
-              :data-testid="'discrepancy-row-' + e.line.orderId"
-              @click="openOrder(e.line.orderId)"
-            >
-              <ion-label class="ion-text-wrap">
-                {{ e.line.orderName || e.line.orderId }}<p>{{ t("Product ID") }} {{ e.line.productId }}</p>
-                <p>{{ t("Shipment") }} {{ e.line.shipmentId }}</p><p>{{ e.shipped }} {{ t("shipped") }}</p><p v-for="issue in issues(e)" :key="issue.label">
-                  {{ issue.label }} {{ issue.value }}
-                </p>
-                <div v-for="receipt in e.receipts" :key="receipt.receiptId">
-                  <p>{{ t("Receipt") }} {{ receipt.receiptId }} ({{ receipt.productId }})</p>
-                  <p>{{ t("{accepted} accepted, {rejected} rejected", { accepted: receipt.quantityAccepted || 0, rejected: receipt.quantityRejected || 0 }) }}</p>
-                </div>
-                <p v-if="!e.receipts.length">
-                  {{ t("No receipt recorded") }}
-                </p>
-              </ion-label>
-            </ion-item>
-            <ion-button v-if="selectedLane.details.length > detailLimit" fill="clear" @click="detailLimit += 20">
-              {{
-                t("Show more lines")
-              }}
-            </ion-button>
-          </ion-list>
-          <ion-card-content v-else>
-            {{ t("No finalized lines match this discrepancy filter on this route.") }}
-          </ion-card-content>
+          <ion-accordion-group v-if="affectedLanes.length" :value="laneKey" @ion-change="changeLane">
+            <ion-accordion v-for="lane in affectedLanes" :key="lane.key" :value="lane.key">
+              <ion-item slot="header" color="light" data-testid="receiving-route">
+                <ion-label class="ion-text-wrap">
+                  {{ name(lane.origin) }} → {{ name(lane.dest) }}
+                  <p>{{ t("{affected} of {total} finalized lines affected ({rate}%)", { affected: lane.affected, total: lane.finalized, rate: (100 * lane.affected / lane.finalized).toFixed(1) }) }}</p>
+                </ion-label>
+              </ion-item>
+              <ion-list v-if="laneKey === lane.key" slot="content">
+                <ion-item
+                  v-for="e in lane.details.slice(0, detailLimit)"
+                  :key="JSON.stringify([e.line.orderId, e.line.orderItemSeqId, e.line.shipmentId, e.line.shipmentItemSeqId])"
+                  button
+                  detail
+                  :data-testid="'discrepancy-row-' + e.line.orderId"
+                  @click="openOrder(e.line.orderId)"
+                >
+                  <ion-label class="ion-text-wrap">
+                    {{ t("View transfer order {order}", { order: e.line.orderName || e.line.orderId }) }}<p>{{ t("Product ID") }} {{ e.line.productId }}</p>
+                    <p>{{ t("Shipment") }} {{ e.line.shipmentId }}</p><p>{{ e.shipped }} {{ t("shipped") }}</p><p v-for="issue in issues(e)" :key="issue.label">
+                      {{ issue.label }} {{ issue.value }}
+                    </p>
+                    <div v-for="receipt in e.receipts" :key="receipt.receiptId">
+                      <p>{{ t("Receipt") }} {{ receipt.receiptId }} ({{ receipt.productId }})</p>
+                      <p>{{ t("{accepted} accepted, {rejected} rejected", { accepted: receipt.quantityAccepted || 0, rejected: receipt.quantityRejected || 0 }) }}</p>
+                    </div>
+                    <p v-if="!e.receipts.length">
+                      {{ t("No receipt recorded") }}
+                    </p>
+                  </ion-label>
+                </ion-item>
+                <ion-button v-if="lane.details.length > detailLimit" fill="clear" @click="detailLimit += 20">
+                  {{
+                    t("Show more lines")
+                  }}
+                </ion-button>
+              </ion-list>
+            </ion-accordion>
+          </ion-accordion-group>
         </ion-card>
         <ion-card v-if="openIssues.length">
           <ion-card-header>
@@ -225,6 +232,8 @@
 import { commonUtil, translate as t } from "@common";
 import { useLiveEntity, useSeedData } from "@common/db";
 import {
+  IonAccordion,
+  IonAccordionGroup,
   IonButton,
   IonButtons,
   IonCard,
@@ -322,26 +331,15 @@ function issues(l: Record<Issue, number>) {
 
   return keys.filter(k => l[k]).map(k => ({ label: issueLabels.value[k], value: l[k] }));
 }
-const laneRows = computed(() =>
-  lanes.value.map((l) => {
-    const rate = (100 * l.affected) / l.finalized;
-
-    return {
-      id: l.key,
-      label: `${name(l.origin)} → ${name(l.dest)}`,
-      metrics: [{ label: t("Discrepancy rate"), value: `${rate.toFixed(1) }%` },
-        { label: t("Affected lines"), value: `${l.affected } / ${ l.finalized}` }, ...issues(l)],
-      bars: [{ value: rate, color: "warning" }]
-    };
-  }));
-const selectedLane = computed(() => lanes.value.find((l) => l.key === laneKey.value));
-const laneDetails = ref<{ $el: HTMLElement }>();
-const chooseLane = (id: string) => {
-  laneKey.value = id;
+const affectedLanes = computed(() => lanes.value.filter(lane => lane.affected > 0));
+const finalized = computed(() => lanes.value.reduce((sum, lane) => sum + lane.finalized, 0));
+const affected = computed(() => affectedLanes.value.reduce((sum, lane) => sum + lane.affected, 0));
+function changeLane(event: CustomEvent<{ value?: string }>) {
+  if(event.target !== event.currentTarget) {return;}
+  laneKey.value = event.detail.value || "";
   detailLimit.value = 20;
-  if(id) {void nextTick(() => laneDetails.value?.$el.focus());}
-};
-watch([origin, dest, issueType, result], () => chooseLane(""));
+}
+watch([origin, dest, issueType, result], () => { laneKey.value = ""; detailLimit.value = 20; });
 function openStage(id: string) {
   const s = STAGES.find((s) => s.id === id);
   if(s) {

@@ -39,15 +39,24 @@ test("the old receiving link opens lane reconciliation on the transfer dashboard
   await expect(page.locator("ion-menu a[href*='discrepancies']")).toHaveCount(0);
   await expect(page.getByTestId("dashboard-stage-approval")).toBeAttached();
   const section = page.locator("section[aria-labelledby='receiving-title']");
-  const routes = section.locator("ion-item").filter({ has: page.locator("svg[viewBox='0 0 100 8']") });
-  await expect(routes.first().or(section.getByText("No finalized shipment lines for these filters."))).toBeVisible();
+  const routes = section.getByTestId("receiving-route");
+  const summary = section.getByTestId("receiving-summary");
+  await expect(summary).toBeVisible();
+  if(await routes.count()) {
+    await routes.first().click();
+    const line = section.locator("[data-testid^=\"discrepancy-row-\"]").first();
+    await expect(line).toContainText("View transfer order");
+    await routes.first().click();
+    await expect(line).toHaveCount(0);
+  } else {
+    await expect(summary).toContainText(/No matching discrepancies|No finalized shipment lines/);
+  }
   const type = section.locator("ion-select");
   await type.click();
   await page.getByRole("radio", { name: "Over", exact: true }).click();
   await expect(type).toHaveJSProperty("value", "over");
-  if(await routes.count()) {
-    await routes.first().click();
-    await expect(section.getByText(/finalized lines with a discrepancy/)).toBeVisible();
+  if(await routes.count() === 0) {
+    await expect(summary).toContainText(/No matching discrepancies|No finalized shipment lines/);
   }
   await fitsViewport(page);
 });
