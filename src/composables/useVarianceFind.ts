@@ -10,6 +10,7 @@ interface Variance {
   facilityId?: string;
   reasonEnumId?: string;
   varianceReasonId?: string;
+  legacyReasonDescription?: string;
   quantityOnHandVar?: number;
   changeByUserLoginId?: string;
   adjustmentPartyId?: string;

@@ -1,4 +1,4 @@
-import { api, logger } from "@common"
+import { api, commonUtil, logger } from "@common"
 import { ref } from "vue"
 
 export interface AverageCost {
@@ -29,6 +29,7 @@ export interface ReturnAudit {
 
 export interface VarianceAudit {
   changeByUserLoginId?: string
+  reasonEnumId?: string
   varianceReasonId?: string
   comments?: string
   quantityOnHandVar?: number | string
@@ -168,6 +169,7 @@ export function useInventory() {
       if(row) {
         result = {
           changeByUserLoginId: row.changeByUserLoginId,
+          reasonEnumId: row.reasonEnumId,
           varianceReasonId: row.varianceReasonId,
           comments: row.comments,
           quantityOnHandVar: row.quantityOnHandVar,
@@ -275,14 +277,18 @@ export function useInventory() {
     return summaries
   }
 
-  async function fetchInventoryReasonEnums(): Promise<any[]> {
+  async function fetchInventoryReasons(scope: "variance" | "history"): Promise<{ enumId: string; enumTypeId: string; description?: string }[]> {
     const resp = await api({
       url: "admin/enums",
       method: "GET",
-      params: { enumTypeId: "IID_REASON", pageNoLimit: true }
+      params: scope === "variance"
+        ? { enumTypeId: "INV_VARIANCE_REASON", pageNoLimit: true }
+        : { enumTypeId: "INV_VARIANCE_REASON,IID_REASON", enumTypeId_op: "in", pageNoLimit: true }
     }) as any
 
-    return Array.isArray(resp?.data) ? resp.data : []
+    if(commonUtil.hasError(resp) || !Array.isArray(resp?.data)) {throw resp;}
+
+    return resp.data
   }
 
   function recordVariance(payload: { partyId: string; varianceList: any[] }) {
@@ -297,7 +303,7 @@ export function useInventory() {
     names,
     fetchAverageCost,
     fetchCycleCountAudit,
-    fetchInventoryReasonEnums,
+    fetchInventoryReasons,
     fetchReturnAudit,
     fetchReturnSummaries,
     fetchVarianceAudit,
