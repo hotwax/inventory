@@ -22,6 +22,9 @@ test("inventory reports render all metrics and drill into the filtered variances
   const adjustments = page.locator("ion-card").filter({ has: page.getByText("Posted adjustments by reason", { exact: true }) });
   const reasons = adjustments.locator("ion-item");
   if(await reasons.count()) {
+    const measures = reasons.first().locator("dl");
+    await expect(measures.locator("dt")).toHaveText(["Units removed", "Units added"]);
+    await expect(measures.locator("dd")).toHaveCount(2);
     await reasons.first().click();
     await expect(page).toHaveURL(/\/variances\?report=reason/);
     await expect(page.getByTestId("variance-list").locator(".list-item").first()).toBeVisible();
@@ -47,4 +50,35 @@ test("the old receiving link opens lane reconciliation on the transfer dashboard
     await expect(section.getByText(/finalized lines with a discrepancy/)).toBeVisible();
   }
   await fitsViewport(page);
+});
+
+test("variance selection exports only checked records and Done restores the detail action", async ({ page, isMobile }) => {
+  await page.goto("/variances");
+  const list = page.getByTestId("variance-list");
+  const header = list.locator("ion-list-header");
+  const first = list.locator(".list-item").first();
+  await expect(first).toBeVisible();
+  const reference = (await first.locator("ion-label p").first().innerText()).trim();
+  await header.getByRole("button", { name: "Select", exact: true }).click();
+  await first.click();
+  const all = header.getByRole("checkbox", { name: "Select all loaded variances" });
+  await expect(all).toHaveAttribute("aria-checked", "mixed");
+  await expect(page.locator("ion-footer.bulk-actions-footer")).toContainText("1 selected");
+  if(isMobile) {await page.getByRole("button", { name: "More actions" }).click();}
+  const download = page.waitForEvent("download");
+  await page.getByRole("button", { name: "Export selected CSV", exact: true }).click();
+  const file = await download;
+  expect(file.suggestedFilename()).toBe("inventory-variances.csv");
+  const stream = await file.createReadStream();
+  let csv = "";
+  for await (const chunk of stream!) {csv += chunk.toString();}
+  expect(csv).toContain(reference);
+  expect(csv.split("\r\n")).toHaveLength(2);
+  await all.click();
+  await expect(all).toHaveAttribute("aria-checked", "true");
+  await all.click();
+  await expect(page.locator("ion-footer.bulk-actions-footer")).toContainText("0 selected");
+  await header.getByRole("button", { name: "Done", exact: true }).click();
+  await first.click();
+  await expect(page.getByRole("dialog", { name: "Variance details" })).toBeVisible();
 });

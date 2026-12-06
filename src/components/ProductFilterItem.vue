@@ -3,7 +3,9 @@
     <ion-item lines="none" button detail :data-testid="testId" @click="selectProduct">
       <ion-label class="ion-text-wrap">
         {{ translate("Product") }}
-        <p>{{ label }}</p>
+        <p v-for="line in label" :key="line">
+          {{ line }}
+        </p>
       </ion-label>
     </ion-item>
     <ion-button v-if="productId" type="reset" fill="clear" :aria-label="translate('Clear product filter')" @click="emit('update:productId', '')">
@@ -26,10 +28,10 @@ const emit = defineEmits<{ "update:productId": [id: string] }>();
 const catalog = useProductCatalogStore();
 const selected = ref<ProductSummary>();
 const label = computed(() => {
-  if(!props.productId) {return translate("All products");}
+  if(!props.productId) {return [translate("All products")];}
   const product = selected.value?.productId === props.productId ? selected.value : catalog.getProduct(props.productId);
 
-  return [product.parentProductName || product.productName, product.sku || product.internalName || props.productId].filter(Boolean).join(" · ");
+  return [...new Set([product.parentProductName || product.productName, product.sku || product.internalName || props.productId].filter(Boolean))];
 });
 
 async function selectProduct() {

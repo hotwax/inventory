@@ -244,8 +244,9 @@ export const useOrderStore = defineStore("order", {
 
       return this.findTransferOrders();
     },
-    toggleSort() {
-      this.sort = this.sort === "orderDate desc" ? "orderDate asc" : "orderDate desc";
+    setSort(sort: string) {
+      if(sort === this.sort) {return;}
+      this.sort = sort;
 
       return this.findTransferOrders();
     },

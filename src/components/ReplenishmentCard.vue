@@ -67,7 +67,11 @@
           <div class="trend-frame" data-testid="replenishment-trend">
             <div v-if="trendPath" class="trend-heading">
               <strong>{{ translate("ATP history") }}</strong>
-              <ion-note>{{ translate("Last 30 days") }} · {{ latestTrendPoint ? translate("Latest ATP: {value}", { value: formatQuantity(latestTrendPoint.atp) }) : "" }}</ion-note>
+              <ion-note>
+                {{ translate("Last 30 days") }}<p v-if="latestTrendPoint">
+                  {{ translate("Latest ATP: {value}", { value: formatQuantity(latestTrendPoint.atp) }) }}
+                </p>
+              </ion-note>
             </div>
             <svg v-if="trendPath" :viewBox="`0 0 ${CHART_WIDTH} ${CHART_HEIGHT}`" role="img" :aria-label="chartAriaLabel">
               <title>{{ chartAriaLabel }}</title>

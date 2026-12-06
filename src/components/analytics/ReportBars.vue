@@ -10,7 +10,14 @@
     >
       <ion-label class="ion-text-wrap">
         {{ row.label }}
-        <p>{{ row.summary }}</p>
+        <p v-if="row.summary">
+          {{ row.summary }}
+        </p>
+        <dl v-if="row.metrics?.length" class="metrics" :class="{ paired: diverging }">
+          <div v-for="metric in row.metrics" :key="metric.label">
+            <dt>{{ metric.label }}</dt><dd>{{ metric.value }}</dd>
+          </div>
+        </dl>
         <svg v-if="row.bars.length" viewBox="0 0 100 8" preserveAspectRatio="none" aria-hidden="true">
           <rect width="100" height="8" fill="var(--ion-color-light)" />
           <rect
@@ -34,7 +41,8 @@ import { computed } from "vue";
 export interface ChartRow {
   id: string;
   label: string;
-  summary: string;
+  summary?: string;
+  metrics?: { label: string; value: string | number }[];
   bars: { value: number; color: string }[];
 }
 const props = defineProps<{ rows: ChartRow[]; maximum?: number; diverging?: boolean; interactive?: boolean; testPrefix?: string }>();
@@ -59,6 +67,10 @@ function positions(row: ChartRow) {
 }
 </script>
 <style scoped>
+.metrics { display: grid; grid-template-columns: repeat(auto-fit, minmax(5rem, 1fr)); gap: var(--spacer-xs); margin: var(--spacer-xs) 0; }
+.metrics.paired { grid-template-columns: repeat(2, minmax(0, 1fr)); }
+.metrics dt { color: var(--ion-color-medium); font-size: smaller; }
+.metrics dd { margin: 0; font-variant-numeric: tabular-nums; font-weight: 500; }
 svg {
   display: block;
   width: 100%;

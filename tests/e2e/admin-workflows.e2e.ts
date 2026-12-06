@@ -19,8 +19,8 @@ for(const queue of ["assigned", "closed"]) {
 
 test("a count draft retains product selections when switching views", async ({ page }) => {
   await page.goto("/transfers/inventory");
-  const label = page.locator(".inventory-transfer ion-item ion-label p").first();
-  const productId = (await label.innerText()).split(" · ")[0];
+  const label = page.getByTestId("inventory-transfer-product-id").first();
+  const productId = (await label.innerText()).trim();
   await page.goto("/create-cycle-count");
   await page.getByTestId("create-count-search-input").locator("input").fill(productId);
   const first = page.getByTestId(/^create-count-product-checkbox-/).first();

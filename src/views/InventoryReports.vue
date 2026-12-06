@@ -48,7 +48,7 @@
                 <template v-if="countTotals.measured || countTotals.missing">
                   <ion-card-content v-if="countTotals.measured">
                     <strong>{{ (100 * countTotals.exact / countTotals.measured).toFixed(1) }}%</strong>
-                    · {{ countTotals.exact.toLocaleString() }} / {{ countTotals.measured.toLocaleString() }} {{ t("lines matched in this period") }}
+                    <p>{{ countTotals.exact.toLocaleString() }} / {{ countTotals.measured.toLocaleString() }} {{ t("lines matched in this period") }}</p>
                   </ion-card-content>
                   <ReportBars :rows="accuracy" :maximum="100" />
                 </template>
@@ -181,16 +181,15 @@ const countTotals = computed(() => (result.value?.weeks || []).reduce((total, we
 const accuracy = computed(() =>
   (result.value?.weeks || []).map((w) => {
     const pct = w.measured ? (100 * w.exact) / w.measured : 0;
-    const count = w.measured
-      ? `${pct.toFixed(1)}% · ${w.exact.toLocaleString()} / ${w.measured.toLocaleString()} ${t("lines matched")}`
-      : w.missing
-        ? t("No comparable counts")
-        : t("No counts");
 
     return {
-      id: w.label,
-      label: w.label,
-      summary: count + (w.missing ? ` · ${w.missing} ${t("missing quantities")}` : ""),
+      id: w.label, label: w.label,
+      summary: w.measured ? undefined : w.missing ? t("No comparable counts") : t("No counts"),
+      metrics: [
+        ...(w.measured ? [{ label: t("Accuracy"), value: `${pct.toFixed(1) }%` },
+          { label: t("Lines matched"), value: `${w.exact.toLocaleString() } / ${ w.measured.toLocaleString()}` }] : []),
+        ...(w.missing ? [{ label: t("Missing quantities"), value: w.missing }] : [])
+      ],
       bars: w.measured ? [{ value: pct, color: "primary" }] : []
     };
   }));
@@ -201,7 +200,7 @@ const adjustments = computed(() =>
     return {
       id: r.id,
       label: label && label !== r.id ? label : r.description || r.id || t("No reason recorded"),
-      summary: `−${r.removed.toLocaleString()} ${t("removed")} · +${r.added.toLocaleString()} ${t("added")}`,
+      metrics: [{ label: t("Units removed"), value: r.removed.toLocaleString() }, { label: t("Units added"), value: r.added.toLocaleString() }],
       bars: [
         { value: r.removed, color: "warning" },
         { value: r.added, color: "primary" }
@@ -212,13 +211,11 @@ const completion = computed(() =>
   (result.value?.facilities || []).map((f) => ({
     id: f.id,
     label: seed.facilityName(f.id) || t("Unknown facility"),
-    summary: [
-      `${f.onTime} ${t("on time")}`,
-      `${f.late} ${t("closed late")}`,
-      `${f.overdue} ${t("overdue")}`,
-      ...(f.upcoming ? [`${f.upcoming} ${t("not yet due")}`] : []),
-      ...(f.unknown ? [`${f.unknown} ${t("missing close date")}`] : [])
-    ].join(" · "),
+    metrics: [
+      { label: t("On time"), value: f.onTime }, { label: t("Closed late"), value: f.late }, { label: t("Overdue"), value: f.overdue },
+      ...(f.upcoming ? [{ label: t("Not yet due"), value: f.upcoming }] : []),
+      ...(f.unknown ? [{ label: t("Missing close date"), value: f.unknown }] : [])
+    ],
     bars: [
       { value: f.onTime, color: "success" },
       { value: f.late, color: "warning" },

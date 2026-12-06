@@ -155,12 +155,14 @@
               @click="openOrder(e.line.orderId)"
             >
               <ion-label class="ion-text-wrap">
-                {{ e.line.orderName || e.line.orderId }} · {{ e.line.productId }}
-                <p>{{ t("Shipment") }} {{ e.line.shipmentId }} · {{ e.shipped }} {{ t("shipped") }} · {{ issues(e) }}</p>
-                <p v-for="receipt in e.receipts" :key="receipt.receiptId">
-                  {{ t("Receipt") }} {{ receipt.receiptId }} · {{ receipt.productId }} · {{ receipt.quantityAccepted || 0 }}
-                  {{ t("accepted") }} · {{ receipt.quantityRejected || 0 }} {{ t("rejected") }}
+                {{ e.line.orderName || e.line.orderId }}<p>{{ t("Product ID") }} {{ e.line.productId }}</p>
+                <p>{{ t("Shipment") }} {{ e.line.shipmentId }}</p><p>{{ e.shipped }} {{ t("shipped") }}</p><p v-for="issue in issues(e)" :key="issue.label">
+                  {{ issue.label }} {{ issue.value }}
                 </p>
+                <div v-for="receipt in e.receipts" :key="receipt.receiptId">
+                  <p>{{ t("Receipt") }} {{ receipt.receiptId }} ({{ receipt.productId }})</p>
+                  <p>{{ t("{accepted} accepted, {rejected} rejected", { accepted: receipt.quantityAccepted || 0, rejected: receipt.quantityRejected || 0 }) }}</p>
+                </div>
                 <p v-if="!e.receipts.length">
                   {{ t("No receipt recorded") }}
                 </p>
@@ -184,8 +186,10 @@
           <ion-list>
             <ion-item v-for="e in openIssues" :key="JSON.stringify([e.line.orderId, e.line.orderItemSeqId, e.line.shipmentId, e.line.shipmentItemSeqId])" button detail @click="openOrder(e.line.orderId)">
               <ion-label class="ion-text-wrap">
-                {{ e.line.orderName || e.line.orderId }} · {{ e.line.productId }}
-                <p>{{ name(e.line.originFacilityId || "") }} → {{ name(e.line.destinationFacilityId || "") }} · {{ issues(e) }}</p>
+                {{ e.line.orderName || e.line.orderId }}<p>{{ t("Product ID") }} {{ e.line.productId }}</p>
+                <p>{{ name(e.line.originFacilityId || "") }} → {{ name(e.line.destinationFacilityId || "") }}</p><p v-for="issue in issues(e)" :key="issue.label">
+                  {{ issue.label }} {{ issue.value }}
+                </p>
               </ion-label>
             </ion-item>
           </ion-list>
@@ -208,8 +212,8 @@
           >
             <ion-label>
               {{ t("Receipt") }} {{ r.receiptId }}
-              <p>{{ r.orderId }} · {{ r.productId }} · {{ commonUtil.formatDateTimeValue(r.datetimeReceived) }}</p>
-              <p>{{ r.quantityAccepted || 0 }} {{ t("accepted") }} · {{ r.quantityRejected || 0 }} {{ t("rejected") }}</p>
+              <p>{{ t("Order") }} {{ r.orderId }}</p><p>{{ t("Product ID") }} {{ r.productId }}</p><p>{{ commonUtil.formatDateTimeValue(r.datetimeReceived) }}</p>
+              <p>{{ t("{accepted} accepted, {rejected} rejected", { accepted: r.quantityAccepted || 0, rejected: r.quantityRejected || 0 }) }}</p>
             </ion-label>
           </ion-item>
         </ion-card>
@@ -281,14 +285,9 @@ const stageRows = computed(() =>
     return {
       id: s.id,
       label: t(s.label),
-      summary:
-        `${count} ${t("orders")}${
-          Number.isFinite(oldest)
-            ? ` · ${s.id === "inTransit" ? t("Oldest dispatch") : t("Oldest order")} ${Math.max(
-              0,
-              Math.floor((Date.now() - oldest) / 86400000)
-            )} ${t("days ago")}`
-            : ""}`,
+      metrics: [{ label: t("Orders"), value: count },
+        ...(Number.isFinite(oldest) ? [{ label: s.id === "inTransit" ? t("Oldest dispatch") : t("Oldest order"),
+          value: t("{count} days ago", { count: Math.max(0, Math.floor((Date.now() - oldest) / 86400000)) }) }] : [])],
       bars: [{ value: count, color: "primary" }]
     };
   }));
@@ -296,7 +295,7 @@ const ageRows = computed(() =>
   (current.value?.aging || []).map(([id, units]) => ({
     id,
     label: name(id),
-    summary: ageBuckets.map((b, i) => `${t(b)}: ${units[i]}`).join(" · "),
+    metrics: ageBuckets.map((b, i) => ({ label: t(b), value: units[i] })),
     bars: units.map((value, i) => ({ value, color: ["primary", "secondary", "warning", "danger"][i] }))
   })));
 const issueLabels = computed(() => ({ short: t("Short"), over: t("Over"), rejected: t("Rejected"), wrong: t("Wrong item") }));
@@ -321,7 +320,7 @@ const openIssues = computed(() => (result.value?.openExceptions || []).filter(e 
 function issues(l: Record<Issue, number>) {
   const keys = issueType.value ? [issueType.value] : Object.keys(issueLabels.value) as Issue[];
 
-  return keys.filter(k => l[k]).map(k => `${l[k]} ${issueLabels.value[k].toLocaleLowerCase()}`).join(" · ");
+  return keys.filter(k => l[k]).map(k => ({ label: issueLabels.value[k], value: l[k] }));
 }
 const laneRows = computed(() =>
   lanes.value.map((l) => {
@@ -330,7 +329,8 @@ const laneRows = computed(() =>
     return {
       id: l.key,
       label: `${name(l.origin)} → ${name(l.dest)}`,
-      summary: `${rate.toFixed(1)}% · ${l.affected} / ${l.finalized} ${t("lines")}${ l.affected ? ` · ${issues(l)}` : ""}`,
+      metrics: [{ label: t("Discrepancy rate"), value: `${rate.toFixed(1) }%` },
+        { label: t("Affected lines"), value: `${l.affected } / ${ l.finalized}` }, ...issues(l)],
       bars: [{ value: rate, color: "warning" }]
     };
   }));
