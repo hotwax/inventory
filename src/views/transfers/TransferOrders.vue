@@ -21,13 +21,9 @@
       </FindFilterCard>
       <ion-progress-bar v-if="orderStore.isFetching" type="indeterminate" data-testid="transfers-loading" />
       <ion-list class="find-results">
-        <ion-list-header v-if="orderStore.orders.length">
-          <ion-label>{{ translate('Transfer orders') }} · {{ orderStore.orders.length }}</ion-label>
-          <ion-button fill="clear" size="small" data-testid="transfers-sort-btn" @click="orderStore.toggleSort()">
-            {{ translate("Created date") }}
-            <ion-icon slot="end" :icon="arrowUpOutline" :class="{ rotate: orderStore.sort === 'orderDate desc' }" />
-          </ion-button>
-        </ion-list-header>
+        <FindResultsHeader v-if="orderStore.orders.length" :count-label="translate('{count} transfer orders loaded', { count: orderStore.orders.length })" :selectable="false">
+          <ResultSortPopover :model-value="orderStore.sort" :options="sortOptions" trigger-id="transfers-sort-btn" @update:model-value="orderStore.setSort" />
+        </FindResultsHeader>
         <div v-if="!orderStore.isFetching && !orderStore.orders.length" class="empty-state" data-testid="transfers-empty">
           <template v-if="orderStore.hasFilters">
             <p>{{ translate("No transfer orders found for the applied filters.") }}</p>
@@ -81,11 +77,11 @@
 </template>
 
 <script setup lang="ts">
-import { commonUtil, translate } from "@common";
+import { FindResultsHeader, ResultSortPopover, commonUtil, translate } from "@common";
 import { useSeedData } from "@common/db";
-import { IonBadge, IonButton, IonButtons, IonChip, IonContent, IonFab, IonFabButton, IonHeader, IonIcon, IonInfiniteScroll, IonInfiniteScrollContent, IonItem, IonLabel, IonList, IonListHeader, IonMenuButton, IonNote, IonPage, IonProgressBar, IonTitle, IonToolbar, onIonViewWillEnter } from "@ionic/vue";
+import { IonBadge, IonButton, IonButtons, IonChip, IonContent, IonFab, IonFabButton, IonHeader, IonIcon, IonInfiniteScroll, IonInfiniteScrollContent, IonItem, IonLabel, IonList, IonMenuButton, IonNote, IonPage, IonProgressBar, IonTitle, IonToolbar, onIonViewWillEnter } from "@ionic/vue";
 import type { InfiniteScrollCustomEvent } from "@ionic/vue";
-import { addOutline, arrowUpOutline, downloadOutline, sendOutline } from "ionicons/icons";
+import { addOutline, downloadOutline, sendOutline } from "ionicons/icons";
 import FindFilterCard from "@/components/FindFilterCard.vue";
 import TransferFiltersContent from "@/components/TransferFiltersContent.vue";
 import router from "@/router";
@@ -94,6 +90,7 @@ import { useOrderStore } from "@/store/order";
 import { useUserStore } from "@/store/user";
 
 const seed = useSeedData();
+const sortOptions = [{ value: "orderDate desc", label: "Newest first" }, { value: "orderDate asc", label: "Oldest first" }];
 const orderStore = useOrderStore();
 const userStore = useUserStore();
 
@@ -133,9 +130,6 @@ async function loadMoreOrders(event: InfiniteScrollCustomEvent) {
   margin-bottom: var(--spacer-lg);
 }
 
-.rotate {
-  transform: rotate(180deg);
-}
 
 .order {
   grid-template-columns: minmax(0, 1fr) auto;

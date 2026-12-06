@@ -54,16 +54,18 @@
 
       <ion-progress-bar v-if="transferStore.isFetching" type="indeterminate" />
       <ion-list class="find-results transfer-results">
-        <ion-list-header v-if="transfers.length">
-          <ion-label>{{ translate('Inventory transfers') }} · {{ transfers.length }}</ion-label>
-        </ion-list-header>
+        <FindResultsHeader v-if="transfers.length" :selectable="false" :count-label="translate('{count} inventory transfers loaded', { count: transfers.length })" />
         <div v-if="!transferStore.isFetching && !transfers.length" class="empty-state">
           <ion-icon :icon="swapHorizontalOutline" color="medium" /><h1>{{ translate('No inventory transfers found') }}</h1>
         </div>
         <template v-else>
           <div v-for="transfer in transfers" :key="transfer.inventoryTransferId" class="list-item inventory-transfer">
             <ion-item lines="none">
-              <ion-label>{{ productName(transfer.productId) }}<p>{{ transfer.productId }} · {{ transfer.inventoryTransferId }}</p></ion-label>
+              <ion-label>
+                {{ productName(transfer.productId) }}<p data-testid="inventory-transfer-product-id">
+                  {{ transfer.productId }}
+                </p><p>{{ translate("Transfer ID") }} {{ transfer.inventoryTransferId }}</p>
+              </ion-label>
             </ion-item>
             <ion-label class="quantity">
               {{ transfer.quantity }}<p>{{ translate('Quantity') }}</p>
@@ -112,12 +114,12 @@
 </template>
 
 <script setup lang="ts">
-import { commonUtil, logger, translate } from "@common";
+import { FindResultsHeader, commonUtil, logger, translate } from "@common";
 import { useSeedData } from "@common/db";
 import {
   IonBadge, IonButton, IonButtons, IonContent, IonFab, IonFabButton, IonHeader, IonIcon,
   IonInfiniteScroll, IonInfiniteScrollContent, IonItem, IonLabel, IonList,
-  IonListHeader, IonMenuButton, IonNote, IonPage, IonProgressBar, IonSelect, IonSelectOption, IonTitle, IonToolbar,
+  IonMenuButton, IonNote, IonPage, IonProgressBar, IonSelect, IonSelectOption, IonTitle, IonToolbar,
   alertController, modalController, onIonViewWillEnter,
 } from "@ionic/vue";
 import { addOutline, swapHorizontalOutline } from "ionicons/icons";

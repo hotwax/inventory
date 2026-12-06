@@ -38,7 +38,9 @@
             </ion-thumbnail>
             <ion-radio :value="product" label-placement="end" justify="start">
               <ion-label class="ion-text-wrap">
-                {{ product.parentProductName || product.productName || product.productId }}<p>{{ productIdentifiers(product) }}</p>
+                {{ product.parentProductName || product.productName || product.productId }}<p v-if="product.sku || product.internalName">
+                  {{ translate("SKU") }} {{ product.sku || product.internalName }}
+                </p><p>{{ translate("Product ID") }} {{ product.productId }}</p>
               </ion-label>
             </ion-radio>
           </ion-item>
@@ -200,10 +202,6 @@ async function updateKeyword(event: CustomEvent<{ value?: string | null }>) {
   selectedProduct.value = undefined;
   keyword.value = event.detail.value || "";
   await loadResults();
-}
-
-function productIdentifiers(product: ProductSummary) {
-  return [...new Set([product.sku || product.internalName, product.productId].filter(Boolean))].join(" · ");
 }
 
 async function openStyle(style: ProductSummary) {

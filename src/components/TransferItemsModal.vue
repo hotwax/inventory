@@ -97,7 +97,7 @@
           <p>{{ translate("The following unfulfilled quantities will be cancelled and reservations released.") }}</p>
           <p>
             <ion-text color="danger">
-              {{ items.length }} {{ translate("items") }} &nbsp;·&nbsp; {{ totalCancelQty }} {{ translate("units will be cancelled") }}
+              {{ items.length }} {{ translate("items") }}<br>{{ totalCancelQty }} {{ translate("units will be cancelled") }}
             </ion-text>
           </p>
         </div>

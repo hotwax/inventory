@@ -33,6 +33,9 @@
           <ion-select-option value="">
             {{ translate("All") }}
           </ion-select-option>
+          <ion-select-option v-if="reportDrill && filters.reasonEnumId && !reasons.some(r => r.value === filters.reasonEnumId)" :value="filters.reasonEnumId">
+            {{ filters.reasonEnumId === "__unrecorded__" ? translate("No reason recorded") : seed.enumDescription(filters.reasonEnumId) }}
+          </ion-select-option>
           <ion-select-option v-for="reason in reasons" :key="reason.value" :value="reason.value">
             {{ reason.label }}
           </ion-select-option>
@@ -65,36 +68,49 @@
       <p v-if="reasonMessage" class="ion-padding-horizontal" role="status" data-testid="variance-reasons-status">
         {{ reasonMessage }}
       </p>
-      <p v-if="filters.reasonEnumId && !usingLegacy" class="ion-padding-horizontal">
+      <p v-if="filters.reasonEnumId && !usingLegacy && !reportDrill" class="ion-padding-horizontal">
         {{ translate("On this OMS, use the physical inventory ID to find older variances that used a legacy reason code.") }}
       </p>
       <ion-progress-bar v-if="loading" type="indeterminate" data-testid="variance-loading" />
       <ion-list class="find-results variance-results" data-testid="variance-list">
-        <ion-list-header class="ion-padding-end">
-          <ion-select
-            :value="sort"
-            :label="translate('Sort by')"
-            interface="popover"
-            data-testid="variance-sort"
-            @ion-change="setSort($event.detail.value)"
+        <FindResultsHeader
+          v-if="rows.length"
+          :count-label="translate('{count} variances loaded', { count: rows.length })"
+          :select-all-label="translate('Select all loaded variances')"
+          :select-mode="selectMode"
+          :all-selected="allSelected"
+          :some-selected="someSelected"
+          @select-all="selectAll"
+          @toggle-select-mode="toggleSelectMode"
+        >
+          <ResultSortPopover :model-value="sort" :options="sortChoices" trigger-id="variance-sort" @update:model-value="changeSort" />
+        </FindResultsHeader>
+        <div v-for="row in rows" :key="rowId(row)" class="variance-row">
+          <ion-checkbox
+            v-if="selectMode"
+            :checked="selected.has(rowId(row))"
+            :aria-label="translate('Select variance {id} for {product}', { id: row.physicalInventoryId, product: row.sku || row.inventoryItemId })"
+            @ion-change="setSelected(rowId(row), $event.detail.checked)"
+          />
+          <button
+            type="button"
+            class="list-item"
+            :aria-haspopup="selectMode ? undefined : 'dialog'"
+            :tabindex="selectMode ? -1 : 0"
+            @click="selectMode ? toggleSelected(rowId(row)) : openDetails(row)"
           >
-            <ion-select-option v-for="(option, key) in sortOptions" :key="key" :value="key">
-              {{ translate(option.label) }}
-            </ion-select-option>
-          </ion-select>
-        </ion-list-header>
-        <button v-for="row in rows" :key="row.physicalInventoryId + '/' + row.inventoryItemId" type="button" class="list-item" aria-haspopup="dialog" @click="openDetails(row)">
-          <ion-label>
-            {{ row.sku || row.productId || row.inventoryItemId }}
-            <p>{{ row.physicalInventoryId }}</p>
-          </ion-label>
-          <ion-label>{{ seed.facilityName(row.facilityId) || '—' }}<p>{{ translate("Facility") }}</p></ion-label>
-          <ion-label>{{ varianceReason(row) }}<p>{{ translate("Reason") }}</p></ion-label>
-          <ion-label>{{ signedUnits(row.quantityOnHandVar) }}<p>{{ translate("Quantity change") }}</p></ion-label>
-          <ion-label class="metadata">
-            {{ commonUtil.formatDateTimeValue(row.createdStamp) || '—' }}<p>{{ recordedBy(row) }}</p>
-          </ion-label>
-        </button>
+            <ion-label>
+              {{ row.sku || row.productId || row.inventoryItemId }}
+              <p>{{ row.physicalInventoryId }}</p>
+            </ion-label>
+            <ion-label>{{ seed.facilityName(row.facilityId) || '—' }}<p>{{ translate("Facility") }}</p></ion-label>
+            <ion-label>{{ varianceReason(row) }}<p>{{ translate("Reason") }}</p></ion-label>
+            <ion-label>{{ signedUnits(row.quantityOnHandVar) }}<p>{{ translate("Quantity change") }}</p></ion-label>
+            <ion-label class="metadata">
+              {{ commonUtil.formatDateTimeValue(row.createdStamp) || '—' }}<p>{{ recordedBy(row) }}</p>
+            </ion-label>
+          </button>
+        </div>
       </ion-list>
       <div v-if="failure" class="ion-padding ion-text-center" role="alert" data-testid="variance-error">
         <p>{{ failure === "missing" ? translate("Variances are not configured on this OMS.") : translate("Could not load variances from this OMS.") }}</p>
@@ -112,15 +128,18 @@
         <ion-infinite-scroll-content />
       </ion-infinite-scroll>
     </ion-content>
+    <BulkSelectionFooter v-if="selectMode" :count="selected.size" :disabled="loading || !!failure" :build-csv="buildCsv" filename="inventory-variances.csv" />
   </ion-page>
 </template>
 
 <script setup lang="ts">
-import { commonUtil, translate } from "@common";
+import { BulkSelectionFooter, FindResultsHeader, ResultSortPopover, commonUtil, translate, useFindSelection } from "@common";
 import { useSeedData } from "@common/db";
 import type { InfiniteScrollCustomEvent } from "@ionic/vue";
-import { IonButton, IonButtons, IonContent, IonHeader, IonInfiniteScroll, IonInfiniteScrollContent, IonInput, IonItem, IonLabel, IonList, IonListHeader, IonMenuButton, IonPage, IonProgressBar, IonSelect, IonSelectOption, IonTitle, IonToolbar, modalController, onIonViewWillEnter } from "@ionic/vue";
-import { watch } from "vue";
+import { IonButton, IonButtons, IonCheckbox, IonContent, IonHeader, IonInfiniteScroll, IonInfiniteScrollContent, IonInput, IonItem, IonLabel, IonList, IonMenuButton, IonPage, IonProgressBar, IonSelect, IonSelectOption, IonTitle, IonToolbar, modalController, onIonViewWillEnter } from "@ionic/vue";
+import Papa from "papaparse";
+import { computed, watch } from "vue";
+import { useRoute } from "vue-router";
 import Actions from "@/authorization/actions";
 import FacilityFilterItem from "@/components/FacilityFilterItem.vue";
 import FindFilterCard from "@/components/FindFilterCard.vue";
@@ -132,12 +151,27 @@ import { type Variance, useVarianceFind } from "@/composables/useVarianceFind";
 import { useVarianceReasons } from "@/composables/useVarianceReasons";
 import { useUserStore } from "@/store/user";
 
-const { rows, filters, sort, sortOptions, setSort, setUser, failure, loading, hasMore, invalidDates, load, setFilter, clear, recordedBy, retry } = useVarianceFind();
+const { openReport, reportDrill, rows, filters, sort, sortOptions, setSort, setUser, failure, loading, hasMore, invalidDates, load, setFilter, clear, recordedBy, retry } = useVarianceFind();
 const { facilities } = useInventoryFacilities();
 const seed = useSeedData();
 const userStore = useUserStore();
 const { reasons, reasonMessage, usingLegacy } = useVarianceReasons();
 
+const rowId = (row: Variance) => JSON.stringify([row.physicalInventoryId, row.inventoryItemId]);
+const { selectMode, selected, allSelected, someSelected, selectAll, setSelected, toggleSelected, toggleSelectMode, exitSelectMode } =
+  useFindSelection(computed(() => rows.value.map(rowId)));
+const sortChoices = Object.entries(sortOptions).map(([value, option]) => ({ value, label: option.label }));
+function changeSort(value: string) {
+  if(sortChoices.some(option => option.value === value)) {void setSort(value as keyof typeof sortOptions);}
+}
+watch([filters, sort], exitSelectMode, { deep: true });
+function buildCsv() {
+  return Papa.unparse(rows.value.filter(r => selected.value.has(rowId(r))).map(r => ({
+    physicalInventoryId: r.physicalInventoryId, inventoryItemId: r.inventoryItemId, productId: r.productId,
+    sku: r.sku, facilityId: r.facilityId, reason: varianceReason(r), quantityOnHandVar: r.quantityOnHandVar,
+    recordedAt: r.createdStamp == null ? "" : new Date(r.createdStamp).toISOString(), recordedBy: recordedBy(r), comments: r.comments
+  })), { escapeFormulae: true });
+}
 watch(reasons, (next, previous) => {
   const id = filters.value.reasonEnumId;
   if(id && previous.some(option => option.value === id) && !next.some(option => option.value === id)) {
@@ -145,7 +179,10 @@ watch(reasons, (next, previous) => {
   }
 });
 
-onIonViewWillEnter(() => { void load(false, true); });
+const route = useRoute();
+onIonViewWillEnter(() => {
+  if(route.query.report === "reason" || route.query.report === "product") {void openReport(route.query);} else if(reportDrill.value) {void clear();} else {void load(false, true);}
+});
 
 function signedUnits(quantity?: number) {
   if(quantity == null) {return "—";}
@@ -201,6 +238,9 @@ async function loadMore(event: InfiniteScrollCustomEvent) {
 </script>
 
 <style scoped>
+.variance-row { display: flex; align-items: center; }
+.variance-row > ion-checkbox { margin-inline-start: var(--spacer-sm); }
+.variance-row > button { min-width: 0; }
 .variance-results .list-item {
   width: 100%;
   background: transparent;

@@ -18,14 +18,12 @@ const findPages = [
 ];
 
 for(const { path, ids, multiple } of findPages) {
-  test(`select and clear facilities on ${path}`, async ({ page, isMobile }) => {
+  test(`select and clear facilities on ${path}`, async ({ page }) => {
     await page.addInitScript(() => performance.setResourceTimingBufferSize(4000));
     await page.goto(path);
-    const mobileMenu = isMobile && path === "/transfers/discrepancies";
-    if(mobileMenu) {await page.locator("ion-header ion-menu-button.mobile-only").click();}
 
     for(const id of ids) {
-      const picker = page.getByTestId(mobileMenu ? id.replace("discrepancies-", "discrepancy-filter-") : id);
+      const picker = page.getByTestId(id);
       const summary = picker.locator("ion-label > p");
       await expect(summary).toHaveText("All facilities");
       await expect(picker.locator("button")).toBeEnabled();

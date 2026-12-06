@@ -169,41 +169,34 @@
         </ion-label>
       </ion-item>
 
-      <ion-item v-if="!scopeError" lines="none" data-testid="inventory-list-header">
-        <ion-checkbox v-if="selectMode" slot="start" :checked="allCurrentPageSelected" :indeterminate="someCurrentPageSelected && !allCurrentPageSelected" @ion-change="toggleCurrentPageSelection($event.detail.checked)" />
-        <div class="inventory-list-header-layout">
-          <!-- The count and page position describe the scope being left, so they skeleton out alongside
-               the rows while a new facility or channel loads. -->
-          <ion-label v-if="showLoadingState">
-            <ion-skeleton-text animated class="inventory-skeleton-line inventory-skeleton-line-secondary" />
-          </ion-label>
-          <ion-label v-else>
-            {{ translate("products found", { count: total }) }}
-          </ion-label>
-          <ion-select class="inventory-sort" :value="sortField" :label="translate('Sort by')" interface="popover" :interface-options="{ cssClass: 'inventory-sort-popover', size: 'auto' }" data-testid="inventory-sort-select" @ion-change="updateSortField($event)">
-            <ion-select-option v-for="option in sortOptions" :key="option.value" :value="option.value">
-              {{ translate(option.label) }}
-            </ion-select-option>
-          </ion-select>
-          <div class="pagination">
-            <ion-button slot="icon-only" fill="clear" data-testid="inventory-prev-page" :disabled="pageIndex === 0 || isLoading" @click="goToPreviousPage">
-              <ion-icon :icon="caretBackOutline" />
-            </ion-button>
-            <ion-note color="medium">
-              <ion-skeleton-text v-if="showLoadingState" animated class="inventory-skeleton-line inventory-skeleton-page-position" />
-              <template v-else>
-                {{ pageIndex + 1 }} / {{ pageCount }}
-              </template>
-            </ion-note>
-            <ion-button slot="icon-only" fill="clear" data-testid="inventory-next-page" :disabled="pageIndex >= pageCount - 1 || isLoading" @click="goToNextPage">
-              <ion-icon :icon="caretForwardOutline" />
-            </ion-button>
-            <ion-button v-if="products.length && !channelNeedsConfig && !showLoadingState && !multipleFacilitiesSelected" fill="clear" size="small" @click="toggleSelectMode">
-              {{ selectMode ? translate("Done") : translate("Select") }}
-            </ion-button>
-          </div>
+      <FindResultsHeader
+        v-if="!scopeError && products.length && !showLoadingState"
+        data-testid="inventory-list-header"
+        :count-label="translate('products found', { count: total })"
+        :selectable="!channelNeedsConfig && !multipleFacilitiesSelected"
+        :select-all-label="translate('Select all products on this page')"
+        :select-mode="selectMode"
+        :all-selected="allCurrentPageSelected"
+        :some-selected="someCurrentPageSelected"
+        @select-all="toggleCurrentPageSelection"
+        @toggle-select-mode="toggleSelectMode"
+      >
+        <ResultSortPopover :model-value="sortField" :options="sortOptions" trigger-id="inventory-sort-select" @update:model-value="updateSortField" />
+        <div class="pagination">
+          <ion-button slot="icon-only" fill="clear" data-testid="inventory-prev-page" :disabled="pageIndex === 0 || isLoading" @click="goToPreviousPage">
+            <ion-icon :icon="caretBackOutline" />
+          </ion-button>
+          <ion-note color="medium">
+            <ion-skeleton-text v-if="showLoadingState" animated class="inventory-skeleton-line inventory-skeleton-page-position" />
+            <template v-else>
+              {{ pageIndex + 1 }} / {{ pageCount }}
+            </template>
+          </ion-note>
+          <ion-button slot="icon-only" fill="clear" data-testid="inventory-next-page" :disabled="pageIndex >= pageCount - 1 || isLoading" @click="goToNextPage">
+            <ion-icon :icon="caretForwardOutline" />
+          </ion-button>
         </div>
-      </ion-item>
+      </FindResultsHeader>
 
       <ion-item v-if="!scopeError && channelNeedsConfig" lines="full" class="channel-config-state">
         <ion-label>
@@ -248,7 +241,7 @@
       <template v-else-if="!scopeError">
         <div v-for="product in displayRows" :key="productRowKey(product)" class="list-item" :class="{ 'channel-mode': searchMode === 'channel' }" @click="onRowClick(product)">
           <ion-item lines="none">
-            <ion-checkbox v-if="selectMode" slot="start" :checked="isSelected(product.productId)" @click.stop="toggleProductSelection(product.productId)" />
+            <ion-checkbox v-if="selectMode" slot="start" :checked="selected.has(product.productId)" @click.stop="toggleProductSelection(product.productId)" />
             <ion-thumbnail slot="start" data-testid="inventory-product-thumbnail">
               <DxpShopifyImg :src="product.mainImageUrl" data-testid="inventory-product-img" />
             </ion-thumbnail>
@@ -344,30 +337,21 @@
         </template>
       </template>
     </ion-content>
-    <ion-footer v-if="selectMode && !scopeError && !multipleFacilitiesSelected">
-      <ion-toolbar class="footer-actions">
-        <ion-buttons slot="start">
-          <ion-button disabled>
-            {{ selectedProductIds.length }} {{ translate("selected") }}
-          </ion-button>
-        </ion-buttons>
-        <ion-buttons slot="end">
-          <ion-button v-if="searchMode === 'location'" :disabled="!selectedProductIds.length" @click="openBulkInventoryEditModal">
-            {{ translate("Adjust inventory") }}
-          </ion-button>
-          <ion-button :disabled="!selectedProductIds.length" @click="openProductFacilityConfigModal()">
-            {{ translate("Adjust config") }}
-          </ion-button>
-        </ion-buttons>
-      </ion-toolbar>
-    </ion-footer>
+    <BulkSelectionFooter
+      v-if="selectMode && !scopeError && !multipleFacilitiesSelected"
+      :count="selectedProductIds.length"
+      :actions="bulkActions"
+      :build-csv="exportProducts"
+      filename="inventory-products.csv"
+    />
   </ion-page>
 </template>
 
 <script setup lang="ts">
-import { DxpShopifyImg, emitter, logger, translate } from "@common";
-import { IonButton, IonButtons, IonCard, IonCardContent, IonCheckbox, IonContent, IonFooter, IonHeader, IonIcon, IonInput, IonItem, IonLabel, IonList, IonMenuButton, IonNote, IonPage, IonSegment, IonSegmentButton, IonSelect, IonSelectOption, IonSkeletonText, IonThumbnail, IonTitle, IonToolbar, modalController, onIonViewDidEnter, onIonViewDidLeave } from "@ionic/vue";
+import { BulkSelectionFooter, DxpShopifyImg, FindResultsHeader, ResultSortPopover, emitter, logger, translate, useFindSelection } from "@common";
+import { IonButton, IonCard, IonCardContent, IonCheckbox, IonContent, IonHeader, IonIcon, IonInput, IonItem, IonLabel, IonList, IonMenuButton, IonNote, IonPage, IonSegment, IonSegmentButton, IonSelect, IonSelectOption, IonSkeletonText, IonThumbnail, IonTitle, IonToolbar, modalController, onIonViewDidEnter, onIonViewDidLeave } from "@ionic/vue";
 import { caretBackOutline, caretForwardOutline, closeCircleOutline } from "ionicons/icons";
+import Papa from "papaparse";
 import { computed, nextTick, ref, watch } from "vue";
 import ProductFacilityConfigEditModal from "@/components/ProductFacilityConfigEditModal.vue";
 import ProductInventoryEdit from "@/components/ProductInventoryEdit.vue";
@@ -451,10 +435,11 @@ const scopeError = ref("");
 const selectedFacilityIds = ref<string[]>([]);
 const selectedChannelId = ref("");
 
-// Select mode: rows browse by default and only become selectable after the user enters select mode.
-// Selection is tracked by stable product id, not by mutating row objects (#448).
-const selectMode = ref(false);
-const selectedProductIds = ref<string[]>([]);
+const {
+  selectMode, selectedIds: selectedProductIds, selected, allSelected: allCurrentPageSelected,
+  someSelected: someCurrentPageSelected, toggleSelectMode, exitSelectMode,
+  toggleSelected: toggleProductSelection, selectAll: toggleCurrentPageSelection
+} = useFindSelection(computed(() => products.value.map((product: any) => product.productId)));
 
 const productStore = useProductStore();
 const { storeFacilities: productStoreFacilities, readStoreFacilities } = useInventoryFacilities(() => productStore.currentProductStore.productStoreId);
@@ -503,10 +488,7 @@ const showLoadingState = computed(() => isLoading.value && (isScopeSwitching.val
 const showEmptyState = computed(() => !isLoading.value && !products.value?.length && !unstockedFilteredProducts.value.length);
 const loadingRows = [1, 2, 3, 4, 5, 6];
 
-const currentPageProductIds = computed(() => products.value.map((product: any) => product.productId))
-const allCurrentPageSelected = computed(() => currentPageProductIds.value.length > 0 && currentPageProductIds.value.every((id: string) => selectedProductIds.value.includes(id)))
-const someCurrentPageSelected = computed(() => currentPageProductIds.value.some((id: string) => selectedProductIds.value.includes(id)))
-const selectedProducts = computed(() => products.value.filter((product: any) => selectedProductIds.value.includes(product.productId)))
+const selectedProducts = computed(() => products.value.filter((product: any) => selected.value.has(product.productId)));
 
 async function onProductStoreOrConfigChanged({ preservePage = false } = {}) {
   isApplyingRouteScope = true;
@@ -692,42 +674,6 @@ async function openChannelConfigModal() {
   await fetchProductFacility({ scopeChanged: true });
 }
 
-function enterSelectMode() {
-  selectMode.value = true
-}
-
-function exitSelectMode() {
-  selectMode.value = false
-  selectedProductIds.value = []
-}
-
-function toggleSelectMode() {
-  if(selectMode.value) { exitSelectMode(); } else { enterSelectMode(); }
-}
-
-function isSelected(productId: string) {
-  return selectedProductIds.value.includes(productId)
-}
-
-function toggleProductSelection(productId: string) {
-  if(selectedProductIds.value.includes(productId)) {
-    selectedProductIds.value = selectedProductIds.value.filter((id: string) => id !== productId)
-  } else {
-    selectedProductIds.value = [...selectedProductIds.value, productId]
-  }
-}
-
-function toggleCurrentPageSelection(checked: boolean) {
-  if(checked) {
-    const missingIds = currentPageProductIds.value.filter((id: string) => !selectedProductIds.value.includes(id))
-    if(!missingIds.length) {return;}
-    selectedProductIds.value = [...selectedProductIds.value, ...missingIds]
-  } else {
-    if(!currentPageProductIds.value.some((id: string) => selectedProductIds.value.includes(id))) {return;}
-    selectedProductIds.value = selectedProductIds.value.filter((id: string) => !currentPageProductIds.value.includes(id))
-  }
-}
-
 function onRowClick(product: any) {
   if(selectMode.value) { toggleProductSelection(product.productId); } else { viewInventoryDetail(product.productId, product.facilityId); }
 }
@@ -882,8 +828,16 @@ async function clearProductGroup(productIds: string[]) {
   await fetchProductFacility({ scopeChanged: true });
 }
 
-async function updateSortField(event: CustomEvent) {
-  const nextSort = event.detail.value as string | undefined;
+const bulkActions = computed(() => [
+  ...(searchMode.value === "location" ? [{ id: "stock", label: translate("Adjust inventory"), run: openBulkInventoryEditModal }] : []),
+  { id: "config", label: translate("Adjust config"), run: () => openProductFacilityConfigModal() }
+]);
+function exportProducts() {
+  return Papa.unparse(selectedProducts.value.map((p: any) => ({
+    productId: p.productId, facilityId: p.facilityId, sku: p.sku || p.internalName
+  })), { escapeFormulae: true });
+}
+async function updateSortField(nextSort: string) {
   if(!nextSort || nextSort === sortField.value) {return;}
   sortField.value = nextSort;
   pageIndex.value = 0;
@@ -1162,14 +1116,6 @@ ion-content {
   margin: 0;
 }
 
-.inventory-list-header-layout {
-  display: grid;
-  grid-template-columns: minmax(0, 1fr) auto auto;
-  align-items: center;
-  gap: var(--spacer-xs);
-  width: 100%;
-  min-width: 0;
-}
 
 @media (max-width: 700px) {
   .filter-controls,
@@ -1182,20 +1128,8 @@ ion-content {
     grid-template-columns: minmax(0, 1fr);
   }
 
-  .inventory-list-header-layout {
-    grid-template-columns: minmax(0, 1fr) auto;
-  }
 
-  .inventory-sort {
-    grid-column: 1 / -1;
-    grid-row: 2;
-    width: 100%;
-  }
 
-  .pagination {
-    grid-column: 2;
-    grid-row: 1;
-  }
 }
 
 .pagination {
@@ -1205,9 +1139,6 @@ ion-content {
   flex-wrap: wrap;
 }
 
-.pagination .select-toggle {
-  margin-inline-start: auto;
-}
 
 ion-toolbar::part(content) {
   display: grid;

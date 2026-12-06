@@ -119,7 +119,6 @@ const sections: { title: string; pages: MenuPage[] }[] = [
     { title: "Transfer Dashboard", url: "/transfers/dashboard", permission: Actions.APP_TRANSFERS_VIEW, icon: speedometerOutline },
     { title: "Transfer Orders", url: "/transfers/orders", permission: Actions.APP_TRANSFERS_VIEW, childRoutes: ["/transfers/orders/", "/transfers/create-order"], icon: sendOutline },
     { title: "Inventory Transfers", url: "/transfers/inventory", permission: Actions.APP_TRANSFERS_VIEW, icon: swapVerticalOutline },
-    { title: "Receiving Discrepancies", url: "/transfers/discrepancies", permission: Actions.APP_TRANSFERS_VIEW, icon: warningOutline },
     { title: "Bulk Upload Orders", url: "/transfers/bulk-upload", permission: Actions.APP_TRANSFER_ORDER_CREATE, icon: cloudUploadOutline },
   ] },
   { title: "Configuration", pages: [

@@ -312,7 +312,7 @@
                                 {{ translate("Status") }}: {{ log.statusId }}
                               </p>
                               <p v-if="log.totalRecordCount != null">
-                                {{ translate("Records") }}: {{ log.totalRecordCount }} · {{ translate("Failed") }}: {{ log.failedRecordCount || 0 }}
+                                {{ translate("Records") }}: {{ log.totalRecordCount }}<br>{{ translate("Failed") }}: {{ log.failedRecordCount || 0 }}
                               </p>
                             </ion-label>
                             <ion-button v-if="log.logId" slot="end" fill="clear" :href="jobManagerLogUrl(log.logId)" target="_blank">
@@ -817,12 +817,12 @@
                   <dl class="source-grid">
                     <template v-if="m.raw.orderId">
                       <dt>{{ translate("Order") }}</dt>
-                      <dd>{{ m.order?.orderName || m.raw.orderId }}<span v-if="m.order?.orderName" class="muted"> · {{ m.raw.orderId }}</span></dd>
+                      <dd>{{ m.order?.orderName || m.raw.orderId }}<span v-if="m.order?.orderName" class="muted"><br>{{ m.raw.orderId }}</span></dd>
                       <template v-if="m.order?.orderStatusDesc">
                         <dt>{{ translate("Order status") }}</dt><dd>{{ m.order.orderStatusDesc }}</dd>
                       </template>
                       <template v-if="m.raw.orderItemSeqId">
-                        <dt>{{ translate("Order item") }}</dt><dd>{{ m.raw.orderItemSeqId }}<span v-if="m.raw.shipGroupSeqId" class="muted"> · {{ translate("Ship group") }} {{ m.raw.shipGroupSeqId }}</span></dd>
+                        <dt>{{ translate("Order item") }}</dt><dd>{{ m.raw.orderItemSeqId }}<span v-if="m.raw.shipGroupSeqId" class="muted"><br>{{ translate("Ship group") }} {{ m.raw.shipGroupSeqId }}</span></dd>
                       </template>
                     </template>
                     <template v-if="m.raw.returnId">
@@ -838,7 +838,7 @@
                       <dt>{{ translate("Unit cost") }}</dt><dd>{{ money(m.raw.unitCost) }}</dd>
                     </template>
                     <dt>{{ translate("Inventory item") }}</dt>
-                    <dd>{{ m.raw.inventoryItemId }}<span class="muted"> · {{ translate("detail") }} {{ m.raw.inventoryItemDetailSeqId }}</span><span v-if="m.raw.locationSeqId" class="muted"> · {{ m.raw.locationSeqId }}</span></dd>
+                    <dd>{{ m.raw.inventoryItemId }}<span class="muted"><br>{{ translate("detail") }} {{ m.raw.inventoryItemDetailSeqId }}</span><span v-if="m.raw.locationSeqId" class="muted"><br>{{ translate("Location") }} {{ m.raw.locationSeqId }}</span></dd>
                   </dl>
 
                   <ion-button

@@ -395,10 +395,6 @@ ion-item ::slotted(ion-note) {
   padding-block: unset;
 }
 
-ion-popover.inventory-sort-popover {
-  --width: max-content;
-  --max-width: calc(100vw - var(--spacer-base) - var(--spacer-base));
-}
 
 @media (min-width: 991px) {
   .list-item {

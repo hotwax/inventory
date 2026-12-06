@@ -67,7 +67,7 @@ test("a draft transfer books stock from its selected origin without saving the o
   await page.goto("/transfers/inventory");
   const productLabel = page.locator(".inventory-transfer ion-item ion-label").first();
   await expect(productLabel).toBeVisible();
-  const productId = (await productLabel.locator("p").innerText()).split(" · ")[0];
+  const productId = (await productLabel.getByTestId("inventory-transfer-product-id").innerText()).trim();
   await page.goto("/transfers/create-order");
   const search = page.getByTestId("create-order-add-product-input").locator("input");
   await search.fill(productId);
@@ -103,4 +103,29 @@ test("a draft transfer books stock from its selected origin without saving the o
   await line.locator("ion-button").click();
   await page.getByTestId("order-item-action-remove").click();
   await expect(page.getByTestId("create-order-empty")).toBeVisible();
+});
+
+test("inventory lookup and transfer orders use the shared result controls", async ({ page }) => {
+  await page.goto("/inventory");
+  const header = page.getByTestId("inventory-list-header");
+  await expect(header).toBeVisible();
+  const sort = page.getByTestId("inventory-sort-select");
+  await sort.click();
+  await page.getByRole("radio", { name: "Product name (A–Z)", exact: true }).click();
+  await expect(sort).toHaveText("Product name (A–Z)");
+  await header.getByRole("button", { name: "Select", exact: true }).click();
+  const all = header.getByRole("checkbox", { name: "Select all products on this page" });
+  await all.click();
+  await expect(all).toHaveAttribute("aria-checked", "true");
+  await expect(page.locator("ion-footer.bulk-actions-footer")).toContainText(/[1-9]\d* selected/);
+  await header.getByRole("button", { name: "Done", exact: true }).click();
+  await expect(page.locator("ion-footer.bulk-actions-footer")).toHaveCount(0);
+
+  await page.goto("/transfers/orders");
+  const orderSort = page.getByTestId("transfers-sort-btn");
+  await expect(orderSort).toHaveText("Newest first");
+  await orderSort.click();
+  await page.getByRole("radio", { name: "Oldest first", exact: true }).click();
+  await expect(orderSort).toHaveText("Oldest first");
+  await expect(page.getByTestId(/^orders-row-/).first()).toBeVisible();
 });
