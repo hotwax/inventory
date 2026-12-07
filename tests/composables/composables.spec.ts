@@ -54,8 +54,8 @@ it("uses each organization's accounting currency for WAC and keeps amounts when 
     { organizationPartyId: "UNKNOWN", averageCost: 2 },
   ];
   mockApi.mockReset().mockResolvedValueOnce({ data: { list: costs } })
-    .mockResolvedValueOnce({ data: { baseCurrencyUomId: "USD" } })
-    .mockResolvedValueOnce({ data: { baseCurrencyUomId: "JPY" } })
+    .mockResolvedValueOnce({ data: { accountingPreference: { baseCurrencyUomId: "USD" } } })
+    .mockResolvedValueOnce({ data: { accountingPreference: { baseCurrencyUomId: "JPY" } } })
     .mockRejectedValueOnce(new Error("unavailable"));
   const rows = await useInventory().fetchAverageCostHistory("P", "F");
   expect(rows?.map(row => row.currencyUomId)).toEqual(["USD", "USD", "CAD", "JPY", undefined]);
