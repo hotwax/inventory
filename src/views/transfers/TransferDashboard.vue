@@ -155,47 +155,17 @@
               {{ t("Shipment lines with a matching discrepancy: {affected} of {total} finalized.", { affected: affected.length, total: finalized.length }) }}
             </p>
           </ion-card-content>
-          <ion-list v-if="affected.length">
-            <ion-item
-              v-for="e in affected.slice(0, detailLimit)"
-              :key="JSON.stringify([e.line.orderId, e.line.orderItemSeqId, e.line.shipmentId, e.line.shipmentItemSeqId])"
-              detail
-              :router-link="lineHref(e.line)"
-              :data-testid="'discrepancy-row-' + e.line.orderId"
-            >
-              <ion-label class="ion-text-wrap">
-                <h2>{{ catalog.primaryIdentifier(e.line.productId) || e.line.productId }}</h2>
-                <p>{{ t("From {origin} to {destination}", { origin: name(e.line.originFacilityId || ""), destination: name(e.line.destinationFacilityId || "") }) }}</p>
-                <p>{{ t("Order {order}, line {line}", { order: e.line.orderName || e.line.orderId, line: e.line.orderItemSeqId }) }}</p>
-                <p>{{ t("Shipment") }} {{ e.line.shipmentId }}</p>
-                <p>{{ t("{shipped} shipped, {accepted} accepted", { shipped: e.shipped, accepted: e.accepted }) }}</p>
-              </ion-label>
-              <div slot="end">
-                <p v-for="issue in issues(e)" :key="issue.label">
-                  {{ issue.label }} {{ issue.value }}
-                </p>
-              </div>
-            </ion-item>
-            <ion-button v-if="affected.length > detailLimit" fill="clear" @click="detailLimit += 20">
-              {{ t("Show more lines") }}
-            </ion-button>
-          </ion-list>
+          <ReceivingDiscrepancyList v-if="affected.length" :rows="affected.slice(0, detailLimit)" :facility-name="name" :issues-for="issues" test-prefix="discrepancy-row-" />
+          <ion-button v-if="affected.length > detailLimit" fill="clear" @click="detailLimit += 20">
+            {{ t("Show more lines") }}
+          </ion-button>
         </ion-card>
         <ion-card v-if="openIssues.length">
           <ion-card-header>
             <ion-card-title>{{ t("Exceptions on open shipments") }}</ion-card-title>
             <ion-card-subtitle>{{ t("These receipts already show an exception. Shortages are assessed when receiving is final.") }}</ion-card-subtitle>
           </ion-card-header>
-          <ion-list>
-            <ion-item v-for="e in openIssues" :key="JSON.stringify([e.line.orderId, e.line.orderItemSeqId, e.line.shipmentId, e.line.shipmentItemSeqId])" detail :router-link="lineHref(e.line)">
-              <ion-label class="ion-text-wrap">
-                {{ e.line.orderName || e.line.orderId }}<p>{{ t("Product ID") }} {{ e.line.productId }}</p>
-                <p>{{ t("From {origin} to {destination}", { origin: name(e.line.originFacilityId || ""), destination: name(e.line.destinationFacilityId || "") }) }}</p><p v-for="issue in issues(e)" :key="issue.label">
-                  {{ issue.label }} {{ issue.value }}
-                </p>
-              </ion-label>
-            </ion-item>
-          </ion-list>
+          <ReceivingDiscrepancyList :rows="openIssues" :facility-name="name" :issues-for="issues" test-prefix="open-discrepancy-row-" />
         </ion-card>
         <ion-card v-if="unmatched.length">
           <ion-card-header>
@@ -242,7 +212,6 @@ import {
   IonIcon,
   IonItem,
   IonLabel,
-  IonList,
   IonMenuButton,
   IonPage,
   IonProgressBar,
@@ -258,6 +227,7 @@ import {
 import { refreshOutline } from "ionicons/icons";
 import { computed, nextTick, ref, watch } from "vue";
 import { useRoute, useRouter } from "vue-router";
+import ReceivingDiscrepancyList from "@/components/analytics/ReceivingDiscrepancyList.vue";
 import ReportBars from "@/components/analytics/ReportBars.vue";
 import ReportPeriodFields from "@/components/analytics/ReportPeriodFields.vue";
 import FacilityFilterItem from "@/components/FacilityFilterItem.vue";
@@ -265,7 +235,6 @@ import { useInventoryFacilities } from "@/composables/useInventoryFacilities";
 import { useTransferDashboard } from "@/composables/useTransferDashboard";
 import { inventoryDb } from "@/db/inventoryDb";
 import { useOrderStore } from "@/store/order";
-import { useProductCatalogStore } from "@/store/productCatalog";
 import { type ShipmentLine, ageBuckets } from "@/utils/transferAnalytics";
 import { STAGES } from "@/utils/transferDashboard";
 
@@ -312,8 +281,6 @@ const byFacility = (e: { line: ShipmentLine }) => matchesFacility(e.line.originF
 const finalized = computed(() => result.value?.finalized.filter(byFacility) ?? []);
 const excluded = computed(() => result.value?.excluded.filter(byFacility) ?? []);
 const affected = computed(() => finalized.value.filter(e => issues(e).length).sort((a, b) => b.shippedAt! - a.shippedAt!));
-const catalog = useProductCatalogStore();
-watch(() => affected.value.slice(0, detailLimit.value).map(e => e.line.productId), ids => { void catalog.fetchProducts(ids); });
 watch(dispatchWindow, value => { if(value !== "custom") {setWeeks(Number(value));} });
 const unmatched = computed(() => (result.value?.unmatched || []).filter(r =>
   !origin.value && (!dest.value || r.facilityId === dest.value) && !issueType.value));
@@ -325,9 +292,6 @@ function issues(l: Record<Issue, number>) {
   return keys.filter(k => l[k]).map(k => ({ label: issueLabels.value[k], value: l[k] }));
 }
 watch([origin, dest, issueType, result], () => { detailLimit.value = 20; });
-function lineHref(line: ShipmentLine) {
-  return router.resolve({ name: "TransferOrderDetail", params: { orderId: line.orderId }, query: { orderItemSeqId: line.orderItemSeqId } }).href;
-}
 function openStage(id: string) {
   const s = STAGES.find((s) => s.id === id);
   if(s) {

@@ -167,6 +167,7 @@ export function reconcileTransfers(raw: ShipmentLine[], receipts: Receipt[], dis
 }
 
 type Reconciled = ReturnType<typeof reconcileTransfers>;
+export type ReceivingLine = Reconciled["lines"][number];
 export function transferQueues(items: StageItem[], reconciled: Reconciled, zone: string, now: number) {
   const stages = {
     approval: new Map<string, number>(),

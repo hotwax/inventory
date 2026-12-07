@@ -2,6 +2,7 @@ import { type Locator, expect } from "@playwright/test";
 import { test } from "./fixtures";
 
 const pages = [
+  { name: "Receiving discrepancies", path: "/transfers/dashboard", fields: 6, selector: "section .receiving-line" },
   { name: "Transfer orders", path: "/transfers/orders", fields: 3 },
   { name: "Inventory transfers", path: "/transfers/inventory", fields: 6 },
   { name: "Assigned counts", path: "/assigned", fields: 5 },
@@ -66,11 +67,11 @@ function mobileOverflows(rows: Locator, viewportWidth: number) {
   }, viewportWidth);
 }
 
-for(const { name, path, fields } of pages) {
+for(const { name, path, fields, selector } of pages) {
   test(name, async ({ page, isMobile, viewport }) => {
     await page.goto(path);
     await expect(page).toHaveURL(url => url.pathname === path);
-    const rows = page.locator("ion-content ion-list > .list-item");
+    const rows = page.locator(selector || "ion-content ion-list > .list-item");
     await expect(rows.first(), `The test OMS needs a populated ${name} list`).toBeVisible();
     await page.evaluate(() => document.fonts.ready.then(() => undefined));
     if(isMobile) {
