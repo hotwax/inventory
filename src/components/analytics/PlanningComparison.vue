@@ -89,27 +89,29 @@
           <span><svg aria-hidden="true" width="16" height="16" viewBox="-8 -8 16 16"><use :href="'#' + otherMarker" /></svg>{{ t("No broken sizes") }}</span>
         </div>
         <p>{{ t("Select a point to filter the list by style and store.") }}</p>
-        <ion-item v-if="selectedPoint && selectedRow" lines="none">
-          <ion-select
-            v-if="selectedPoint.rows.length > 1"
-            v-model="selectedId"
-            :label="t('Styles and stores at this point')"
-            label-placement="stacked"
-            interface="popover"
-            data-testid="plan-transfers-shared-point-select"
-          >
-            <ion-select-option v-for="r in selectedPoint.rows" :key="r.id" :value="r.id">
-              {{ rowLabel(r) }}
-            </ion-select-option>
-          </ion-select>
-          <ion-label v-else class="ion-text-wrap">
-            {{ selectedRow.style.name }}
-            <p>{{ facilityName(selectedRow) }}</p>
-          </ion-label>
-          <ion-button slot="end" fill="clear" data-testid="plan-transfers-clear-point-btn" @click="clearPoint">
+        <div v-if="selectedPoint && selectedRow" class="point-selection">
+          <ion-item lines="none">
+            <ion-select
+              v-if="selectedPoint.rows.length > 1"
+              v-model="selectedId"
+              :label="t('Styles and stores at this point')"
+              label-placement="stacked"
+              interface="popover"
+              data-testid="plan-transfers-shared-point-select"
+            >
+              <ion-select-option v-for="r in selectedPoint.rows" :key="r.id" :value="r.id">
+                {{ rowLabel(r) }}
+              </ion-select-option>
+            </ion-select>
+            <ion-label v-else class="ion-text-wrap">
+              {{ selectedRow.style.name }}
+              <p>{{ facilityName(selectedRow) }}</p>
+            </ion-label>
+          </ion-item>
+          <ion-button fill="clear" data-testid="plan-transfers-clear-point-btn" @click="clearPoint">
             {{ t("Clear selection") }}
           </ion-button>
-        </ion-item>
+        </div>
       </template>
       <p v-else>
         {{ t("No positions have both a known sell-through and weeks of supply.") }}
@@ -200,6 +202,8 @@ function clearPoint() {
 }
 </script>
 <style scoped>
+.point-selection { display: flex; flex-wrap: wrap; align-items: center; }
+.point-selection ion-item { flex: 1 1 16rem; min-width: 0; }
 .chart-body { position: relative; }
 .point { cursor: pointer; }
 .point:focus { outline: none; }
