@@ -142,24 +142,38 @@ function createTransferPlanning() {
   const user = useUserStore();
   const { readPlan, canDraft } = useTransferPlanReader();
   const seed = useSeedData(), productStore = useProductStore();
-  async function prepareDraft(m: Move) {
-    if(!(await canDraft(m))) {
-      return { error: "This move has changed. Refresh the plan before drafting." } as const;
-    }
+  async function sharedStore(m: Move) {
     const stores = await seed.getProductStores();
     const candidates = new Set([productStore.currentProductStore.productStoreId, ...stores.map((s) => s.productStoreId)].filter(Boolean));
     for(const storeId of candidates) {
       const members = await seed.getProductStoreFacilities(storeId);
       if([m.to, m.from].every((id) => members.some((s) => s.facilityId === id))) {
-        return { plan: { from: m.from, to: m.to, productId: m.productId, sku: m.sku, quantity: m.quantity, storeId } } as const;
+        return storeId;
       }
     }
+  }
+  async function requestShippingQuote(m: Move, signal: AbortSignal) {
+    const productStoreId = await sharedStore(m);
+    signal.throwIfAborted();
+    if(!productStoreId) {return { unavailableReason: "NO_SHARED_STORE" };}
+    const response = await api({ method: "post", url: "poorti/shippingRate/transferEstimate", signal,
+      data: { productStoreId, originFacilityId: m.from, destinationFacilityId: m.to, productId: m.productId, quantity: m.quantity } });
+    if(commonUtil.hasError(response)) {throw new Error("Carrier quote unavailable");}
 
-    return { error: "These facilities do not share a product store." } as const;
+    return response.data;
+  }
+  async function prepareDraft(m: Move) {
+    if(!(await canDraft(m))) {
+      return { error: "This move has changed. Refresh the plan before drafting." } as const;
+    }
+    const storeId = await sharedStore(m);
+
+    return storeId ? { plan: { from: m.from, to: m.to, productId: m.productId, sku: m.sku, quantity: m.quantity, storeId } } as const
+      : { error: "These facilities do not share a product store." } as const;
   }
   const report = useReportData(() => user.current.userTimeZone, (signal) => readPlan(signal));
 
-  return { ...report, canDraft, prepareDraft, summary: formatPlanningPosition };
+  return { ...report, canDraft, prepareDraft, requestShippingQuote, summary: formatPlanningPosition };
 }
 
 // Resolve catalog metadata in batches for plotted and listed styles without blocking the report.

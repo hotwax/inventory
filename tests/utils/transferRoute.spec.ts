@@ -21,13 +21,7 @@ describe("recommended transfer route", () => {
     const url = new URL(route.directions);
     expect(url.searchParams.get("origin")).toBe("40.776,-73.954");
     expect(url.searchParams.get("destination")).toBe("40.759,-73.968");
-    expect(route.parcel?.usd).toBe(32.05);
-  });
-  it("does not apply the domestic benchmark to unknown or unsupported locations", () => {
-    const from = { coordinates: [40, -75] as [number, number], country: "USA" };
-    expect(routeBetween(from, from).miles).toBe(0);
-    expect(routeBetween(from, { ...from, country: undefined }).parcel).toBeUndefined();
-    expect(routeBetween(from, { coordinates: [45, -74], country: "CAN" }).parcel).toBeUndefined();
-    expect(routeBetween(from, { coordinates: [21.3, -157.8], country: "USA" }).parcel).toBeUndefined();
+    const same = { coordinates: [40, -75] as [number, number] };
+    expect(routeBetween(same, same).miles).toBe(0);
   });
 });

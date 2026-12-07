@@ -53,27 +53,7 @@
           {{ t("Retry") }}
         </ion-button>
       </ion-item>
-      <ion-item>
-        <ion-label class="ion-text-wrap">
-          <h2>{{ t("Estimated shipping if sent separately") }}</h2>
-          <template v-if="route?.parcel">
-            <p>{{ t("{price} for one FedEx Large Box", { price: commonUtil.formatCurrency(route.parcel.usd, "USD") }) }}</p>
-            <p>{{ t("FedEx 2Day public price, June 2026. Assumes one box up to 50 lb. Your packing and account rate may differ.") }}</p>
-          </template>
-          <p v-else-if="locationsLoading">
-            {{ t("Checking store locations…") }}
-          </p>
-          <p v-else>
-            {{ t("No parcel estimate available for this route.") }}
-          </p>
-          <p v-if="transfers.length">
-            {{ t("Packing with an open transfer may lower the extra shipping cost.") }}
-          </p>
-          <p v-if="route?.parcel">
-            <a :href="route.parcel.source" target="_blank" rel="noopener noreferrer">{{ t("Rate details") }}</a>
-          </p>
-        </ion-label>
-      </ion-item>
+      <TransferShippingQuote :move="move" :has-open-transfer="transfers.length > 0" />
       <ion-list-header><ion-label>{{ t("Open transfers on this route") }}</ion-label></ion-list-header>
       <ion-item v-if="loading">
         <ion-label>{{ t("Checking open transfers…") }}</ion-label><ion-spinner slot="end" />
@@ -140,6 +120,7 @@ import { commonUtil, translate as t } from "@common";
 import { IonBadge, IonButton, IonCard, IonCardContent, IonCardHeader, IonCardSubtitle, IonCardTitle, IonItem, IonLabel, IonList, IonListHeader, IonSpinner } from "@ionic/vue";
 import { computed } from "vue";
 import Actions from "@/authorization/actions";
+import TransferShippingQuote from "@/components/analytics/TransferShippingQuote.vue";
 import router from "@/router";
 import type { RouteTransfer } from "@/store/order";
 import { useUserStore } from "@/store/user";

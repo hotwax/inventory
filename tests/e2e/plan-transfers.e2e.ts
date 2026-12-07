@@ -271,7 +271,11 @@ test("review shipping direction, distance and parcel cost before creating a tran
   const { searchParams } = new URL((await directions.getAttribute("href"))!);
   expect(searchParams.get("origin")).not.toBe(searchParams.get("destination"));
   await expect(card.getByText(/miles straight line/)).toBeVisible();
-  await expect(card.getByText(/32\.05 for one FedEx Large Box/)).toBeVisible();
-  await expect(card.getByRole("link", { name: "Rate details" })).toHaveAttribute("href", "https://www.fedex.com/en-us/shipping/one-rate.html");
+  const request = page.waitForRequest(r => r.url().endsWith("/poorti/shippingRate/transferEstimate") && r.method() === "POST");
+  await card.getByRole("button", { name: "Check FedEx rate" }).click();
+  const data = (await request).postDataJSON();
+  expect(data.originFacilityId).not.toEqual(data.destinationFacilityId);
+  expect(data.quantity).toBeGreaterThan(0);
+  await expect(card.getByText(/per unit|live FedEx quote is unavailable|No FedEx account quote|FedEx account rating is not configured|needed to get a rate|weight limit|US postal address/)).toBeVisible();
   await page.screenshot({ path: test.info().outputPath("shipping-details.png"), fullPage: true });
 });

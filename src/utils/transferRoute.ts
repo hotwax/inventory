@@ -29,13 +29,6 @@ export function storeLocations(rows: StoreAddress[], now: number) {
   return stores;
 }
 
-// Planning comparison for the contiguous US only. Published One Rate price effective June 26, 2026.
-// This is per FedEx Large Box, independent of distance, quantity or the retailer's carrier agreement.
-export const parcelReference = { usd: 32.05, source: "https://www.fedex.com/en-us/shipping/one-rate.html" } as const;
-function contiguousUS({ country, coordinates: [lat, lon] }: StoreLocation) {
-  return ["US", "USA"].includes(country || "") && lat >= 24.3 && lat <= 49.4 && lon >= -124.9 && lon <= -66.9;
-}
-
 export function routeBetween(origin: StoreLocation, destination: StoreLocation) {
   const from = origin.coordinates, to = destination.coordinates;
   const rad = Math.PI / 180;
@@ -44,5 +37,5 @@ export function routeBetween(origin: StoreLocation, destination: StoreLocation) 
   const miles = 3958.76 * 2 * Math.asin(Math.sqrt(Math.min(1, Math.max(0, a))));
   const params = new URLSearchParams({ api: "1", origin: from.join(","), destination: to.join(","), travelmode: "driving" });
 
-  return { miles, parcel: contiguousUS(origin) && contiguousUS(destination) ? parcelReference : undefined, directions: `https://www.google.com/maps/dir/?${params}` };
+  return { miles, directions: `https://www.google.com/maps/dir/?${params}` };
 }
