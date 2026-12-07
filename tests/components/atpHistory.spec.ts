@@ -11,10 +11,12 @@ const chart = (values: [number, number][]) => mount(AtpHistory, {
 });
 
 describe("ATP history presentation", () => {
-  it("shows one dated observation when the ledger repeats a balance at the same instant", () => {
+  it("plots one dated point without a trend line when the ledger repeats the same observation", () => {
     const view = chart([[0, 44], [0, 44]]);
-    expect(view.text()).toContain("ATP on Nov 27: 44");
-    expect(view.find("figure").exists()).toBe(false);
+    expect(view.get("figure").attributes("aria-label")).toBe("ATP on Nov 27: 44");
+    expect(view.get("circle").attributes()).toMatchObject({ cx: "50%", cy: "0%" });
+    expect(view.find("polyline").exists()).toBe(false);
+    expect(view.get(".date-axis").text()).toBe("Nov 27");
   });
 
   it("keeps intraday changes, negative balances and equal limits legible", () => {

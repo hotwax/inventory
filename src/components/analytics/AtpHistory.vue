@@ -7,9 +7,6 @@
     <p v-if="!latest">
       {{ translate("No ATP trend data available") }}
     </p>
-    <p v-else-if="isSnapshot">
-      {{ datedBalance }}
-    </p>
     <template v-else>
       <p>{{ translate("Latest ATP: {value}", { value: quantity(latest.atp) }) }}</p>
       <figure :aria-label="description" role="img">
@@ -17,11 +14,13 @@
           <span v-for="value in ticks" :key="value">{{ quantity(value) }}</span>
         </div>
         <!-- Only geometry scales with the plot. All lettering stays in the document layout. -->
-        <svg viewBox="0 0 100 100" preserveAspectRatio="none" aria-hidden="true">
-          <line v-for="value in ticks" :key="value" x2="100" :y1="y(value)" :y2="y(value)" stroke-opacity=".2" />
-          <line v-for="guide in guides" :key="guide.label" x2="100" :y1="y(guide.value)" :y2="y(guide.value)" :stroke-dasharray="guide.dash" />
-          <polyline :points="coordinates" fill="none" stroke-width="2" stroke-linejoin="round" />
-          <line :x1="x(latest.timestamp)" :x2="x(latest.timestamp)" :y1="y(latest.atp)" :y2="y(latest.atp)" stroke-width="6" stroke-linecap="round" />
+        <svg aria-hidden="true">
+          <svg viewBox="0 0 100 100" preserveAspectRatio="none" width="100%" height="100%">
+            <line v-for="value in ticks" :key="value" x2="100" :y1="y(value)" :y2="y(value)" stroke-opacity=".2" />
+            <line v-for="guide in guides" :key="guide.label" x2="100" :y1="y(guide.value)" :y2="y(guide.value)" :stroke-dasharray="guide.dash" />
+            <polyline v-if="!isSnapshot" :points="coordinates" fill="none" stroke-width="2" stroke-linejoin="round" />
+          </svg>
+          <circle :cx="x(latest.timestamp) + '%'" :cy="y(latest.atp) + '%'" r="4" fill="currentColor" />
         </svg>
         <div class="date-axis" aria-hidden="true">
           <span v-for="date in dates" :key="date">{{ date }}</span>
@@ -101,7 +100,7 @@ figure {
   gap: var(--spacer-xs);
   margin: var(--spacer-sm) var(--spacer-xs) var(--spacer-sm) 0;
 }
-figure svg { width: 100%; height: 8rem; overflow: visible; }
+figure > svg { width: 100%; height: 8rem; overflow: visible; }
 line, polyline { stroke: currentColor; vector-effect: non-scaling-stroke; }
 .quantity-axis { display: flex; flex-direction: column; justify-content: space-between; text-align: end; }
 .quantity-axis span:first-child { transform: translateY(-50%); }

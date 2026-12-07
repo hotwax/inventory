@@ -14,6 +14,14 @@ test("review suggested replenishments and prepare a draft", async ({ page }) => 
   await expect(opportunity).toBeVisible({ timeout: 120_000 });
   const chart = current.getByRole("group", { name: /Sell-through by weeks/ });
   await expect(chart).toBeVisible();
+  // A responsive viewBox can enlarge the rendered letters while computed font-size stays unchanged.
+  const scales = await chart.locator("text").evaluateAll(labels => labels.map(label => {
+    const matrix = (label as SVGTextElement).getScreenCTM()!;
+
+    return [Math.hypot(matrix.a, matrix.b), Math.hypot(matrix.c, matrix.d)];
+  }));
+  expect(scales.length).toBeGreaterThan(0);
+  for(const scale of scales.flat()) {expect(scale).toBeCloseTo(1, 2);}
   // Check the resolved Ionic colors against the actual card in each system theme.
   for(const colorScheme of ["dark", "light"] as const) {
     await page.emulateMedia({ colorScheme });
