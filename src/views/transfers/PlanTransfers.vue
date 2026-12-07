@@ -50,7 +50,7 @@
             <ion-card-content>
               <p>
                 {{
-                  t("Find stores below model stock or missing a size that sold in the last four weeks. Select a store and style to review a move.")
+                  t("Find SKUs below their store’s reorder point and out-of-stock sizes that sold in the last four weeks. Select a store and style to review a move.")
                 }}
               </p>
               <ion-searchbar v-model="query" :placeholder="t('Search styles')" />
@@ -61,7 +61,7 @@
                     {{ t("All opportunities") }}
                   </ion-select-option>
                   <ion-select-option value="model">
-                    {{ t("Below model stock") }}
+                    {{ t("Below reorder point") }}
                   </ion-select-option>
                   <ion-select-option value="broken">
                     {{ t("Broken size") }}
@@ -92,7 +92,7 @@
                   <p>{{ r.pos.store.facilityName || r.pos.store.facilityId }}</p>
                   <p>{{ summary(r.pos) }}</p>
                   <p v-if="r.pos.shortages.length">
-                    {{ t("SKUs below model stock: {count}", { count: r.pos.shortages.length }) }}
+                    {{ t("SKUs below reorder point: {count}", { count: r.pos.shortages.length }) }}
                   </p>
                 </ion-label>
                 <ion-badge v-if="r.pos.moves.length" slot="end">
@@ -132,11 +132,11 @@
                 <ion-item v-for="m in selected.pos.moves" :key="m.productId">
                   <ion-label class="ion-text-wrap">
                     <h2>{{ m.size ? t("Size {size}", { size: m.size }) + " (" + m.sku + ")" : m.sku }}</h2>
-                    <p>{{ m.belowModel && m.brokenSize ? t("Below model stock and broken size") : m.belowModel ? t("Below model stock") : t("Broken size") }}</p>
+                    <p>{{ m.belowModel && m.brokenSize ? t("Below reorder point and broken size") : m.belowModel ? t("Below reorder point") : t("Broken size") }}</p>
                     <p>{{ t("From {origin} to {destination}", { origin: name(m.from), destination: name(m.to) }) }}</p>
                     <p>{{ t("Units sold at the destination in the last four weeks") }} {{ m.sold }}</p>
                     <p v-if="m.model">
-                      {{ t("Destination model: {model}. On hand: {qoh}.", { model: m.model, qoh: m.qoh }) }}
+                      {{ t("Destination reorder point: {model}. On hand: {qoh}.", { model: m.model, qoh: m.qoh }) }}
                     </p>
                     <p>{{ t("Confirmed inbound: {count}", { count: m.inbound }) }}</p>
                     <p>{{ t("Expected customer returns: {count} (excluded from supply)", { count: m.expectedReturns }) }}</p>
@@ -144,7 +144,7 @@
                     <p>{{ t("Source stock would change from {current} to {projected}", { current: m.sourceAtp, projected: m.sourceAtp - m.quantity }) }}</p>
                     <p>{{ t("Destination stock would change from {current} to {projected}", { current: m.destinationAtp, projected: m.destinationAtp + m.quantity }) }}</p>
                     <p v-if="m.sourceModel">
-                      {{ t("Source model stock: {count}", { count: m.sourceModel }) }}
+                      {{ t("Source reorder point: {count}", { count: m.sourceModel }) }}
                     </p>
                     <p v-if="m.hasDraft">
                       {{ t("An open transfer is awaiting approval for this SKU at the destination.") }}
@@ -157,7 +157,7 @@
                 <ion-item v-for="short in unfilled" :key="short.productId">
                   <ion-label class="ion-text-wrap">
                     <h2>{{ short.sku }}</h2>
-                    <p>{{ t("Below model stock by {count} units with no available source", { count: short.gap }) }}</p>
+                    <p>{{ t("{count} units below reorder point with no available source", { count: short.gap }) }}</p>
                     <p>{{ t("Confirmed inbound: {count}", { count: short.inbound }) }}</p>
                     <p>{{ t("Expected customer returns: {count} (excluded from supply)", { count: short.expected }) }}</p>
                   </ion-label>
@@ -211,7 +211,7 @@
               <p>
                 {{
                   t(
-                    "Model stock is the SKU’s reorder point at the store. The planner fills the gap after on-hand stock and confirmed inbound. For a broken size without a model gap, it targets one week of local sales. Source stores keep their model, at least one unit and one week of local sales."
+                    "The planner compares each SKU’s reorder point with stock on hand plus confirmed inbound. For a broken size with no reorder point shortage, the target is one week of local sales. The source keeps the greatest of its reorder point, one unit, or one week of local sales."
                   )
                 }}
               </p>
@@ -327,7 +327,7 @@ function summary(p: Position) {
 const emptyMessage = computed(() => {
   const configured = result.value?.storesWithModels;
   if(reason.value === "model" && !(facility.value ? configured?.has(facility.value) : configured?.size)) {
-    return t("No model stock is set for these stores. Set a SKU’s reorder point in Inventory Lookup to plan against it.");
+    return t("No reorder points are set for these stores. You can set them by SKU in Inventory Lookup.");
   }
 
   return onlyMoves.value ? t("No moves match. Turn off the suggested moves filter to see shortages without an available source.") : t("No styles match these filters.");

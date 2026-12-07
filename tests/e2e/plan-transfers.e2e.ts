@@ -11,7 +11,30 @@ test("review suggested replenishments and prepare a draft", async ({ page }) => 
     .filter({ has: page.locator("ion-badge") })
     .first();
   await expect(opportunity).toBeVisible({ timeout: 120_000 });
-  await expect(page.getByRole("img", { name: /Sell-through by weeks/ })).toBeVisible();
+  const chart = current.getByRole("img", { name: /Sell-through by weeks/ });
+  await expect(chart).toBeVisible();
+  // Check the resolved Ionic colors against the actual card in each system theme.
+  for(const colorScheme of ["dark", "light"] as const) {
+    await page.emulateMedia({ colorScheme });
+    const contrast = await chart.evaluate((svg) => {
+      const luminance = (color: string) => {
+        const [r, g, b] = color.match(/[\d.]+/g)!.map(Number).map((n) => n / 255)
+          .map((n) => n <= 0.04045 ? n / 12.92 : ((n + 0.055) / 1.055) ** 2.4);
+
+        return 0.2126 * r + 0.7152 * g + 0.0722 * b;
+      };
+      const background = luminance(getComputedStyle(svg.closest("ion-card")!).backgroundColor);
+      const ratios = (selector: string, paint: "fill" | "stroke") => Array.from(svg.querySelectorAll(selector), (el) => {
+        const mark = luminance(getComputedStyle(el)[paint]);
+
+        return (Math.max(mark, background) + 0.05) / (Math.min(mark, background) + 0.05);
+      });
+
+      return { labels: ratios("text", "fill"), marks: [...ratios("line, defs circle", "stroke"), ...ratios("defs path", "fill")] };
+    });
+    expect(Math.min(...contrast.labels), `${colorScheme} axis labels`).toBeGreaterThanOrEqual(4.5);
+    expect(Math.min(...contrast.marks), `${colorScheme} grid and marks`).toBeGreaterThanOrEqual(3);
+  }
   const filter = current.getByRole("checkbox", { name: "Only show suggested moves" });
   await expect(filter).toBeChecked();
   const count = current.getByText(/\d+ style and store combinations/);
@@ -21,13 +44,13 @@ test("review suggested replenishments and prepare a draft", async ({ page }) => 
   await filter.click();
   const reason = current.locator(".find-filters ion-select");
   await reason.click({ timeout: 12000 });
-  await page.getByRole("radio", { name: "Below model stock", exact: true }).click();
+  await page.getByRole("radio", { name: "Below reorder point", exact: true }).click();
   await expect(page.locator("ion-select-popover")).toHaveCount(0);
   await expect(reason).toHaveJSProperty("value", "model");
   const matches = await current.getByTestId("plan-opportunity").all();
-  if(!matches.length) {await expect(current.getByText(/No model stock is set|No moves match/)).toBeVisible();}
+  if(!matches.length) {await expect(current.getByText(/No reorder points are set|No moves match/)).toBeVisible();}
   for(const row of matches) {
-    await expect(row).toContainText("SKUs below model stock");
+    await expect(row).toContainText("SKUs below reorder point");
   }
   await reason.click({ timeout: 12000 });
   await page.getByRole("radio", { name: "All opportunities", exact: true }).click();
