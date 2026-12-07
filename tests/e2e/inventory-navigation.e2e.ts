@@ -27,6 +27,46 @@ test("the menu switches count queues and opens cache settings", async ({ page, i
   await expect(settings.getByRole("button", { name: /^Secondary,/ })).toBeVisible();
 });
 
+test("reselecting Variances keeps the report filters, scroll and browser history", async ({ page, isMobile }) => {
+  await page.goto("/reports");
+  const drilldown = "/variances?report=product&from=2020-01-01#results";
+  await page.goto(drilldown);
+  const date = page.getByTestId("variance-from").locator("input");
+  await expect(date).toHaveValue("2020-01-01");
+  await expect(page.locator(".variance-row").first()).toBeVisible();
+  const scroller = page.locator(".ion-page:not(.ion-page-hidden) ion-content .inner-scroll").last();
+  const scroll = await scroller.evaluate(el => {
+    el.scrollTop = 160;
+
+    return el.scrollTop;
+  });
+  expect(scroll).toBeGreaterThan(0);
+  const history = await page.evaluate(() => window.history.length);
+  const menu = page.locator("ion-menu");
+  if(isMobile) {await page.locator(".ion-page:not(.ion-page-hidden) ion-menu-button").last().click();}
+  await menu.locator("ion-item").filter({ hasText: /^Variances$/ }).click();
+  if(isMobile) {await expect(menu).not.toHaveClass(/show-menu/);}
+  await expect(page).toHaveURL(url => url.pathname + url.search + url.hash === drilldown);
+  await expect(date).toHaveValue("2020-01-01");
+  expect(await scroller.evaluate(el => el.scrollTop)).toBe(scroll);
+  expect(await page.evaluate(() => window.history.length)).toBe(history);
+  await page.goBack();
+  await expect(page).toHaveURL(/\/reports$/);
+});
+
+test("the highlighted Transfer Orders menu item opens the list from an order detail", async ({ page, isMobile }) => {
+  await page.goto("/transfers/orders");
+  await page.getByTestId(/^orders-row-/).first().click();
+  await expect(page).toHaveURL(/\/transfers\/orders\/[^/?]+/);
+  const menu = page.locator("ion-menu");
+  if(isMobile) {await menu.evaluate(el => (el as HTMLElement & { open(): Promise<boolean> }).open());}
+  const item = menu.locator("ion-item").filter({ hasText: /^Transfer Orders$/ });
+  await expect(item).toHaveClass(/selected/);
+  await item.click();
+  await expect(page).toHaveURL(/\/transfers\/orders$/);
+  await expect(page.getByTestId(/^orders-row-/).first()).toBeVisible();
+});
+
 for(const [path, input, template, expectedFile, field] of [
   ["/cycle-count-bulk-upload", "bulk-upload-input", "bulk-upload-download-template-btn", "CycleCountTemplate.csv", "countImportName"],
   ["/transfers/bulk-upload", "bulk-upload-file-input", "bulk-download-template-btn", "TransferOrderUploadTemplate.csv", "externalOrderId"],
