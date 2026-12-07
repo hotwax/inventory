@@ -153,3 +153,19 @@ test("completed transfer orders can be selected but offer no status change", asy
   await expect(footer).toHaveCount(0);
   await expect(rows.first()).toHaveAttribute("role", "link");
 });
+
+test("incoming stock reconciles to the visible order and shipment lines", async ({ page }) => {
+  const product = process.env.INVENTORY_E2E_INBOUND_PRODUCT;
+  const facility = process.env.INVENTORY_E2E_INBOUND_FACILITY;
+  test.skip(!product || !facility, "Provide a product and facility with an outstanding purchase order");
+  await page.goto(`/inventory/${encodeURIComponent(product!)}?facilityId=${encodeURIComponent(facility!)}`);
+  const chip = page.getByTestId("incoming-stock-trigger");
+  await expect(chip).toContainText(/Incoming: [\d.]+ units/);
+  await chip.click();
+  const modal = page.getByTestId("incoming-stock-modal");
+  await expect(modal.locator("ion-item-divider").filter({ hasText: "Purchase orders" })).toBeVisible();
+  const amounts = await modal.locator("ion-item ion-note").allTextContents();
+  const total = amounts.reduce((sum, text) => sum + parseFloat(text.trim()), 0);
+  expect(total).toBeGreaterThan(0);
+  await expect(chip).toContainText(`Incoming: ${total} units`);
+});

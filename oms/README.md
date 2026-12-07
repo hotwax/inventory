@@ -18,6 +18,10 @@ Use the signed-in user's time zone for calendar filters. Read all pages before p
 
 Reconcile receipt IDs once, across both legs when an inbound transfer identifies its corresponding outbound shipment. A partial receipt leaves units open. Record shortages only after receiving is finalized. Rejected and wrong-item units remain identifiable. Ambiguous receipts require investigation and do not establish a shortage.
 
+## Incoming inventory on Inventory Detail
+
+The chip lists outstanding purchase order and transfer order lines, requested inventory transfers and expected return shipments for the selected SKU and destination. Purchase orders on hold remain visible and count toward the displayed total. Order balances subtract cancellations and quantities already accepted or rejected on each line. Inventory Detail uses the same `InvPlanOrderSupply`, `InvPlanRoutes` and `InvOpsTransferReceipts` documents as Plan transfers. If a required source cannot be read, the chip shows “Incoming unavailable.”
+
 ## Plan transfers
 
 Load `TransferPlanning.xml` alongside `InventoryOperationsAnalytics.xml`. The planner uses the signed-in OMS and its retail facility directory. No merchant data is bundled. The reporting window is the last 28 completed calendar days in the user's time zone. Positions compare active style/colour variants across all retail stores, including stores with no local demand.

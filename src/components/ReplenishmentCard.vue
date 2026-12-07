@@ -18,7 +18,7 @@
               <ion-chip button data-testid="sales-velocity-trigger" @click="openSalesVelocityPopover">
                 <ion-label>{{ translate("Sales velocity: {value} units / day", { value: salesVelocityDisplay }) }}</ion-label>
               </ion-chip>
-              <ion-chip button data-testid="incoming-transfers-trigger" :disabled="incomingUnavailable" @click="isIncomingTransfersModalOpen = true">
+              <ion-chip button data-testid="incoming-stock-trigger" :disabled="incomingUnavailable" @click="isIncomingModalOpen = true">
                 <ion-label>{{ incomingLabel }}</ion-label>
               </ion-chip>
             </div>
@@ -101,9 +101,9 @@
         </ion-popover>
 
         <ion-modal
-          :is-open="isIncomingTransfersModalOpen"
-          data-testid="incoming-transfers-modal"
-          @did-dismiss="isIncomingTransfersModalOpen = false"
+          :is-open="isIncomingModalOpen"
+          data-testid="incoming-stock-modal"
+          @did-dismiss="isIncomingModalOpen = false"
         >
           <ion-header>
             <ion-toolbar>
@@ -111,52 +111,49 @@
                 <ion-button
                   :aria-label="translate('Close')"
                   fill="clear"
-                  @click="isIncomingTransfersModalOpen = false"
+                  @click="isIncomingModalOpen = false"
                 >
                   <ion-icon slot="icon-only" :icon="closeOutline" />
                 </ion-button>
               </ion-buttons>
-              <ion-title>{{ translate("Incoming transfers") }}</ion-title>
+              <ion-title>{{ translate("Incoming inventory") }}</ion-title>
             </ion-toolbar>
           </ion-header>
           <ion-content>
             <ion-list>
-              <template v-if="incomingTransfers.length">
+              <template v-for="group in incomingGroups" :key="group.kind">
                 <ion-item-divider>
-                  <ion-label>{{ translate("Transfer orders") }}</ion-label>
+                  <ion-label>{{ translate(group.label) }}</ion-label>
+                  <ion-note slot="end">
+                    {{ unitLabel(group.units) }}
+                  </ion-note>
                 </ion-item-divider>
-                <ion-item v-for="transfer in incomingTransfers" :key="transfer.orderId">
-                  <ion-label>
-                    {{ transfer.orderName || transfer.orderId }}
-                    <p>{{ translate("From") }} {{ transferSourceName(transfer) }}</p>
+                <ion-item
+                  v-for="row in group.rows"
+                  :key="row.lineId ? row.id + '/' + row.lineId : row.id"
+                  :router-link="row.route"
+                  :detail="Boolean(row.route)"
+                  @click="row.route && (isIncomingModalOpen = false)"
+                >
+                  <ion-label class="ion-text-wrap">
+                    {{ row.name || row.id }}
+                    <p v-if="row.lineId">
+                      {{ translate('Order {id}, line {line}', { id: row.id, line: row.lineId }) }}
+                    </p>
+                    <p v-if="row.sourceFacilityId">
+                      {{ translate("From") }} {{ facilityName(row.sourceFacilityId) }}
+                    </p>
+                    <p v-if="row.statusId">
+                      {{ statusDescription(row.statusId) }}
+                    </p>
                   </ion-label>
                   <ion-note slot="end">
-                    {{ formatQuantity(transfer.units) }} {{ translate("units") }}
+                    {{ unitLabel(row.units) }}
                   </ion-note>
-                  <ion-button slot="end" fill="outline" :href="transferOrderHref(transfer.orderId) || undefined">
-                    {{ translate("Open in Transfers") }}
-                  </ion-button>
                 </ion-item>
               </template>
-              <template v-if="requestedTransfers.length">
-                <ion-item-divider>
-                  <ion-label>{{ translate("Requested transfers") }}</ion-label>
-                </ion-item-divider>
-                <ion-item v-for="transfer in requestedTransfers" :key="transfer.inventoryTransferId">
-                  <ion-label>
-                    {{ transfer.inventoryTransferId }}
-                    <p>{{ translate("From") }} {{ transferSourceName(transfer) }}</p>
-                  </ion-label>
-                  <ion-note slot="end">
-                    {{ formatQuantity(transfer.units) }} {{ translate("units") }}
-                  </ion-note>
-                  <ion-button slot="end" fill="outline" :href="requestedTransferHref || undefined">
-                    {{ translate("Open in Transfers") }}
-                  </ion-button>
-                </ion-item>
-              </template>
-              <ion-item v-if="!incomingTransfers.length && !requestedTransfers.length">
-                <ion-label>{{ translate("No incoming transfer orders") }}</ion-label>
+              <ion-item v-if="!incomingGroups.length">
+                <ion-label>{{ translate("No incoming inventory for this product at this facility.") }}</ion-label>
               </ion-item>
             </ion-list>
           </ion-content>
@@ -167,7 +164,7 @@
 </template>
 
 <script setup lang="ts">
-import { buildAppUrl, translate } from "@common";
+import { translate } from "@common";
 import { useSeedData } from "@common/db";
 import {
   IonButton,
@@ -195,23 +192,21 @@ import {
 import { closeOutline } from "ionicons/icons";
 import { computed, ref, watch } from "vue";
 import AtpHistory from "@/components/analytics/AtpHistory.vue";
-import { type IncomingTransfer, type RequestedTransfer } from "@/composables/useReplenishmentMetrics";
+import type { IncomingStockRow } from "@/utils/incomingStock";
 import { type SalesVelocityBreakdown, type TrendPoint, formatUnitsPerDay, replenishmentChanges, toNumber } from "@/utils/replenishmentMetrics";
 
 type ConfigValue = string | number | null | undefined;
 
-const { facilityName } = useSeedData();
+const { facilityName, statusDescription } = useSeedData();
 const props = defineProps<{
   productId: string;
   facilityId: string;
   reorderPoint: ConfigValue;
   maximumStock?: ConfigValue;
   reorderQuantity?: ConfigValue;
-  incomingTransfers?: IncomingTransfer[];
-  requestedTransfers?: RequestedTransfer[];
+  incomingRows: IncomingStockRow[];
   salesVelocityUnitsPerDay: number;
   salesVelocityBreakdown?: SalesVelocityBreakdown;
-  incomingUnits: number;
   incomingUnavailable: boolean;
   trendPoints: TrendPoint[];
   isLoading: boolean;
@@ -225,7 +220,7 @@ const emit = defineEmits<{
 const reorderPointValue = ref("");
 const maximumStockValue = ref("");
 const reorderQuantityValue = ref("");
-const isIncomingTransfersModalOpen = ref(false);
+const isIncomingModalOpen = ref(false);
 const isSalesVelocityPopoverOpen = ref(false);
 const salesVelocityPopoverEvent = ref<Event | undefined>();
 
@@ -276,11 +271,22 @@ const salesVelocityBreakdown = computed<SalesVelocityBreakdown>(() => props.sale
   totalUnits: 0,
   unitsPerDay: 0,
 });
-const incomingTransfers = computed(() => props.incomingTransfers ?? []);
-const requestedTransfers = computed(() => props.requestedTransfers ?? []);
-const incomingLabel = computed(() => props.incomingUnavailable
-  ? translate("Incoming unavailable")
-  : translate("Incoming: {value} units", { value: props.incomingUnits }));
+const incomingSources = { purchase: "Purchase orders", transfer: "Transfer orders", request: "Requested transfers", return: "Expected return shipments" } as const;
+const incomingGroups = computed(() => (Object.keys(incomingSources) as IncomingStockRow["kind"][]).flatMap((kind) => {
+  const rows = props.incomingRows.filter((row) => row.kind === kind).map((row) => ({
+    ...row,
+    route: kind === "transfer" ? `/transfers/orders/${encodeURIComponent(row.id)}` : kind === "request" ? "/transfers/inventory" : undefined,
+  }));
+
+  return rows.length ? [{ kind, label: incomingSources[kind], units: rows.reduce((sum, row) => sum + row.units, 0), rows }] : [];
+}));
+const incomingLabel = computed(() => {
+  if(props.incomingUnavailable) {return translate("Incoming unavailable");}
+  const value = incomingGroups.value.reduce((sum, group) => sum + group.units, 0);
+  const held = props.incomingRows.reduce((sum, row) => row.statusId === "ITEM_HOLD" ? sum + row.units : sum, 0);
+
+  return held ? translate("Incoming: {value} units ({held} on hold)", { value, held }) : translate("Incoming: {value} units", { value });
+});
 
 const changes = computed(() => replenishmentChanges(props, {
   reorderPoint: reorderPointValue.value,
@@ -293,17 +299,9 @@ function formatQuantity(value: number): string {
   return Number.isInteger(value) ? String(value) : value.toFixed(1);
 }
 
-function transferSourceName(transfer: IncomingTransfer | RequestedTransfer): string {
-  if(!transfer.sourceFacilityId) {return translate("Not available");}
-
-  return facilityName(transfer.sourceFacilityId);
+function unitLabel(units: number): string {
+  return translate("{count} units", { count: units });
 }
-
-function transferOrderHref(orderId: string): string | null {
-  return buildAppUrl("transfers", `/order-detail/${encodeURIComponent(orderId)}`);
-}
-
-const requestedTransferHref = buildAppUrl("transfers", "/tabs/inventory-transfers");
 
 function saveChanges() {
   if(!props.isSaving && changes.value) {emit("save", changes.value);}

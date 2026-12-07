@@ -1,4 +1,5 @@
 import { describe, expect, it } from "vitest";
+import { incomingOrderRows, isOpenInbound } from "@/utils/incomingStock";
 import { OrderActionValidator } from "@/utils/orderActionValidator";
 import { getPrimaryProductIdentifier, getSecondaryProductIdentifier } from "@/utils/productIdentifier";
 import { buildTrendPoints, calculateSalesVelocityBreakdown, replenishmentChanges } from "@/utils/replenishmentMetrics";
@@ -114,5 +115,30 @@ describe("replenishment configuration", () => {
 
   it("rejects an invalid draft as a whole", () => {
     expect(replenishmentChanges(current, { ...current, reorderPoint: 2.5, maximumStock: 3.5 })).toBeNull();
+  });
+});
+
+describe("incoming inventory", () => {
+  const line = { orderId: "P1", orderItemSeqId: "01", productId: "sku", orderTypeId: "PURCHASE_ORDER",
+    orderStatusId: "ORDER_CREATED", itemStatusId: "ITEM_CREATED", facilityId: "store", quantity: 24 };
+
+  it("subtracts each receipt once and keeps open lines on the same PO separate", () => {
+    const receipt = { receiptId: "R1", orderId: "P1", orderItemSeqId: "01", quantityAccepted: 21 };
+    const orders = [line, { ...line, orderItemSeqId: "02", quantity: 12, cancelQuantity: 2, itemStatusId: "ITEM_HOLD" }];
+    const receipts = [receipt, receipt, { ...receipt, receiptId: "R2", quantityAccepted: 3 },
+      { ...receipt, receiptId: "R3", orderItemSeqId: "02", quantityAccepted: 2, quantityRejected: 1 }];
+
+    expect(incomingOrderRows(orders, receipts)).toMatchObject([
+      { kind: "purchase", id: "P1", lineId: "02", statusId: "ITEM_HOLD", units: 7 },
+    ]);
+  });
+
+  it("only includes open lines destined for the selected facility", () => {
+    const transfer = { ...line, orderTypeId: "TRANSFER_ORDER", orderFacilityId: "destination" };
+    expect(isOpenInbound(line, "store")).toBe(true);
+    expect(isOpenInbound({ ...line, orderStatusId: "ORDER_CANCELLED" }, "store")).toBe(false);
+    expect(isOpenInbound({ ...line, itemStatusId: "ITEM_COMPLETED" }, "store")).toBe(false);
+    expect(isOpenInbound(transfer, "store")).toBe(false);
+    expect(isOpenInbound(transfer, "destination")).toBe(true);
   });
 });

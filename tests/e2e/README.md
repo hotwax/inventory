@@ -7,3 +7,5 @@ Configure the default test OMS using the workspace’s [dev login guide](https:/
 The desktop project checks field centerlines within rows and column edges across loaded rows at 1514 px. The phone project checks horizontal overflow of the page, Ionic scroll area, filters, rows, and visible row controls at 375 px. To run one case, use `pnpm test:e2e --project=phone -g "Assigned counts"`.
 
 The [analytics browser tests](report-analytics.e2e.ts) use the [Moqui report definitions](../../oms/README.md) and run against the configured OMS on both desktop and phone.
+
+To check that the incoming stock chip reconciles with its breakdown, set `INVENTORY_E2E_INBOUND_PRODUCT` and `INVENTORY_E2E_INBOUND_FACILITY` to a SKU and store with an outstanding purchase order. Run `pnpm test:e2e -g "incoming stock reconciles"`.

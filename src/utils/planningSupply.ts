@@ -37,20 +37,26 @@ export const confirmedLine = (l: SupplyLine) =>
   (l.orderStatusId === "ORDER_APPROVED" || (l.orderTypeId === "PURCHASE_ORDER" && l.orderStatusId === "ORDER_SENT")) &&
   ["ITEM_APPROVED", "ITEM_PENDING_FULFILL", "ITEM_PENDING_RECEIPT"].includes(l.itemStatusId);
 
-export function planningSupply(models: ModelStock[], lines: SupplyLine[], receipts: SupplyReceipt[], returns: ExpectedReturn[]) {
-  const model = new Map(models.map((m) => [key(m.facilityId, m.productId), Number(m.reorderPoint)]));
-  const inbound = new Map<string, number>(), expected = new Map<string, number>(), outbound = new Set<string>(), drafts = new Set<string>();
+export function outstandingUnitsByLine(receipts: SupplyReceipt[]) {
   const received = new Map<string, number>();
   for(const r of new Map(receipts.map((row) => [row.receiptId, row])).values()) {
     const k = key(r.orderId, r.orderItemSeqId);
     received.set(k, (received.get(k) ?? 0) + Number(r.quantityAccepted ?? 0) + Number(r.quantityRejected ?? 0));
   }
+
+  return (l: SupplyLine) => Math.max(0, Number(l.quantity) - Number(l.cancelQuantity ?? 0) - (received.get(key(l.orderId, l.orderItemSeqId)) ?? 0));
+}
+
+export function planningSupply(models: ModelStock[], lines: SupplyLine[], receipts: SupplyReceipt[], returns: ExpectedReturn[]) {
+  const model = new Map(models.map((m) => [key(m.facilityId, m.productId), Number(m.reorderPoint)]));
+  const inbound = new Map<string, number>(), expected = new Map<string, number>(), outbound = new Set<string>(), drafts = new Set<string>();
+  const outstanding = outstandingUnitsByLine(receipts);
   for(const l of lines) {
     const transfer = l.orderTypeId === "TRANSFER_ORDER";
     const destination = transfer ? l.orderFacilityId : l.facilityId;
     if(!destination) {continue;}
     const k = key(destination, l.productId);
-    const remaining = Number(l.quantity) - Number(l.cancelQuantity ?? 0) - (received.get(key(l.orderId, l.orderItemSeqId)) ?? 0);
+    const remaining = outstanding(l);
     if(remaining <= 0) {continue;}
     if(transfer) {outbound.add(key(l.facilityId, l.productId));}
     if(confirmedLine(l)) {

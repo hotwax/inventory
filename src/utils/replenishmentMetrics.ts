@@ -31,43 +31,6 @@ export interface TrendPoint {
 
 export const REPLENISHMENT_TREND_WINDOW_DAYS = 30;
 
-interface IncomingOrderItem {
-  productId?: string | null;
-  quantity?: string | number | null;
-  availableToPromise?: string | number | null;
-  totalReceivedQuantity?: string | number | null;
-  statusId?: string | null;
-  orderFacilityId?: string | null;
-  shipGroupSeqId?: string | null;
-}
-
-interface IncomingShipGroup {
-  shipGroupSeqId?: string | null;
-  orderFacilityId?: string | null;
-}
-
-interface IncomingOrder {
-  originFacilityId?: string | null;
-  items?: IncomingOrderItem[];
-  shipGroups?: IncomingShipGroup[];
-}
-
-interface IncomingOrderDetail {
-  order?: IncomingOrder;
-}
-
-const PURCHASE_ITEM_EXCLUDED_STATUSES = new Set([
-  "ITEM_CANCELLED",
-  "ITEM_COMPLETED",
-  "ITEM_REJECTED",
-]);
-
-const TRANSFER_ITEM_INCLUDED_STATUSES = new Set([
-  "ITEM_CREATED",
-  "ITEM_APPROVED",
-  "ITEM_PENDING_RECEIPT",
-]);
-
 export function toNumber(value: unknown): number | null {
   if(value === null || value === undefined) {return null;}
   if(typeof value === "string" && value.trim() === "") {return null;}
@@ -196,38 +159,4 @@ export function calculateSalesVelocityBreakdown(
   const totalUnits = breakdown.inStoreUnits + breakdown.inStoreShipToHomeUnits + breakdown.onlineUnits;
 
   return { ...breakdown, totalUnits, unitsPerDay: totalUnits / days };
-}
-
-function destinationForItem(order: IncomingOrder, item: IncomingOrderItem): string | null | undefined {
-  const group = item.shipGroupSeqId
-    ? order.shipGroups?.find((candidate) => candidate.shipGroupSeqId === item.shipGroupSeqId)
-    : order.shipGroups?.[0];
-
-  return item.orderFacilityId ?? group?.orderFacilityId;
-}
-
-export function calculatePurchaseOrderIncomingUnits(orderDetail: IncomingOrderDetail, productId: string, facilityId: string): number {
-  const order = orderDetail.order;
-  if(!order) {return 0;}
-  if(order.originFacilityId !== facilityId) {return 0;}
-
-  return (order.items ?? []).reduce((total, item) => {
-    if(item.productId !== productId || (item.statusId && PURCHASE_ITEM_EXCLUDED_STATUSES.has(item.statusId))) {return total;}
-
-    return total + (toNumber(item.availableToPromise) ?? toNumber(item.quantity) ?? 0);
-  }, 0);
-}
-
-export function calculateTransferOrderIncomingUnits(orderDetail: IncomingOrderDetail, productId: string, facilityId: string): number {
-  const order = orderDetail.order;
-  if(!order) {return 0;}
-
-  return (order.items ?? []).reduce((total, item) => {
-    if(item.productId !== productId || !item.statusId || !TRANSFER_ITEM_INCLUDED_STATUSES.has(item.statusId)) {return total;}
-    if(destinationForItem(order, item) !== facilityId) {return total;}
-
-    const remaining = (toNumber(item.quantity) ?? 0) - (toNumber(item.totalReceivedQuantity) ?? 0);
-
-    return remaining > 0 ? total + remaining : total;
-  }, 0);
 }

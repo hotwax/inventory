@@ -4,14 +4,16 @@ import { DateTime } from "luxon";
 import { type InjectionKey, inject, provide, watch } from "vue";
 import { useDataDocument } from "@/composables/useDataDocument";
 import { useInventoryFacilities } from "@/composables/useInventoryFacilities";
+import { type OrderSupplyRow, useOrderSupply } from "@/composables/useOrderSupply";
 import { useReportData } from "@/composables/useReportData";
 import { useProductCatalogStore } from "@/store/productCatalog";
 import { useProductStore } from "@/store/productStore";
 import { useUserStore } from "@/store/user";
-import { type ExpectedReturn, type ModelStock, type SupplyLine, type SupplyReceipt, confirmedLine, key, planningSupply } from "@/utils/planningSupply";
+import { type ExpectedReturn, type ModelStock, confirmedLine, planningSupply } from "@/utils/planningSupply";
 import { type Balance, type Feature, type Move, type Movement, type Origin, type Position, type Style, type Variant, activeAt, localSale, planStyles } from "@/utils/transferPlanning";
 
 const { batches, allRows } = useDataDocument();
+const { routeSupplyLines, readSupplyReceipts } = useOrderSupply();
 // Moqui exposes an inclusive lower bound. ProductFacility.reorderPoint has six decimal places.
 const minimumPositiveModel = "0.000001";
 
@@ -30,17 +32,6 @@ async function readModels(stores: string[], signal: AbortSignal, productId?: str
   }
 
   return models;
-}
-
-interface OrderSupplyRow extends Omit<SupplyLine, "facilityId" | "orderFacilityId"> {
-  shipGroupSeqId?: string;
-  purchaseFacilityId?: string;
-}
-interface OrderRoute {
-  orderId: string;
-  shipGroupSeqId: string;
-  facilityId: string;
-  orderFacilityId?: string;
 }
 
 async function readSupply(products: string[], stores: string[], models: ModelStock[], signal: AbortSignal, focused: boolean) {
@@ -63,24 +54,8 @@ async function readSupply(products: string[], stores: string[], models: ModelSto
   ]);
   const skus = new Set(products);
   const lines = [...transfers, ...purchases].filter((line) => skus.has(line.productId));
-  const groups = await batches<OrderRoute>("InvPlanRoutes", "orderId", lines.map((l) => l.orderId), {}, "orderId,shipGroupSeqId", signal);
-  const routes = new Map(groups.map((group) => [key(group.orderId, group.shipGroupSeqId), group]));
-  const relevant: SupplyLine[] = [];
-  for(const line of lines) {
-    const route = line.shipGroupSeqId && routes.get(key(line.orderId, line.shipGroupSeqId));
-    if(line.orderTypeId === "TRANSFER_ORDER") {
-      if(route && (stores.includes(route.facilityId) || stores.includes(route.orderFacilityId ?? ""))) {
-        relevant.push({ ...line, ...route });
-      }
-    } else {
-      const facilityId = line.purchaseFacilityId || (route && route.facilityId);
-      if(facilityId && stores.includes(facilityId)) {relevant.push({ ...line, facilityId });}
-    }
-  }
-  const receipts = await batches<SupplyReceipt>(
-    "InvOpsTransferReceipts", "orderId", relevant.filter(confirmedLine).map((l) => l.orderId),
-    {}, "receiptId", signal, "receiptId,orderId,orderItemSeqId,quantityAccepted,quantityRejected"
-  );
+  const relevant = await routeSupplyLines(lines, stores, signal);
+  const receipts = await readSupplyReceipts(relevant.filter(confirmedLine), signal);
 
   return planningSupply(models, relevant, receipts, returns);
 }

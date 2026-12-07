@@ -1,5 +1,8 @@
-import { api, logger, useSolrSearch } from "@common";
+import { api, commonUtil, logger, useSolrSearch } from "@common";
 import { reactive } from "vue";
+import { useDataDocument } from "@/composables/useDataDocument";
+import { type OrderSupplyRow, useOrderSupply } from "@/composables/useOrderSupply";
+import { type IncomingStockRow, incomingOrderRows, isOpenInbound } from "@/utils/incomingStock";
 import {
   InventoryDetailRow,
   OrderSummary,
@@ -7,32 +10,14 @@ import {
   SalesVelocityBreakdown,
   TrendPoint,
   buildTrendPoints,
-  calculatePurchaseOrderIncomingUnits,
   calculateSalesVelocityBreakdown,
-  calculateTransferOrderIncomingUnits,
   toNumber,
 } from "@/utils/replenishmentMetrics";
 
-export interface IncomingTransfer {
-  orderId: string;
-  orderName?: string | null;
-  sourceFacilityId?: string | null;
-  units: number;
-}
-
-export interface RequestedTransfer {
-  inventoryTransferId: string;
-  sourceFacilityId?: string | null;
-  units: number;
-}
-
 export interface ReplenishmentMetrics {
   loading: boolean;
-  incomingLoading: boolean;
   incomingUnavailable: boolean;
-  incomingTransfers: IncomingTransfer[];
-  requestedTransfers: RequestedTransfer[];
-  incomingUnits: number;
+  incomingRows: IncomingStockRow[];
   salesVelocityBreakdown: SalesVelocityBreakdown;
   salesVelocityUnitsPerDay: number;
   trendPoints: TrendPoint[];
@@ -94,29 +79,24 @@ function searchDocuments(response: any): SolrOrderDoc[] {
 
 function resetMetrics(metrics: ReplenishmentMetrics) {
   metrics.loading = false;
-  metrics.incomingLoading = false;
   metrics.incomingUnavailable = false;
-  metrics.incomingTransfers = [];
-  metrics.requestedTransfers = [];
-  metrics.incomingUnits = 0;
+  metrics.incomingRows = [];
   metrics.salesVelocityBreakdown = { ...ZERO_SALES_VELOCITY_BREAKDOWN };
   metrics.salesVelocityUnitsPerDay = 0;
   metrics.trendPoints = [];
 }
 
 export function useReplenishmentMetrics() {
+  const { routeSupplyLines, readSupplyReceipts } = useOrderSupply();
   const metrics = reactive<ReplenishmentMetrics>({
     loading: false,
-    incomingLoading: false,
     incomingUnavailable: false,
-    incomingTransfers: [],
-    requestedTransfers: [],
-    incomingUnits: 0,
+    incomingRows: [],
     salesVelocityBreakdown: { ...ZERO_SALES_VELOCITY_BREAKDOWN },
     salesVelocityUnitsPerDay: 0,
     trendPoints: [],
   });
-  const orderDetailCache = new Map<string, any>();
+  let incomingRequest: AbortController | undefined;
   let activeRefreshId = 0;
 
   async function fetchOrderSummaries(orderIds: string[]): Promise<Record<string, OrderSummary>> {
@@ -162,45 +142,27 @@ export function useReplenishmentMetrics() {
     }
   }
 
-  async function fetchIncomingCandidates(productId: string): Promise<SolrOrderDoc[]> {
-    const response = await useSolrSearch().runSolrQuery({
-      json: {
-        params: {
-          rows: 100,
-          start: 0,
-          fl: "orderId,orderName,orderTypeId",
-          "q.op": "AND",
-          defType: "edismax",
-        },
-        query: "*:*",
-        filter: `docType: ORDER AND productId: ${quoteSolrValue(productId)} AND (orderTypeId: PURCHASE_ORDER OR orderTypeId: TRANSFER_ORDER) AND -orderStatusId: ORDER_CANCELLED AND -orderStatusId: ORDER_COMPLETED`,
-      },
-    });
+  async function fetchIncomingOrders(productId: string, facilityId: string, signal: AbortSignal) {
+    const lines = await useDataDocument().allRows<OrderSupplyRow>("InvPlanOrderSupply", {
+      productId, orderTypeId: "PURCHASE_ORDER,TRANSFER_ORDER", orderTypeId_op: "in",
+      orderStatusId: "ORDER_COMPLETED,ORDER_CANCELLED,ORDER_REJECTED", orderStatusId_op: "in", orderStatusId_not: "Y",
+    }, "orderId,orderItemSeqId", signal);
+    const routed = await routeSupplyLines(lines, [facilityId], signal);
+    const inbound = routed.filter((line) => isOpenInbound(line, facilityId));
+    const rows = incomingOrderRows(inbound, await readSupplyReceipts(inbound, signal));
+    const names = await fetchOrderSummaries(rows.map((row) => row.id));
 
-    return searchDocuments(response).filter((order) => order.orderId && (order.orderTypeId === "PURCHASE_ORDER" || order.orderTypeId === "TRANSFER_ORDER"));
+    return rows.map((row) => ({ ...row, name: names[row.id]?.orderName }));
   }
 
-  async function fetchOrderDetail(order: SolrOrderDoc): Promise<any> {
-    if(orderDetailCache.has(order.orderId)) {return orderDetailCache.get(order.orderId);}
-
-    const url = order.orderTypeId === "TRANSFER_ORDER"
-      ? `oms/transferOrders/${order.orderId}`
-      : `oms/purchaseOrders/${order.orderId}`;
-    const response = await api({ url, method: "GET" });
-    const detail = response?.data ?? response;
-    orderDetailCache.set(order.orderId, detail);
-
-    return detail;
-  }
-
-  async function fetchExpectedReturnShipmentUnits(productId: string, facilityId: string): Promise<number> {
+  async function fetchExpectedReturns(productId: string, facilityId: string, signal: AbortSignal): Promise<IncomingStockRow[]> {
     const shipments: ReturnShipmentSummary[] = [];
     let pageIndex = 0;
     let expectedCount: number | null = null;
 
     for(;;) {
       const response = await api({
-        url: "oms/returnShipments",
+        url: "oms/returnShipments", signal,
         method: "GET",
         params: {
           destinationFacilityId: facilityId,
@@ -210,7 +172,8 @@ export function useReplenishmentMetrics() {
         },
       });
       const data = response?.data ?? response;
-      const page = data?.returnShipments ?? [];
+      if(commonUtil.hasError(response) || !Array.isArray(data?.returnShipments)) {throw new Error("Unable to read return shipments");}
+      const page = data.returnShipments;
       shipments.push(...page);
       const count = toNumber(data?.count);
       expectedCount = count ?? expectedCount;
@@ -219,102 +182,60 @@ export function useReplenishmentMetrics() {
     }
 
     const uniqueShipmentIds = [...new Set(shipments.map((shipment) => shipment.shipmentId).filter((shipmentId): shipmentId is string => Boolean(shipmentId)))];
-    const details = await Promise.all(uniqueShipmentIds.map(async (shipmentId) => {
-      const response = await api({ url: `oms/returnShipments/${shipmentId}`, method: "GET" });
+    const returns = await Promise.all(uniqueShipmentIds.map(async (id): Promise<IncomingStockRow> => {
+      const response = await api({ url: `oms/returnShipments/${id}`, method: "GET", signal });
+      const detail: ReturnShipmentDetail = response?.data ?? response;
+      if(commonUtil.hasError(response) || !Array.isArray(detail.items)) {throw new Error("Unable to read return shipment items");}
+      const units = detail.items.reduce((total, item) => item.productId === productId
+        ? total + Math.max(0, (toNumber(item.returnQuantity) ?? 0) - (toNumber(item.quantityAccepted) ?? 0)) : total, 0);
 
-      return (response?.data ?? response) as ReturnShipmentDetail;
+      return { kind: "return", id, units };
     }));
 
-    return details.reduce((total, detail) => total + (detail.items ?? []).reduce((itemTotal, item) => {
-      if(item.productId !== productId) {return itemTotal;}
-      const remaining = (toNumber(item.returnQuantity) ?? 0) - (toNumber(item.quantityAccepted) ?? 0);
-
-      return remaining > 0 ? itemTotal + remaining : itemTotal;
-    }, 0), 0);
+    return returns.filter((row) => row.units > 0);
   }
 
-  async function fetchRequestedTransfers(productId: string, facilityId: string): Promise<RequestedTransfer[]> {
-    const response = await api({
-      url: "oms/inventoryTransfers",
-      method: "GET",
-      params: {
-        productId,
-        facilityIdTo: facilityId,
-        statusId: "IXF_REQUESTED",
-        orderBy: "-createdStamp",
-        pageIndex: 0,
-        pageSize: 100,
-      },
-    });
-    const rows = response?.data ?? response;
-    if(!Array.isArray(rows)) {return [];}
-
-    return rows.flatMap((row: InventoryTransferRow): RequestedTransfer[] => {
-      const inventoryTransferId = String(row.inventoryTransferId ?? "").trim();
-      const units = toNumber(row.quantity) ?? 0;
-      if(!inventoryTransferId || units <= 0) {return [];}
-
-      return [{
-        inventoryTransferId,
-        sourceFacilityId: row.facilityId,
-        units,
-      }];
-    });
+  async function fetchRequestedTransfers(productId: string, facilityId: string, signal: AbortSignal) {
+    const transfers: IncomingStockRow[] = [];
+    for(let pageIndex = 0; ; pageIndex++) {
+      const response = await api({
+        url: "oms/inventoryTransfers", method: "GET", signal,
+        params: { productId, facilityIdTo: facilityId, statusId: "IXF_REQUESTED", orderBy: "inventoryTransferId", pageIndex, pageSize: 100 },
+      });
+      const rows = response?.data ?? response;
+      if(commonUtil.hasError(response) || !Array.isArray(rows)) {throw new Error("Unable to read requested transfers");}
+      for(const row of rows as InventoryTransferRow[]) {
+        const units = toNumber(row.quantity) ?? 0;
+        if(row.inventoryTransferId && units > 0) {
+          transfers.push({ kind: "request", id: row.inventoryTransferId, sourceFacilityId: row.facilityId, units });
+        }
+      }
+      if(rows.length < 100) {return transfers;}
+    }
   }
 
   async function refreshIncomingUnits(productId: string, facilityId: string, refreshId: number) {
-    if(refreshId === activeRefreshId) {
-      metrics.incomingLoading = true;
-      metrics.incomingUnavailable = false;
-    }
+    incomingRequest = new AbortController();
+    const { signal } = incomingRequest;
+    metrics.incomingUnavailable = false;
     try {
-      const [candidates, returnShipmentUnits, requestedTransfers] = await Promise.all([
-        fetchIncomingCandidates(productId),
-        fetchExpectedReturnShipmentUnits(productId, facilityId),
-        fetchRequestedTransfers(productId, facilityId),
+      const sources = await Promise.all([
+        fetchIncomingOrders(productId, facilityId, signal),
+        fetchRequestedTransfers(productId, facilityId, signal),
+        fetchExpectedReturns(productId, facilityId, signal),
       ]);
-      const uniqueCandidates = [...new Map(candidates.map((candidate) => [candidate.orderId, candidate])).values()];
-      const details = await Promise.all(uniqueCandidates.map(fetchOrderDetail));
-      const incomingTransfers = uniqueCandidates.flatMap((order, index): IncomingTransfer[] => {
-        if(order.orderTypeId !== "TRANSFER_ORDER") {return [];}
-        const detail = details[index];
-        const units = calculateTransferOrderIncomingUnits(detail, productId, facilityId);
-        if(units <= 0) {return [];}
-
-        return [{
-          orderId: order.orderId,
-          orderName: order.orderName,
-          sourceFacilityId: detail?.order?.facilityId ?? detail?.order?.originFacilityId,
-          units,
-        }];
-      });
-      const incomingOrderUnits = uniqueCandidates.reduce((total, order, index) => {
-        const detail = details[index];
-        if(order.orderTypeId === "PURCHASE_ORDER") {
-          return total + calculatePurchaseOrderIncomingUnits(detail, productId, facilityId);
-        }
-
-        return total + calculateTransferOrderIncomingUnits(detail, productId, facilityId);
-      }, 0);
-      if(refreshId === activeRefreshId) {
-        metrics.incomingUnits = incomingOrderUnits + returnShipmentUnits + requestedTransfers.reduce((total, transfer) => total + transfer.units, 0);
-        metrics.incomingTransfers = incomingTransfers;
-        metrics.requestedTransfers = requestedTransfers;
-      }
+      if(refreshId === activeRefreshId) {metrics.incomingRows = sources.flat();}
     } catch (error) {
-      logger.error("Failed to refresh incoming replenishment units", error);
       if(refreshId === activeRefreshId) {
-        metrics.incomingUnits = 0;
-        metrics.incomingTransfers = [];
-        metrics.requestedTransfers = [];
+        logger.error("Failed to refresh incoming replenishment units", error);
+        metrics.incomingRows = [];
         metrics.incomingUnavailable = true;
       }
-    } finally {
-      if(refreshId === activeRefreshId) {metrics.incomingLoading = false;}
     }
   }
 
   async function refreshReplenishmentMetrics(payload: RefreshReplenishmentMetricsPayload) {
+    incomingRequest?.abort();
     const refreshId = ++activeRefreshId;
     if(!payload.productId || !payload.facilityId) {
       resetMetrics(metrics);
@@ -343,6 +264,7 @@ export function useReplenishmentMetrics() {
   }
 
   function resetReplenishmentMetrics() {
+    incomingRequest?.abort();
     activeRefreshId += 1;
     resetMetrics(metrics);
   }
