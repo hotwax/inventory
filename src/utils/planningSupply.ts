@@ -49,7 +49,7 @@ export function outstandingUnitsByLine(receipts: SupplyReceipt[]) {
 
 export function planningSupply(models: ModelStock[], lines: SupplyLine[], receipts: SupplyReceipt[], returns: ExpectedReturn[]) {
   const model = new Map(models.map((m) => [key(m.facilityId, m.productId), Number(m.reorderPoint)]));
-  const inbound = new Map<string, number>(), expected = new Map<string, number>(), outbound = new Set<string>(), drafts = new Set<string>();
+  const inbound = new Map<string, number>(), expected = new Map<string, number>(), outbound = new Set<string>(), drafts = new Map<string, Set<string>>();
   const outstanding = outstandingUnitsByLine(receipts);
   for(const l of lines) {
     const transfer = l.orderTypeId === "TRANSFER_ORDER";
@@ -62,7 +62,8 @@ export function planningSupply(models: ModelStock[], lines: SupplyLine[], receip
     if(confirmedLine(l)) {
       inbound.set(k, (inbound.get(k) ?? 0) + remaining);
     } else if(transfer) {
-      drafts.add(k);
+      if(!drafts.has(k)) {drafts.set(k, new Set());}
+      drafts.get(k)!.add(l.orderId);
     }
   }
   for(const r of returns) {

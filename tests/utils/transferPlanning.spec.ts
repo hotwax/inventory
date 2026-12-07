@@ -100,6 +100,6 @@ describe("model stock and confirmed supply", () => {
 
   it("keeps an unapproved transfer separate from confirmed units and prevents a duplicate draft", () => {
     const pending = planningSupply([model("dest", 5)], [{ ...line, orderStatusId: "ORDER_CREATED" }], [], []);
-    expect(plan([sale], positions, pending).moves[0]).toMatchObject({ quantity: 2, inbound: 0, hasDraft: true });
+    expect(plan([sale], positions, pending).moves[0]).toMatchObject({ quantity: 2, inbound: 0, pendingOrderIds: [line.orderId] });
   });
 });

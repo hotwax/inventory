@@ -25,6 +25,10 @@ export interface OrderFooterAction {
 }
 
 export const OrderActionValidator = {
+  canAddItems(order: { statusId: string }) {
+    return order.statusId === "ORDER_CREATED";
+  },
+
   validateOrderAction(order: any, action: OrderStatusAction): ActionValidationResult {
     if(order.statusId === "ORDER_CREATED") {return { allowed: true };}
     if(action === "APPROVE") {return { allowed: false, reason: "Only Created orders can be approved." };}
@@ -53,7 +57,7 @@ export const OrderActionValidator = {
   validateFooterAction(order: any, actionId: OrderFooterActionId, selectedItemSeqIds: Set<string>, hasVisibleItems: boolean): ActionValidationResult {
     switch (actionId) {
       case "ADD_ITEMS":
-        if(order.statusId !== "ORDER_CREATED") {
+        if(!this.canAddItems(order)) {
           return { allowed: false, reason: "Items can only be added while the order is in Created status." };
         }
 

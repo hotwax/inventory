@@ -49,6 +49,7 @@ export interface Move {
   quantity: number;
   sold: number;
   sourceAtp: number;
+  sourceSold: number;
   destinationAtp: number;
   reserve: number;
   belowModel: boolean;
@@ -58,7 +59,7 @@ export interface Move {
   qoh: number;
   inbound: number;
   expectedReturns: number;
-  hasDraft: boolean;
+  pendingOrderIds: string[];
 }
 export interface Position {
   store: Store;
@@ -214,14 +215,15 @@ export function planStyles(
             const from = source.facilityId, sourceKey = key(from, v.productId), donor = stock.get(sourceKey);
             if(from === dest || !donor || pipeline.outbound.has(sourceKey)) {continue;}
             const sourceModel = pipeline.model.get(sourceKey) ?? 0;
-            const reserve = Math.max(1, sourceModel, Math.ceil((activity.get(sourceKey)?.sold ?? 0) / 4));
+            const sourceSold = activity.get(sourceKey)?.sold ?? 0;
+            const reserve = Math.max(1, sourceModel, Math.ceil(sourceSold / 4));
             const quantity = Math.min(need.quantity, Math.floor(Math.min(donor.atp, donor.qoh) - reserve));
             if(quantity > 0) {
               choices.push({
                 productId: v.productId, sku: v.sku, size, from, to: dest, quantity, sold: units,
-                sourceAtp: donor.atp, destinationAtp: b?.atp ?? 0, reserve, sourceModel,
+                sourceAtp: donor.atp, sourceSold, destinationAtp: b?.atp ?? 0, reserve, sourceModel,
                 model, qoh, inbound, expectedReturns, belowModel: need.belowModel, brokenSize: broken,
-                hasDraft: pipeline.drafts.has(k),
+                pendingOrderIds: [...(pipeline.drafts.get(k) ?? [])],
               });
             }
           }
@@ -254,7 +256,7 @@ export function planStyles(
     if(!best) {continue;}
     position.moves.push(best);
     assigned.add(key(best.to, best.productId));
-    if(!best.hasDraft) {
+    if(!best.pendingOrderIds.length) {
       const k = key(best.from, best.productId);
       committed.set(k, (committed.get(k) ?? 0) + best.quantity);
     }

@@ -70,6 +70,7 @@ test("review suggested replenishments and prepare a draft", async ({ page }) => 
   await opportunity.click({ timeout: 12000 });
   await expect(current.locator("ion-card-header img")).toHaveAttribute("src", photo!);
   await expect(current.getByText("Stock across stores", { exact: true })).toBeVisible();
+  await current.getByRole("button", { name: "Stock across stores" }).click();
   await expect(current.getByText("Available stock by size", { exact: true })).toBeVisible();
   const width = await current.locator("ion-content").evaluate(async (el) => {
     const scroller = await (el as HTMLElement & { getScrollElement(): Promise<HTMLElement> }).getScrollElement();
@@ -78,9 +79,9 @@ test("review suggested replenishments and prepare a draft", async ({ page }) => 
   });
   expect(width).toBeLessThanOrEqual(1);
   await expect(current.getByRole("region", { name: "Store transfer map" })).toHaveCount(0);
-  await expect(current.getByText(/Units sold at the destination in the last four weeks/).first()).toBeVisible();
+  await expect(current.getByText(/local (sales during|unit sold during)/i).first()).toBeVisible();
   await expect(current.getByText(/^Confirmed inbound:/).first()).toBeVisible();
-  await expect(current.getByText(/Expected customer returns:.*excluded from supply/).first()).toBeVisible();
+  await expect(current.getByText("Open transfers on this route", { exact: true }).first()).toBeVisible();
   const action = current.getByRole("button", { name: "Draft transfer order", disabled: false }).first();
   await action.click();
   await expect(page).toHaveURL(/\/transfers\/plan\/draft$/, { timeout: 20000 });
@@ -210,4 +211,38 @@ test("opportunity links survive refresh and Back restores the filtered list and 
   await direct.locator("ion-back-button").last().click();
   await expect(direct).toHaveURL(/\/transfers\/plan$/);
   await direct.close();
+});
+
+test("review and append a move to a matching open transfer", async ({ page }) => {
+  const path = process.env.INVENTORY_E2E_OPEN_TRANSFER_OPPORTUNITY;
+  test.skip(!path, "Requires a live opportunity with a Created transfer on its route");
+  test.setTimeout(150_000);
+  await page.goto(path!);
+  const add = page.getByTestId(/^plan-append-/).first();
+  await expect(add).toBeEnabled({ timeout: 120_000 });
+  const card = add.locator("xpath=ancestor::ion-card[1]");
+  const orderId = (await add.innerText()).replace(/^add to /i, "").trim();
+  const detailLink = card.locator("ion-item").filter({ hasText: orderId }).getByRole("link").first();
+  await expect(detailLink).toHaveAttribute("href", `/transfers/orders/${encodeURIComponent(orderId)}`);
+  const title = await card.locator("ion-card-title").innerText();
+  const quantity = Number(title.match(/Send (\d+) unit/i)?.[1]);
+  const [, productId, , group] = (await add.getAttribute("data-testid"))!.match(/^plan-append-(.+)-([^-]+)-([^-]+)-btn$/)!;
+  let writes = 0;
+  await page.route("**/oms/transferOrders/orderItem", async route => {
+    if(route.request().method() !== "POST") {return route.continue();}
+    writes++;
+    await route.abort();
+  });
+  await add.click();
+  await expect(page.getByRole("alertdialog")).toContainText(orderId);
+  await page.getByRole("button", { name: "Cancel", exact: true }).click();
+  await expect(page.getByRole("alertdialog")).toHaveCount(0);
+  await expect(add).toBeEnabled();
+  expect(writes).toBe(0);
+  await page.screenshot({ path: test.info().outputPath("transfer-recommendation.png") });
+  await add.click();
+  const posted = page.waitForRequest(r => r.method() === "POST" && r.url().endsWith("/oms/transferOrders/orderItem"));
+  await page.getByRole("button", { name: "Add to transfer", exact: true }).click();
+  expect((await posted).postDataJSON()).toMatchObject({ orderId, productId, shipGroupSeqId: group, quantity, unitPrice: expect.anything() });
+  await expect.poll(() => writes).toBe(1);
 });

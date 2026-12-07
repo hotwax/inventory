@@ -132,7 +132,7 @@ export function useTransferPlanReader() {
     const current = fresh.styles.flatMap((s) => s.positions).filter((p) => p.store.facilityId === m.to)
       .flatMap((p) => p.moves).find((candidate) => candidate.productId === m.productId && candidate.from === m.from);
 
-    return !!current && !current.hasDraft && current.quantity >= m.quantity;
+    return !!current && !current.pendingOrderIds.length && current.quantity >= m.quantity;
   }
 
   return { readPlan, canDraft };
@@ -159,7 +159,7 @@ function createTransferPlanning() {
   }
   const report = useReportData(() => user.current.userTimeZone, (signal) => readPlan(signal));
 
-  return { ...report, prepareDraft, summary: formatPlanningPosition };
+  return { ...report, canDraft, prepareDraft, summary: formatPlanningPosition };
 }
 
 // Resolve catalog metadata in batches for plotted and listed styles without blocking the report.

@@ -134,6 +134,30 @@ describe("Inventory Pinia stores", () => {
     expect(store.current).toEqual({});
   });
 
+  it("appends the recommended quantity only to a still-editable group on the exact route", async () => {
+    const store = useOrderStore();
+    const group = { orderId: "A", shipGroupSeqId: "00009", facilityId: "SRC", orderFacilityId: "DEST", orderStatusId: "ORDER_CREATED", orderStatusDesc: "Created" };
+    const move = { productId: "shoe", quantity: 3, from: "SRC", to: "DEST" };
+    const order = { orderId: "A", statusId: "ORDER_CREATED", items: [{ productId: "shoe", statusId: "ITEM_CANCELLED" }], shipGroups: [group] };
+    mockApi.mockResolvedValue({ data: { order } });
+    const add = vi.spyOn(store, "addOrderItem").mockResolvedValue({ data: { orderItemSeqId: "02" } });
+    vi.spyOn(store, "fetchProductsAverageCost").mockResolvedValue({ shoe: 12.5 });
+    await expect(store.appendPlannedItem(group, move)).rejects.toThrow(/permission/);
+    await useUserStore().setPermissions(["COMMON_ADMIN"]);
+    await expect(store.appendPlannedItem(group, { ...move, to: "OTHER" })).rejects.toThrow(/route/);
+    await expect(store.appendPlannedItem({ ...group, shipGroupSeqId: "00001" }, move)).rejects.toThrow(/route/);
+    order.statusId = "ORDER_APPROVED";
+    await expect(store.appendPlannedItem(group, move)).rejects.toThrow(/editable/);
+    order.statusId = "ORDER_CREATED";
+    order.items[0].statusId = "ITEM_CREATED";
+    await expect(store.appendPlannedItem(group, move)).rejects.toThrow(/already/);
+    expect(add).not.toHaveBeenCalled();
+    order.items[0].statusId = "ITEM_CANCELLED";
+    await store.appendPlannedItem(group, move);
+    expect(add).toHaveBeenCalledWith({ orderId: "A", shipGroupSeqId: "00009", productId: "shoe", quantity: 3, unitPrice: 12.5 });
+    expect(store.current).toEqual({});
+  });
+
   it("discards a late response after another order search", async () => {
     const store = useOrderStore();
     let respond!: (response: any) => void;

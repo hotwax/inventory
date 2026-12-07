@@ -38,6 +38,20 @@ const defaultFilters = {
   itemStatusId: "",
 };
 
+export interface RouteTransfer {
+  orderId: string;
+  orderName?: string;
+  orderDate?: number;
+  orderStatusId: string;
+  orderStatusDesc: string;
+  shipGroupSeqId: string;
+  facilityId: string;
+  orderFacilityId: string;
+}
+
+export const containsActiveProduct = (items: { productId: string; statusId: string }[], id: string) =>
+  items.some(item => item.productId === id && item.statusId !== "ITEM_CANCELLED");
+
 type OrderFilters = typeof defaultFilters;
 
 async function readTransferOrder(orderId: string) {
@@ -187,6 +201,43 @@ export const useOrderStore = defineStore("order", {
         method: "POST",
         data: payload,
       });
+    },
+    async addProductLine(orderId: string, shipGroupSeqId: string, facilityId: string, productId: string, quantity: number) {
+      const costs = await this.fetchProductsAverageCost([productId], facilityId);
+      const item = { orderId, shipGroupSeqId, productId, quantity, unitPrice: costs[productId] ?? 0 };
+      const response = await this.addOrderItem(item);
+      if(commonUtil.hasError(response) || !response.data?.orderItemSeqId) {throw new Error(translate("Could not confirm the added order line. Check the transfer before trying again."));}
+
+      return { ...item, statusId: "ITEM_CREATED", orderItemSeqId: response.data.orderItemSeqId };
+    },
+    async appendPlannedItem(target: RouteTransfer, move: { from: string; to: string; productId: string; quantity: number }) {
+      if(!useUserStore().hasPermission(Actions.APP_TRANSFER_ORDER_UPDATE)) {throw new Error(translate("You do not have permission to update transfer orders."));}
+      const order = await readTransferOrder(target.orderId);
+      if(!order || !OrderActionValidator.canAddItems(order)) {throw new Error(translate("This transfer is no longer editable."));}
+      if(!order.shipGroups?.some((g: RouteTransfer) => g.shipGroupSeqId === target.shipGroupSeqId && g.facilityId === move.from && g.orderFacilityId === move.to)) {
+        throw new Error(translate("This transfer no longer matches the route."));
+      }
+      if(containsActiveProduct(order.items, move.productId)) {throw new Error(translate("This SKU is already on the transfer."));}
+
+      return this.addProductLine(target.orderId, target.shipGroupSeqId, move.from, move.productId, move.quantity);
+    },
+    async openTransfersTo(destination: string, signal: AbortSignal): Promise<RouteTransfer[]> {
+      const pages = await Promise.all(["ORDER_CREATED", "ORDER_APPROVED", "ORDER_HOLD"].map(async orderStatusId => {
+        const rows: RouteTransfer[] = [];
+        const pageSize = 100;
+        for(let pageIndex = 0; ; pageIndex++) {
+          const response = await api({ url: "oms/transferOrders/grouped", method: "GET", signal, params: {
+            orderFacilityId: destination, orderStatusId, pageSize, pageIndex, orderByField: "-orderDate,orderId,shipGroupSeqId",
+            fieldsToSelect: "orderId,orderName,orderDate,orderStatusId,orderStatusDesc,shipGroupSeqId,facilityId,orderFacilityId",
+          } });
+          const page = response.data?.orders;
+          if(commonUtil.hasError(response) || !Array.isArray(page)) {throw new Error(translate("Could not load open transfers."));}
+          rows.push(...page);
+          if(page.length < pageSize) {return rows;}
+        }
+      }));
+
+      return pages.flat();
     },
     createOrder(payload: any): Promise<any> {
       return api({ url: "oms/transferOrders", method: "post", data: payload });
