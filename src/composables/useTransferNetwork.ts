@@ -2,18 +2,11 @@ import { DateTime } from "luxon";
 import { useDataDocument } from "@/composables/useDataDocument";
 import { useInventoryFacilities } from "@/composables/useInventoryFacilities";
 import { useReportData } from "@/composables/useReportData";
+import { useStoreLocations } from "@/composables/useStoreLocations";
 import { useUserStore } from "@/store/user";
 import type { Dispatch, ShipmentLine } from "@/utils/transferAnalytics";
-import { activeAt, key } from "@/utils/transferPlanning";
+import { key } from "@/utils/transferPlanning";
 
-interface Address {
-  facilityId: string;
-  fromDate: number;
-  thruDate?: number;
-  latitude?: number;
-  longitude?: number;
-  countryGeoId?: string;
-}
 export interface MapNode {
   id: string;
   name: string;
@@ -26,6 +19,7 @@ export interface Lane {
 }
 export function useTransferNetwork(isVisible: () => boolean) {
   const { allRows, batches } = useDataDocument();
+  const readLocations = useStoreLocations();
   const { readRetailStores } = useInventoryFacilities();
   const user = useUserStore();
 
@@ -41,7 +35,7 @@ export function useTransferNetwork(isVisible: () => boolean) {
       const stores = await readRetailStores();
       const ids = stores.map((s) => s.facilityId);
       const [addresses, events] = await Promise.all([
-        batches<Address>("InvPlanStoreLocations", "facilityId", ids, {}, "facilityId,-fromDate,contactMechId", signal),
+        readLocations(ids, signal),
         allRows<Dispatch>(
           "InvOpsTransferDispatch",
           {
@@ -76,16 +70,10 @@ export function useTransferNetwork(isVisible: () => boolean) {
         lanes.set(k, lane);
       }
       const nodes: MapNode[] = stores.map((s) => {
-        const a = addresses.find((a) =>
-          a.facilityId === s.facilityId &&
-            activeAt(a, Date.now()) &&
-            ["USA", "US"].includes(a.countryGeoId || "") &&
-            a.latitude != null &&
-            a.longitude != null &&
-            Math.abs(a.latitude) <= 90 &&
-            Math.abs(a.longitude) <= 180);
+        const location = addresses.get(s.facilityId);
+        const coordinates = location && ["USA", "US"].includes(location.country || "") ? location.coordinates : undefined;
 
-        return { id: s.facilityId, name: s.facilityName || s.facilityId, coordinates: a ? [Number(a.latitude), Number(a.longitude)] : undefined };
+        return { id: s.facilityId, name: s.facilityName || s.facilityId, coordinates };
       });
 
       return { nodes, lanes: [...lanes.values()].sort((a, b) => b.units - a.units) };

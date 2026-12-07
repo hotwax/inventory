@@ -32,10 +32,14 @@
           :origin="name(move.from)"
           :destination="name(move.to)"
           :period="result.period"
+          :route="routeFor(move)"
+          :locations-loading="locationsLoading"
+          :locations-failed="locationsFailed"
           :transfers="(openTransfers || []).filter(o => o.facilityId === move.from && o.orderFacilityId === move.to)"
           :busy="preparing || loading"
           :loading="ordersLoading || (!openTransfers && !ordersFailed)"
           :failed="ordersFailed"
+          @retry-locations="loadLocations"
           @retry="loadTransfers"
           @append="append(move, $event)"
           @draft="draft(move)"
@@ -97,11 +101,13 @@ import PlanningStyleHeader from "@/components/analytics/PlanningStyleHeader.vue"
 import SizeRun from "@/components/analytics/SizeRun.vue";
 import TransferMoveCard from "@/components/analytics/TransferMoveCard.vue";
 import { useReportData } from "@/composables/useReportData";
+import { useStoreLocations } from "@/composables/useStoreLocations";
 import { usePlanningPhotos, useTransferPlanning } from "@/composables/useTransferPlanning";
 import router from "@/router";
 import { type RouteTransfer, useOrderStore } from "@/store/order";
 import { useUserStore } from "@/store/user";
 import { type Move, key } from "@/utils/transferPlanning";
+import { routeBetween } from "@/utils/transferRoute";
 
 const props = defineProps<{ styleId: string; facilityId: string; color?: string }>();
 const { summary, result, loading, failed, load, canDraft, prepareDraft } = useTransferPlanning();
@@ -116,7 +122,17 @@ const preparing = ref(false);
 const orders = useOrderStore();
 const { result: openTransfers, loading: ordersLoading, failed: ordersFailed, load: loadTransfers } =
   useReportData(() => props.facilityId, signal => orders.openTransfersTo(props.facilityId, signal));
+const readLocations = useStoreLocations();
+const routeStores = computed(() => [...new Set(selected.value?.pos.moves.flatMap(m => [m.from, m.to]))].sort());
+const { result: locations, loading: locationsLoading, failed: locationsFailed, load: loadLocations } =
+  useReportData(() => JSON.stringify(routeStores.value), signal => readLocations(routeStores.value, signal));
+function routeFor(move: Move) {
+  const from = locations.value?.get(move.from), to = locations.value?.get(move.to);
+
+  return from && to ? routeBetween(from, to) : undefined;
+}
 function refresh() {
+  void loadLocations();
   void loadTransfers();
   void load();
 }

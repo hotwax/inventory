@@ -252,3 +252,26 @@ test("review and append a move to a matching open transfer", async ({ page }) =>
   expect((await posted).postDataJSON()).toMatchObject({ orderId, productId, shipGroupSeqId: group, quantity, unitPrice: expect.anything() });
   await expect.poll(() => writes).toBe(1);
 });
+
+test("review shipping direction, distance and parcel cost before creating a transfer", async ({ page }) => {
+  test.setTimeout(150_000);
+  const path = process.env.INVENTORY_E2E_DOMESTIC_OPPORTUNITY;
+  test.skip(!path, "Requires a live opportunity with two geocoded stores in the contiguous US");
+  await page.goto(path!);
+  const card = page.locator("ion-card").filter({ has: page.getByText("Recommended transfer", { exact: true }) }).first();
+  await expect(card).toBeVisible({ timeout: 120_000 });
+  const from = card.getByRole("heading", { name: /^Ship from / });
+  const to = card.getByRole("heading", { name: /^Receive at / });
+  await expect(from).toBeVisible();
+  await expect(to).toBeVisible();
+  expect(await from.locator("xpath=ancestor::ion-item[1]").innerText()).toContain("after dispatch");
+  expect(await to.locator("xpath=ancestor::ion-item[1]").innerText()).toContain("after receipt");
+  const directions = card.getByRole("link", { name: "Driving directions" });
+  await expect(directions).toHaveAttribute("href", /^https:\/\/www\.google\.com\/maps\/dir\//);
+  const { searchParams } = new URL((await directions.getAttribute("href"))!);
+  expect(searchParams.get("origin")).not.toBe(searchParams.get("destination"));
+  await expect(card.getByText(/miles straight line/)).toBeVisible();
+  await expect(card.getByText(/32\.05 for one FedEx Large Box/)).toBeVisible();
+  await expect(card.getByRole("link", { name: "Rate details" })).toHaveAttribute("href", "https://www.fedex.com/en-us/shipping/one-rate.html");
+  await page.screenshot({ path: test.info().outputPath("shipping-details.png"), fullPage: true });
+});

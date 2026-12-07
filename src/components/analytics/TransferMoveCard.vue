@@ -12,7 +12,17 @@
     <ion-list>
       <ion-item>
         <ion-label class="ion-text-wrap">
-          <h2>{{ destination }}</h2>
+          <h2>{{ t("Ship from {store}", { store: origin }) }}</h2>
+          <p>{{ t("Sold locally in the same period: {count}", { count: move.sourceSold }) }}</p>
+          <p>{{ t("{before} available now, {after} after dispatch. The planner protects {reserve} here.", { before: move.sourceAtp, after: move.sourceAtp - move.quantity, reserve: units(move.reserve) }) }}</p>
+          <p v-if="move.sourceModel">
+            {{ t("Source reorder point: {count}", { count: move.sourceModel }) }}
+          </p>
+        </ion-label>
+      </ion-item>
+      <ion-item>
+        <ion-label class="ion-text-wrap">
+          <h2>{{ t("Receive at {store}", { store: destination }) }}</h2>
           <p>{{ t("{before} available now, {after} after receipt.", { before: move.destinationAtp, after: move.destinationAtp + move.quantity }) }}</p>
           <p>{{ t("Confirmed inbound: {count}", { count: move.inbound }) }}</p>
           <p v-if="move.expectedReturns">
@@ -22,11 +32,45 @@
       </ion-item>
       <ion-item>
         <ion-label class="ion-text-wrap">
-          <h2>{{ origin }}</h2>
-          <p>{{ t("Sold locally in the same period: {count}", { count: move.sourceSold }) }}</p>
-          <p>{{ t("{before} available now, {after} after dispatch. The planner protects {reserve} here.", { before: move.sourceAtp, after: move.sourceAtp - move.quantity, reserve: units(move.reserve) }) }}</p>
-          <p v-if="move.sourceModel">
-            {{ t("Source reorder point: {count}", { count: move.sourceModel }) }}
+          <h2>{{ t("Distance between stores") }}</h2>
+          <p v-if="route">
+            {{ t("{miles} miles straight line", { miles: route.miles.toLocaleString(undefined, { maximumFractionDigits: 1 }) }) }}
+          </p>
+          <p v-else-if="locationsLoading">
+            {{ t("Checking store locations…") }}
+          </p>
+          <p v-else-if="locationsFailed">
+            {{ t("Could not load store locations.") }}
+          </p>
+          <p v-else>
+            {{ t("Distance unavailable. A store is missing coordinates.") }}
+          </p>
+          <p v-if="route">
+            <a :href="route.directions" target="_blank" rel="noopener noreferrer">{{ t("Driving directions") }}</a>
+          </p>
+        </ion-label>
+        <ion-button v-if="!route && locationsFailed" slot="end" fill="clear" @click="$emit('retryLocations')">
+          {{ t("Retry") }}
+        </ion-button>
+      </ion-item>
+      <ion-item>
+        <ion-label class="ion-text-wrap">
+          <h2>{{ t("Estimated shipping if sent separately") }}</h2>
+          <template v-if="route?.parcel">
+            <p>{{ t("{price} for one FedEx Large Box", { price: commonUtil.formatCurrency(route.parcel.usd, "USD") }) }}</p>
+            <p>{{ t("FedEx 2Day public price, June 2026. Assumes one box up to 50 lb. Your packing and account rate may differ.") }}</p>
+          </template>
+          <p v-else-if="locationsLoading">
+            {{ t("Checking store locations…") }}
+          </p>
+          <p v-else>
+            {{ t("No parcel estimate available for this route.") }}
+          </p>
+          <p v-if="transfers.length">
+            {{ t("Packing with an open transfer may lower the extra shipping cost.") }}
+          </p>
+          <p v-if="route?.parcel">
+            <a :href="route.parcel.source" target="_blank" rel="noopener noreferrer">{{ t("Rate details") }}</a>
           </p>
         </ion-label>
       </ion-item>
@@ -101,9 +145,10 @@ import type { RouteTransfer } from "@/store/order";
 import { useUserStore } from "@/store/user";
 import { OrderActionValidator } from "@/utils/orderActionValidator";
 import { type Move, key } from "@/utils/transferPlanning";
+import type { routeBetween } from "@/utils/transferRoute";
 
-const props = defineProps<{ move: Move; origin: string; destination: string; period: string; transfers: RouteTransfer[]; busy: boolean; loading: boolean; failed: boolean }>();
-defineEmits<{ append: [order: RouteTransfer]; draft: []; retry: [] }>();
+const props = defineProps<{ move: Move; origin: string; destination: string; route?: ReturnType<typeof routeBetween>; locationsLoading: boolean; locationsFailed: boolean; period: string; transfers: RouteTransfer[]; busy: boolean; loading: boolean; failed: boolean }>();
+defineEmits<{ append: [order: RouteTransfer]; draft: []; retry: []; retryLocations: [] }>();
 const user = useUserStore();
 const canCreate = computed(() => user.hasPermission(Actions.APP_TRANSFER_ORDER_CREATE));
 const canUpdate = computed(() => user.hasPermission(Actions.APP_TRANSFER_ORDER_UPDATE));
