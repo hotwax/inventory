@@ -12,7 +12,7 @@ Load `InvReportRecordedVariances.xml` and `InventoryOperationsAnalytics.xml` as 
 | --- | --- |
 | Current queues | Distinct orders within each stage. One order can have different lines in different stages. |
 | Outstanding units | Shipped allocations on fulfill-and-receive transfers, less receipts. Age remaining units from the dispatch event. |
-| Receiving discrepancies | Group finalized shipped lines by origin and destination. The denominator is finalized lines dispatched during the selected dates. Include receipts posted after the selected period when reconciling those lines. |
+| Receiving discrepancies | List affected shipment lines individually, with origin and destination filters. The denominator is finalized lines dispatched during the selected dates. Include receipts posted after the selected period when reconciling those lines. |
 
 Use the signed-in user's time zone for calendar filters. Read all pages before publishing totals. A failed page invalidates the result.
 

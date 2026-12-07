@@ -89,7 +89,18 @@
             </ion-card-subtitle>
           </ion-card-header>
           <ion-card-content>
-            <ReportPeriodFields v-model:from="from" v-model:through="through" />
+            <ion-segment v-model="dispatchWindow" :aria-label="t('Dispatch period')">
+              <ion-segment-button v-for="w in [2, 6, 12]" :key="w" :value="String(w)">
+                <ion-label>{{ t("{weeks} weeks", { weeks: w }) }}</ion-label>
+              </ion-segment-button>
+              <ion-segment-button value="custom">
+                <ion-label>{{ t("Custom") }}</ion-label>
+              </ion-segment-button>
+            </ion-segment>
+            <ReportPeriodFields v-if="dispatchWindow === 'custom'" v-model:from="from" v-model:through="through" />
+            <p v-else>
+              {{ t("Dispatched {from} through {through}", { from, through }) }}
+            </p>
             <p v-if="!period" role="alert">
               {{ t("Choose a valid date range.") }}
             </p>
@@ -130,60 +141,45 @@
               </ion-col>
             </ion-row>
           </ion-card-content>
-          <ion-card-content v-if="result?.excluded">
-            {{ result.excluded }} {{ t("finalized lines excluded because receipt attribution is uncertain.") }}
+          <ion-card-content v-if="excluded.length">
+            {{ excluded.length }} {{ t("finalized lines excluded because receipt attribution is uncertain.") }}
           </ion-card-content>
           <ion-card-content v-if="result" role="status" data-testid="receiving-summary">
-            <p v-if="!finalized">
+            <p v-if="!finalized.length">
               {{ t("No finalized shipment lines for these filters.") }}
             </p>
-            <p v-else-if="!affectedLanes.length">
-              {{ t("No matching discrepancies. Finalized lines checked: {count}.", { count: finalized }) }}
+            <p v-else-if="!affected.length">
+              {{ t("No matching discrepancies. Finalized lines checked: {count}.", { count: finalized.length }) }}
             </p>
-            <template v-else>
-              <p>{{ t("Shipment lines with a matching discrepancy: {affected} of {total} finalized.", { affected, total: finalized }) }}</p>
-              <p>{{ t("Expand a route to see affected shipments, then select a transfer order to investigate.") }}</p>
-            </template>
+            <p v-else>
+              {{ t("Shipment lines with a matching discrepancy: {affected} of {total} finalized.", { affected: affected.length, total: finalized.length }) }}
+            </p>
           </ion-card-content>
-          <ion-accordion-group v-if="affectedLanes.length" :value="laneKey" @ion-change="changeLane">
-            <ion-accordion v-for="lane in affectedLanes" :key="lane.key" :value="lane.key">
-              <ion-item slot="header" color="light" data-testid="receiving-route">
-                <ion-label class="ion-text-wrap">
-                  {{ t("From {origin} to {destination}", { origin: name(lane.origin), destination: name(lane.dest) }) }}
-                  <p>{{ t("{affected} of {total} finalized lines affected ({rate}%)", { affected: lane.affected, total: lane.finalized, rate: (100 * lane.affected / lane.finalized).toFixed(1) }) }}</p>
-                </ion-label>
-              </ion-item>
-              <ion-list v-if="laneKey === lane.key" slot="content">
-                <ion-item
-                  v-for="e in lane.details.slice(0, detailLimit)"
-                  :key="JSON.stringify([e.line.orderId, e.line.orderItemSeqId, e.line.shipmentId, e.line.shipmentItemSeqId])"
-                  button
-                  detail
-                  :data-testid="'discrepancy-row-' + e.line.orderId"
-                  @click="openOrder(e.line.orderId)"
-                >
-                  <ion-label class="ion-text-wrap">
-                    {{ t("View transfer order {order}", { order: e.line.orderName || e.line.orderId }) }}<p>{{ t("Product ID") }} {{ e.line.productId }}</p>
-                    <p>{{ t("Shipment") }} {{ e.line.shipmentId }}</p><p>{{ e.shipped }} {{ t("shipped") }}</p><p v-for="issue in issues(e)" :key="issue.label">
-                      {{ issue.label }} {{ issue.value }}
-                    </p>
-                    <div v-for="receipt in e.receipts" :key="receipt.receiptId">
-                      <p>{{ t("Receipt") }} {{ receipt.receiptId }} ({{ receipt.productId }})</p>
-                      <p>{{ t("{accepted} accepted, {rejected} rejected", { accepted: receipt.quantityAccepted || 0, rejected: receipt.quantityRejected || 0 }) }}</p>
-                    </div>
-                    <p v-if="!e.receipts.length">
-                      {{ t("No receipt recorded") }}
-                    </p>
-                  </ion-label>
-                </ion-item>
-                <ion-button v-if="lane.details.length > detailLimit" fill="clear" @click="detailLimit += 20">
-                  {{
-                    t("Show more lines")
-                  }}
-                </ion-button>
-              </ion-list>
-            </ion-accordion>
-          </ion-accordion-group>
+          <ion-list v-if="affected.length">
+            <ion-item
+              v-for="e in affected.slice(0, detailLimit)"
+              :key="JSON.stringify([e.line.orderId, e.line.orderItemSeqId, e.line.shipmentId, e.line.shipmentItemSeqId])"
+              detail
+              :router-link="lineHref(e.line)"
+              :data-testid="'discrepancy-row-' + e.line.orderId"
+            >
+              <ion-label class="ion-text-wrap">
+                <h2>{{ catalog.primaryIdentifier(e.line.productId) || e.line.productId }}</h2>
+                <p>{{ t("From {origin} to {destination}", { origin: name(e.line.originFacilityId || ""), destination: name(e.line.destinationFacilityId || "") }) }}</p>
+                <p>{{ t("Order {order}, line {line}", { order: e.line.orderName || e.line.orderId, line: e.line.orderItemSeqId }) }}</p>
+                <p>{{ t("Shipment") }} {{ e.line.shipmentId }}</p>
+                <p>{{ t("{shipped} shipped, {accepted} accepted", { shipped: e.shipped, accepted: e.accepted }) }}</p>
+              </ion-label>
+              <div slot="end">
+                <p v-for="issue in issues(e)" :key="issue.label">
+                  {{ issue.label }} {{ issue.value }}
+                </p>
+              </div>
+            </ion-item>
+            <ion-button v-if="affected.length > detailLimit" fill="clear" @click="detailLimit += 20">
+              {{ t("Show more lines") }}
+            </ion-button>
+          </ion-list>
         </ion-card>
         <ion-card v-if="openIssues.length">
           <ion-card-header>
@@ -191,7 +187,7 @@
             <ion-card-subtitle>{{ t("These receipts already show an exception. Shortages are assessed when receiving is final.") }}</ion-card-subtitle>
           </ion-card-header>
           <ion-list>
-            <ion-item v-for="e in openIssues" :key="JSON.stringify([e.line.orderId, e.line.orderItemSeqId, e.line.shipmentId, e.line.shipmentItemSeqId])" button detail @click="openOrder(e.line.orderId)">
+            <ion-item v-for="e in openIssues" :key="JSON.stringify([e.line.orderId, e.line.orderItemSeqId, e.line.shipmentId, e.line.shipmentItemSeqId])" detail :router-link="lineHref(e.line)">
               <ion-label class="ion-text-wrap">
                 {{ e.line.orderName || e.line.orderId }}<p>{{ t("Product ID") }} {{ e.line.productId }}</p>
                 <p>{{ t("From {origin} to {destination}", { origin: name(e.line.originFacilityId || ""), destination: name(e.line.destinationFacilityId || "") }) }}</p><p v-for="issue in issues(e)" :key="issue.label">
@@ -206,7 +202,7 @@
             <ion-card-title>{{ t("Receipts needing a shipment match") }}</ion-card-title>
             <ion-card-subtitle>
               {{
-                t("Received during this period. Excluded from route rates when a shipment line cannot be identified.")
+                t("Received during this period. Excluded from finalized shipment lines until matched.")
               }}
             </ion-card-subtitle>
           </ion-card-header>
@@ -232,8 +228,6 @@
 import { commonUtil, translate as t } from "@common";
 import { useLiveEntity, useSeedData } from "@common/db";
 import {
-  IonAccordion,
-  IonAccordionGroup,
   IonButton,
   IonButtons,
   IonCard,
@@ -253,6 +247,8 @@ import {
   IonPage,
   IonProgressBar,
   IonRow,
+  IonSegment,
+  IonSegmentButton,
   IonSelect,
   IonSelectOption,
   IonTitle,
@@ -269,10 +265,11 @@ import { useInventoryFacilities } from "@/composables/useInventoryFacilities";
 import { useTransferDashboard } from "@/composables/useTransferDashboard";
 import { inventoryDb } from "@/db/inventoryDb";
 import { useOrderStore } from "@/store/order";
-import { ageBuckets } from "@/utils/transferAnalytics";
+import { useProductCatalogStore } from "@/store/productCatalog";
+import { type ShipmentLine, ageBuckets } from "@/utils/transferAnalytics";
 import { STAGES } from "@/utils/transferDashboard";
 
-const { result, current, currentFailed, receivingFailed, loading, load, productStoreId, from, through, period } = useTransferDashboard();
+const { result, current, currentFailed, receivingFailed, loading, load, productStoreId, from, through, period, setWeeks } = useTransferDashboard();
 const seed = useSeedData();
 const { records: productStores } = useLiveEntity(inventoryDb.tables.productStores);
 const { facilities } = useInventoryFacilities();
@@ -281,7 +278,7 @@ const router = useRouter(),
   orderStore = useOrderStore();
 const origin = ref(""),
   dest = ref(""),
-  laneKey = ref(""),
+  dispatchWindow = ref("6"),
   detailLimit = ref(20),
   receiving = ref<HTMLElement>();
 const name = (id: string) => seed.facilityName(id) || t("Unknown facility");
@@ -311,17 +308,13 @@ const issueLabels = computed(() => ({ short: t("Short"), over: t("Over"), reject
 type Issue = keyof typeof issueLabels.value;
 const issueType = ref<Issue | "">("");
 const matchesFacility = (from?: string, to?: string) => (!origin.value || origin.value === from) && (!dest.value || dest.value === to);
-const lanes = computed(() => {
-  const type = issueType.value;
-  const rows = (result.value?.lanes || []).filter(l => matchesFacility(l.origin, l.dest));
-  if(!type) {return rows;}
-
-  return rows.map(l => {
-    const details = l.details.filter(line => line[type] > 0);
-
-    return { ...l, details, affected: details.length };
-  }).sort((a, b) => b.affected / b.finalized - a.affected / a.finalized || b.finalized - a.finalized);
-});
+const byFacility = (e: { line: ShipmentLine }) => matchesFacility(e.line.originFacilityId, e.line.destinationFacilityId);
+const finalized = computed(() => result.value?.finalized.filter(byFacility) ?? []);
+const excluded = computed(() => result.value?.excluded.filter(byFacility) ?? []);
+const affected = computed(() => finalized.value.filter(e => issues(e).length).sort((a, b) => b.shippedAt! - a.shippedAt!));
+const catalog = useProductCatalogStore();
+watch(() => affected.value.slice(0, detailLimit.value).map(e => e.line.productId), ids => { void catalog.fetchProducts(ids); });
+watch(dispatchWindow, value => { if(value !== "custom") {setWeeks(Number(value));} });
 const unmatched = computed(() => (result.value?.unmatched || []).filter(r =>
   !origin.value && (!dest.value || r.facilityId === dest.value) && !issueType.value));
 const openIssues = computed(() => (result.value?.openExceptions || []).filter(e =>
@@ -331,15 +324,10 @@ function issues(l: Record<Issue, number>) {
 
   return keys.filter(k => l[k]).map(k => ({ label: issueLabels.value[k], value: l[k] }));
 }
-const affectedLanes = computed(() => lanes.value.filter(lane => lane.affected > 0));
-const finalized = computed(() => lanes.value.reduce((sum, lane) => sum + lane.finalized, 0));
-const affected = computed(() => affectedLanes.value.reduce((sum, lane) => sum + lane.affected, 0));
-function changeLane(event: CustomEvent<{ value?: string }>) {
-  if(event.target !== event.currentTarget) {return;}
-  laneKey.value = event.detail.value || "";
-  detailLimit.value = 20;
+watch([origin, dest, issueType, result], () => { detailLimit.value = 20; });
+function lineHref(line: ShipmentLine) {
+  return router.resolve({ name: "TransferOrderDetail", params: { orderId: line.orderId }, query: { orderItemSeqId: line.orderItemSeqId } }).href;
 }
-watch([origin, dest, issueType, result], () => { laneKey.value = ""; detailLimit.value = 20; });
 function openStage(id: string) {
   const s = STAGES.find((s) => s.id === id);
   if(s) {

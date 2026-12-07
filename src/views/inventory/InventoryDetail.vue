@@ -733,7 +733,7 @@
                     <p class="overline">
                       {{ translate(m.label) }}
                     </p>
-                    {{ m.referenceLabel }}
+                    {{ m.typeKey === "UNIT_COST" ? translate(m.referenceLabel) : m.referenceLabel }}
                     <p class="movement-sub">
                       {{ formatDateTime(m.historyDate) }}
                     </p>
@@ -788,7 +788,7 @@
                         <dt><ion-note>{{ translate("Sold at") }}</ion-note></dt><dd>{{ money(impactFor(m)?.data?.unitPrice) }}</dd>
                       </template>
                       <template v-if="impactFor(m)?.data?.averageCost != null">
-                        <dt><ion-note>{{ translate("Weighted avg cost") }}</ion-note></dt><dd>{{ money(impactFor(m)?.data?.averageCost) }}</dd>
+                        <dt><ion-note><ion-icon :icon="cashOutline" aria-hidden="true" /> {{ translate("Latest weighted average cost") }}</ion-note></dt><dd>{{ money(impactFor(m)?.data?.averageCost) }}</dd>
                       </template>
                       <template v-if="impactFor(m)?.data?.issuedQuantity != null">
                         <dt><ion-note>{{ translate("Shipped qty") }}</ion-note></dt><dd>{{ impactFor(m)?.data?.issuedQuantity }}</dd>
@@ -854,8 +854,10 @@
                     <template v-if="m.reasonDesc || m.raw.reasonEnumId">
                       <dt><ion-note>{{ translate("Reason") }}</ion-note></dt><dd>{{ m.reasonDesc || m.raw.reasonEnumId }}</dd>
                     </template>
-                    <template v-if="m.raw.unitCost">
-                      <dt><ion-note>{{ translate("Unit cost") }}</ion-note></dt><dd>{{ money(m.raw.unitCost) }}</dd>
+                    <template v-if="m.raw.unitCost != null && m.raw.unitCost !== ''">
+                      <dt><ion-note>{{ translate("Previous recorded unit cost") }}</ion-note></dt>
+                      <dd>{{ m.previousCost == null ? translate("Not available in this history") : money(m.previousCost) }}</dd>
+                      <dt><ion-note>{{ translate("Recorded unit cost") }}</ion-note></dt><dd>{{ money(m.raw.unitCost) }}</dd>
                     </template>
                     <dt><ion-note>{{ translate("Inventory item") }}</ion-note></dt>
                     <dd>
@@ -949,7 +951,7 @@ import {
   onIonViewDidEnter,
   onIonViewDidLeave
 } from "@ionic/vue";
-import { addCircleOutline, alertCircleOutline, checkmarkCircleOutline, chevronBackOutline, chevronForwardOutline, closeCircleOutline, layersOutline, openOutline, timeOutline } from "ionicons/icons";
+import { addCircleOutline, alertCircleOutline, cashOutline, checkmarkCircleOutline, chevronBackOutline, chevronForwardOutline, closeCircleOutline, layersOutline, openOutline, timeOutline } from "ionicons/icons";
 import { DateTime } from "luxon";
 import { computed, ref, watch } from "vue";
 import ChannelSwitcherModal from "@/components/ChannelSwitcherModal.vue";
@@ -968,7 +970,7 @@ import router from "@/router";
 import { useChannelStore } from "@/store/channel";
 import { useProductCatalogStore } from "@/store/productCatalog";
 import { useProductStore } from "@/store/productStore";
-import { MOVEMENT_TYPE_ORDER, classifyMovement, movementBalance, movementTypeColor, movementTypeIcon, movementTypeLabel } from "@/utils/inventoryMovement";
+import { MOVEMENT_TYPE_ORDER, classifyMovement, movementBalance, movementTypeColor, movementTypeIcon, movementTypeLabel, previousRecordedCosts } from "@/utils/inventoryMovement";
 import { type InventoryScope, inventoryScopeErrorMessage, inventoryScopeQuery, parseInventoryScope } from "@/utils/inventoryScope";
 
 // API timestamps arrive as either epoch millis or an ISO string; normalise to a
@@ -1001,7 +1003,7 @@ interface MovementImpact {
   supplierName?: string;
   orderDate?: string | number;
   unitPrice?: string | number; // price a sales line was sold at
-  averageCost?: string | number; // resulting weighted-average cost after a cost-bearing receipt
+  averageCost?: string | number; // latest facility weighted-average cost
   issuedQuantity?: string | number; // transfer: units shipped out
   receivedQuantity?: string | number; // transfer: units received in
   shippedBy?: string;
@@ -1139,9 +1141,11 @@ const dateRangeOptions = [
 // Classify each raw log into a movement (source record + presentation), using the resolved order
 // summaries and reason descriptions as context, and attach the stock balance each movement left
 // behind (the backend's own lastQuantityOnHand/lastAvailableToPromise plus the row's diff).
+const priorCosts = computed(() => previousRecordedCosts(inventoryLogs.value || []));
 const movements = computed(() =>
   (inventoryLogs.value || []).map((row: any) => ({
     ...classifyMovement(row, { orderSummaries: orderSummaries.value, reasonDesc: seed.enumDescription(row.reasonEnumId), returnSummaries: returnSummaries.value }),
+    previousCost: priorCosts.value.get(row),
     historyDate: row.createdStamp ?? row.effectiveDate,
     balance: movementBalance(row)
   })));

@@ -141,6 +141,12 @@ test("inspect a chart point and filter the opportunities to its style and store"
     await expect(mark).not.toHaveAttribute("aria-label", chosenLabel!);
     await assertMatch();
   }
+  const selectedStyle = await rows.locator("h2").innerText();
+  await rows.click();
+  await expect(page).toHaveURL(/\/transfers\/plan\/opportunities\//);
+  await page.goBack();
+  await expect(rows).toHaveCount(1);
+  await expect(rows.locator("h2")).toHaveText(selectedStyle);
   await page.getByRole("button", { name: "Clear selection" }).click();
   await expect(count).toHaveText(originalCount);
   await expect(brief).toHaveCount(0);
@@ -152,4 +158,48 @@ test("inspect a chart point and filter the opportunities to its style and store"
   await assertMatch();
   await page.keyboard.press("Escape");
   await expect(count).toHaveText(originalCount);
+});
+
+test("opportunity links survive refresh and Back restores the filtered list and scroll", async ({ page, context }) => {
+  test.setTimeout(210_000);
+  await page.goto("/transfers/plan");
+  const rows = page.getByTestId("plan-opportunity");
+  await expect(rows.first()).toBeVisible({ timeout: 120_000 });
+  const search = page.getByRole("searchbox");
+  await search.fill("Black");
+  await expect(rows.first()).toContainText(/black/i);
+  await expect.poll(async () => (await rows.allTextContents()).every(text => /black/i.test(text))).toBe(true);
+  const row = rows.nth(Math.min(12, await rows.count() - 1));
+  await row.evaluate(el => el.scrollIntoView({ block: "center" }));
+  const top = () => rows.first().evaluate(async el => (await (el.closest("ion-content") as HTMLElement & { getScrollElement(): Promise<HTMLElement> }).getScrollElement()).scrollTop);
+  const y = await top();
+  expect(y).toBeGreaterThan(0);
+  const style = await row.locator("h2").innerText(), store = await row.locator("p").first().innerText();
+  const href = await row.locator("a").getAttribute("href");
+  expect(href).toContain("/transfers/plan/opportunities/");
+  const checkList = async () => {
+    await expect(page).toHaveURL(/\/transfers\/plan$/);
+    await expect(search).toHaveValue("Black");
+    await expect(row.locator("h2")).toHaveText(style, { timeout: 120_000 });
+    await expect.poll(async () => Math.abs(await top() - y)).toBeLessThanOrEqual(2);
+  };
+  await row.click();
+  await expect(page).toHaveURL(url => url.pathname === href);
+  await page.goBack();
+  await checkList();
+  await row.click();
+  await expect(page).toHaveURL(url => url.pathname === href);
+  await page.reload();
+  const title = page.locator("ion-card-title").filter({ hasText: style }).first();
+  await expect(title).toBeVisible({ timeout: 120_000 });
+  await expect(page.locator("ion-card-subtitle").first()).toHaveText(store);
+  await page.locator("ion-back-button").last().click();
+  await checkList();
+  const direct = await context.newPage();
+  await direct.goto(href!);
+  await expect(direct.locator("ion-card-title").first()).toHaveText(style, { timeout: 120_000 });
+  await expect(direct.locator("ion-card-subtitle").first()).toHaveText(store);
+  await direct.locator("ion-back-button").last().click();
+  await expect(direct).toHaveURL(/\/transfers\/plan$/);
+  await direct.close();
 });

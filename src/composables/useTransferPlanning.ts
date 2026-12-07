@@ -1,7 +1,7 @@
-import { api, commonUtil } from "@common";
+import { api, commonUtil, translate as t } from "@common";
 import { useSeedData } from "@common/db";
 import { DateTime } from "luxon";
-import { watch } from "vue";
+import { type InjectionKey, inject, provide, watch } from "vue";
 import { useDataDocument } from "@/composables/useDataDocument";
 import { useInventoryFacilities } from "@/composables/useInventoryFacilities";
 import { useReportData } from "@/composables/useReportData";
@@ -9,7 +9,7 @@ import { useProductCatalogStore } from "@/store/productCatalog";
 import { useProductStore } from "@/store/productStore";
 import { useUserStore } from "@/store/user";
 import { type ExpectedReturn, type ModelStock, type SupplyLine, type SupplyReceipt, confirmedLine, key, planningSupply } from "@/utils/planningSupply";
-import { type Balance, type Feature, type Move, type Movement, type Origin, type Style, type Variant, activeAt, localSale, planStyles } from "@/utils/transferPlanning";
+import { type Balance, type Feature, type Move, type Movement, type Origin, type Position, type Style, type Variant, activeAt, localSale, planStyles } from "@/utils/transferPlanning";
 
 const { batches, allRows } = useDataDocument();
 // Moqui exposes an inclusive lower bound. ProductFacility.reorderPoint has six decimal places.
@@ -163,7 +163,7 @@ export function useTransferPlanReader() {
   return { readPlan, canDraft };
 }
 
-export function useTransferPlanning() {
+function createTransferPlanning() {
   const user = useUserStore();
   const { readPlan, canDraft } = useTransferPlanReader();
   const seed = useSeedData(), productStore = useProductStore();
@@ -184,7 +184,7 @@ export function useTransferPlanning() {
   }
   const report = useReportData(() => user.current.userTimeZone, (signal) => readPlan(signal));
 
-  return { ...report, prepareDraft };
+  return { ...report, prepareDraft, summary: formatPlanningPosition };
 }
 
 // Resolve catalog metadata in batches for plotted and listed styles without blocking the report.
@@ -207,4 +207,20 @@ export function usePlanningPhotos(styles: () => Style[]) {
   }, { immediate: true });
 
   return photoFor;
+}
+
+const planningKey: InjectionKey<ReturnType<typeof createTransferPlanning>> = Symbol("transferPlanning");
+export function useTransferPlanningProvider() {
+  provide(planningKey, createTransferPlanning());
+}
+export function useTransferPlanning() {
+  return inject(planningKey)!;
+}
+
+function formatPlanningPosition(p: Position) {
+  return t("{weeks} weeks of supply, {sell} sell-through, {broken} broken sizes", {
+    weeks: p.weeks?.toFixed(1) ?? "—",
+    sell: p.sellThrough == null ? "—" : `${Math.round(p.sellThrough * 100)}%`,
+    broken: p.broken.length,
+  });
 }

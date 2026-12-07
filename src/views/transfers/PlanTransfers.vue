@@ -9,7 +9,7 @@
         </ion-buttons>
       </ion-toolbar>
     </ion-header>
-    <ion-content>
+    <ion-content ref="content">
       <ion-progress-bar v-if="loading" type="indeterminate" :aria-label="t('Loading planning data')" />
       <ion-item v-if="failed" role="alert">
         <ion-label>{{ t("The complete report could not be loaded.") }}</ion-label><ion-button slot="end" @click="refresh">
@@ -20,14 +20,14 @@
         {{ t("Loading sales and stock across stores…") }}
       </p>
       <template v-if="result && !failed">
-        <ion-segment v-if="!selected" v-model="tab">
+        <ion-segment v-model="tab">
           <ion-segment-button value="opportunities">
             <ion-label>{{ t("Opportunities") }}</ion-label>
           </ion-segment-button><ion-segment-button value="network">
             <ion-label>{{ t("Store map") }}</ion-label>
           </ion-segment-button>
         </ion-segment>
-        <template v-if="tab === 'network' && !selected">
+        <template v-if="tab === 'network'">
           <TransferNetworkMap
             v-if="network"
             :nodes="network.nodes"
@@ -43,7 +43,7 @@
           <ion-progress-bar v-else type="indeterminate" :aria-label="t('Loading transfer network')" />
         </template>
         <template v-else>
-          <ion-card v-if="!selected">
+          <ion-card>
             <ion-card-header>
               <ion-card-title>{{ t("Replenishment opportunities") }}</ion-card-title><ion-card-subtitle>{{ result.period }}</ion-card-subtitle>
             </ion-card-header>
@@ -73,163 +73,52 @@
               </div>
             </ion-card-content>
           </ion-card>
-          <template v-if="!selected">
-            <PlanningComparison v-model="chartRowId" :rows="rows" :period="result.period" :photo-for="photoFor" />
-            <ion-list>
-              <FindResultsHeader :selectable="false" :count-label="listRows.length === 1 ? t('1 style and store combination') : t('{count} style and store combinations', { count: listRows.length })">
-                <ResultSortPopover v-model="sort" trigger-id="plan-sort" :options="sortChoices" />
-              </FindResultsHeader>
-              <ion-item
-                v-for="r in visibleRows"
-                :key="r.id"
-                data-testid="plan-opportunity"
-                button
-                detail
-                @click="review(r.style, r.pos)"
-              >
-                <ion-thumbnail slot="start">
-                  <DxpShopifyImg :src="photoFor(r.style)" size="compact" alt="" />
-                </ion-thumbnail>
-                <ion-label class="ion-text-wrap">
-                  <h2>{{ r.style.name }}</h2>
-                  <p>{{ r.pos.store.facilityName || r.pos.store.facilityId }}</p>
-                  <p>{{ summary(r.pos) }}</p>
-                  <p v-if="r.pos.shortages.length">
-                    {{ t("SKUs below reorder point: {count}", { count: r.pos.shortages.length }) }}
-                  </p>
-                </ion-label>
-                <ion-badge v-if="r.pos.moves.length" slot="end">
-                  {{ r.pos.moves.length === 1 ? t("1 move") : t("{count} moves", { count: r.pos.moves.length }) }}
-                </ion-badge>
-              </ion-item>
-              <ion-item v-if="!listRows.length">
-                <ion-label class="ion-text-wrap">
-                  {{ emptyMessage }}
-                </ion-label>
-              </ion-item>
-            </ion-list>
-            <ion-infinite-scroll :disabled="limit >= listRows.length" @ion-infinite="more">
-              <ion-infinite-scroll-content />
-            </ion-infinite-scroll>
-          </template>
-          <template v-else>
-            <ion-button fill="clear" @click="selection = undefined">
-              <ion-icon slot="start" :icon="arrowBackOutline" />{{ t("All opportunities") }}
-            </ion-button>
-            <ion-card>
-              <PlanningStyleHeader :name="selected.style.name" :facility="name(selected.pos.store.facilityId)" :photo="photoFor(selected.style)" />
-              <ion-card-content>
-                {{ result.period }}
-                <p>{{ summary(selected.pos) }}</p>
-                <p v-if="selected.pos.expectedReturns">
-                  {{ t("Expected customer returns at this store: {count} units across this style", { count: selected.pos.expectedReturns }) }}
+          <PlanningComparison v-model="chartRowId" :rows="rows" :period="result.period" :photo-for="photoFor" />
+          <ion-list>
+            <FindResultsHeader :selectable="false" :count-label="listRows.length === 1 ? t('1 style and store combination') : t('{count} style and store combinations', { count: listRows.length })">
+              <ResultSortPopover v-model="sort" trigger-id="plan-sort" :options="sortChoices" />
+            </FindResultsHeader>
+            <ion-item
+              v-for="r in visibleRows"
+              :key="r.id"
+              data-testid="plan-opportunity"
+              detail
+              :router-link="opportunityHref(r.style, r.pos)"
+            >
+              <ion-thumbnail slot="start">
+                <DxpShopifyImg :src="photoFor(r.style)" size="compact" alt="" />
+              </ion-thumbnail>
+              <ion-label class="ion-text-wrap">
+                <h2>{{ r.style.name }}</h2>
+                <p>{{ r.pos.store.facilityName || r.pos.store.facilityId }}</p>
+                <p>{{ summary(r.pos) }}</p>
+                <p v-if="r.pos.shortages.length">
+                  {{ t("SKUs below reorder point: {count}", { count: r.pos.shortages.length }) }}
                 </p>
-                <p>{{ t("Recently selling sizes with no available stock") }} {{ selected.pos.broken.join(", ") || t("None") }}</p>
-              </ion-card-content>
-              <ion-list>
-                <ion-list-header>
-                  <ion-label>{{ t("Suggested moves") }}</ion-label>
-                </ion-list-header>
-                <ion-item v-for="m in selected.pos.moves" :key="m.productId">
-                  <ion-label class="ion-text-wrap">
-                    <h2>{{ m.size ? t("Size {size}", { size: m.size }) + " (" + m.sku + ")" : m.sku }}</h2>
-                    <p>{{ m.belowModel && m.brokenSize ? t("Below reorder point and broken size") : m.belowModel ? t("Below reorder point") : t("Broken size") }}</p>
-                    <p>{{ t("From {origin} to {destination}", { origin: name(m.from), destination: name(m.to) }) }}</p>
-                    <p>{{ t("Units sold at the destination in the last four weeks") }} {{ m.sold }}</p>
-                    <p v-if="m.model">
-                      {{ t("Destination reorder point: {model}. On hand: {qoh}.", { model: m.model, qoh: m.qoh }) }}
-                    </p>
-                    <p>{{ t("Confirmed inbound: {count}", { count: m.inbound }) }}</p>
-                    <p>{{ t("Expected customer returns: {count} (excluded from supply)", { count: m.expectedReturns }) }}</p>
-                    <p>{{ t("Suggested quantity") }} {{ m.quantity }}</p>
-                    <p>{{ t("Source stock would change from {current} to {projected}", { current: m.sourceAtp, projected: m.sourceAtp - m.quantity }) }}</p>
-                    <p>{{ t("Destination stock would change from {current} to {projected}", { current: m.destinationAtp, projected: m.destinationAtp + m.quantity }) }}</p>
-                    <p v-if="m.sourceModel">
-                      {{ t("Source reorder point: {count}", { count: m.sourceModel }) }}
-                    </p>
-                    <p v-if="m.hasDraft">
-                      {{ t("An open transfer is awaiting approval for this SKU at the destination.") }}
-                    </p>
-                    <ion-button v-if="canCreate" :disabled="preparing || m.hasDraft" fill="outline" @click="draft(m)">
-                      {{ t("Draft transfer order") }}
-                    </ion-button>
-                  </ion-label>
-                </ion-item>
-                <ion-item v-for="short in unfilled" :key="short.productId">
-                  <ion-label class="ion-text-wrap">
-                    <h2>{{ short.sku }}</h2>
-                    <p>{{ t("{count} units below reorder point with no available source", { count: short.gap }) }}</p>
-                    <p>{{ t("Confirmed inbound: {count}", { count: short.inbound }) }}</p>
-                    <p>{{ t("Expected customer returns: {count} (excluded from supply)", { count: short.expected }) }}</p>
-                  </ion-label>
-                </ion-item>
-                <ion-item v-if="!selected.pos.moves.length && !unfilled.length">
-                  <ion-label class="ion-text-wrap">
-                    {{
-                      t(
-                        "No store can supply a move after inbound orders and source stock protection are considered."
-                      )
-                    }}
-                  </ion-label>
-                </ion-item>
-              </ion-list>
-            </ion-card>
-            <ion-card>
-              <ion-card-header>
-                <ion-card-title>{{ t("Stock across stores") }}</ion-card-title>
-              </ion-card-header>
-              <ion-item v-for="p in selected.style.positions" :key="p.store.facilityId">
-                <ion-label class="ion-text-wrap">
-                  <h2>{{ name(p.store.facilityId) }}</h2>
-                  <p>{{ t("Available {available}, sold locally {sold}", { available: p.atp ?? t("Unknown"), sold: p.sold }) }}</p>
-                  <p>{{ summary(p) }}</p>
-                </ion-label>
-              </ion-item>
-            </ion-card>
-            <SizeRun :positions="selected.style.positions" />
-          </template>
-        </template>
-        <ion-accordion-group>
-          <ion-accordion value="metrics">
-            <ion-item slot="header">
-              <ion-label>{{ t("How planning metrics are calculated") }}</ion-label>
+              </ion-label>
+              <ion-badge v-if="r.pos.moves.length" slot="end">
+                {{ r.pos.moves.length === 1 ? t("1 move") : t("{count} moves", { count: r.pos.moves.length }) }}
+              </ion-badge>
             </ion-item>
-            <div slot="content" class="ion-padding">
-              <p>
-                {{
-                  t(
-                    "Weeks of supply divides available units by average weekly local POS units sold. Sell-through divides net local units sold by opening on-hand plus receipts and nonlocal returns."
-                  )
-                }}
-              </p>
-              <p>
-                {{
-                  t(
-                    "A broken size sold locally during the period and has no available units today. A dash means supply, demand or movement history does not support a reliable rate."
-                  )
-                }}
-              </p>
-              <p>
-                {{
-                  t(
-                    "The planner compares each SKU’s reorder point with stock on hand plus confirmed inbound. For a broken size with no reorder point shortage, the target is one week of local sales. The source keeps the greatest of its reorder point, one unit, or one week of local sales."
-                  )
-                }}
-              </p>
-              <p>{{ t("Confirmed inbound includes outstanding units on approved purchase and transfer lines, after cancellations and receipts. Expected customer returns are shown separately until received.") }}</p>
-            </div>
-          </ion-accordion>
-        </ion-accordion-group>
+            <ion-item v-if="!listRows.length">
+              <ion-label class="ion-text-wrap">
+                {{ emptyMessage }}
+              </ion-label>
+            </ion-item>
+          </ion-list>
+          <ion-infinite-scroll :disabled="limit >= listRows.length" @ion-infinite="more">
+            <ion-infinite-scroll-content />
+          </ion-infinite-scroll>
+        </template>
+        <PlanningMetrics />
       </template>
     </ion-content>
   </ion-page>
 </template>
 <script setup lang="ts">
-import { DxpShopifyImg, FindResultsHeader, ResultSortPopover, commonUtil, translate as t } from "@common";
+import { DxpShopifyImg, FindResultsHeader, ResultSortPopover, translate as t } from "@common";
 import type { InfiniteScrollCustomEvent } from "@ionic/vue";
 import {
-  IonAccordion,
-  IonAccordionGroup,
   IonBadge,
   IonButton,
   IonButtons,
@@ -247,7 +136,6 @@ import {
   IonItem,
   IonLabel,
   IonList,
-  IonListHeader,
   IonMenuButton,
   IonPage,
   IonProgressBar,
@@ -260,33 +148,32 @@ import {
   IonTitle,
   IonToolbar,
 } from "@ionic/vue";
-import { arrowBackOutline, refreshOutline } from "ionicons/icons";
-import { computed, ref, watch } from "vue";
-import Actions from "@/authorization/actions";
+import { refreshOutline } from "ionicons/icons";
+import { computed, nextTick, ref, watch } from "vue";
+import { onBeforeRouteLeave } from "vue-router";
 import PlanningComparison from "@/components/analytics/PlanningComparison.vue";
-import PlanningStyleHeader from "@/components/analytics/PlanningStyleHeader.vue";
-import SizeRun from "@/components/analytics/SizeRun.vue";
+import PlanningMetrics from "@/components/analytics/PlanningMetrics.vue";
 import FacilityFilterItem from "@/components/FacilityFilterItem.vue";
 import TransferNetworkMap from "@/components/TransferNetworkMap.vue";
 import { useTransferNetwork } from "@/composables/useTransferNetwork";
 import { usePlanningPhotos, useTransferPlanning } from "@/composables/useTransferPlanning";
 import router from "@/router";
 
-import { useUserStore } from "@/store/user";
-import { type Move, type Position, type Style, key } from "@/utils/transferPlanning";
+import { type Position, type Style, key } from "@/utils/transferPlanning";
 
-const { result, failed, loading, load, prepareDraft } = useTransferPlanning();
+const { summary, result, failed, loading, load } = useTransferPlanning();
+const saved = window.history.state?.transferPlanList;
+const content = ref<InstanceType<typeof IonContent>>();
 const tab = ref("opportunities");
 const { result: network, failed: mapFailed, load: loadNetwork } = useTransferNetwork(() => tab.value === "network");
 const refresh = () => Promise.all([load(), loadNetwork()]);
-const facility = ref(""),
-  query = ref(""),
-  onlyMoves = ref(true),
-  reason = ref("all"),
-  sort = ref("moves"),
-  limit = ref(35),
-  preparing = ref(false);
-const chartRowId = ref("");
+const facility = ref<string>(saved?.facility ?? ""),
+  query = ref<string>(saved?.query ?? ""),
+  onlyMoves = ref<boolean>(saved?.onlyMoves ?? true),
+  reason = ref<string>(saved?.reason ?? "all"),
+  sort = ref<string>(saved?.sort ?? "moves"),
+  limit = ref<number>(saved?.limit ?? 35);
+const chartRowId = ref<string>(saved?.chartRowId ?? "");
 const sortChoices = [
   { value: "moves", label: "Suggested moves first" },
   { value: "weeks", label: "Lowest weeks of supply" },
@@ -305,29 +192,6 @@ const portfolioStock = computed(() => {
 
   return stock;
 });
-const selection = ref<{ style: string; facility: string }>();
-const selected = computed(() => {
-  const style = result.value?.styles.find((s) => s.id === selection.value?.style);
-  const pos = style?.positions.find((p) => p.store.facilityId === selection.value?.facility);
-
-  return style && pos ? { style, pos } : undefined;
-});
-const unfilled = computed(() => {
-  const pos = selected.value?.pos;
-  const suggested = new Set(pos?.moves.map((m) => m.productId));
-
-  return pos?.shortages.filter((s) => !suggested.has(s.productId)) ?? [];
-});
-const user = useUserStore();
-const canCreate = computed(() => user.hasPermission(Actions.APP_TRANSFER_ORDER_CREATE));
-const name = (id: string) => result.value?.stores.find((s) => s.facilityId === id)?.facilityName || id;
-function summary(p: Position) {
-  return t("{weeks} weeks of supply, {sell} sell-through, {broken} broken sizes", {
-    weeks: p.weeks?.toFixed(1) ?? "—",
-    sell: p.sellThrough == null ? "—" : `${Math.round(p.sellThrough * 100)}%`,
-    broken: p.broken.length,
-  });
-}
 const emptyMessage = computed(() => {
   const configured = result.value?.storesWithModels;
   if(reason.value === "model" && !(facility.value ? configured?.has(facility.value) : configured?.size)) {
@@ -369,7 +233,7 @@ const photoFor = usePlanningPhotos(() => [
 ].map((r) => r.style));
 watch([query, facility, onlyMoves, reason], () => { chartRowId.value = ""; });
 watch(rows, (next) => {
-  if(chartRowId.value && !next.some((r) => r.id === chartRowId.value)) {chartRowId.value = "";}
+  if(result.value && chartRowId.value && !next.some((r) => r.id === chartRowId.value)) {chartRowId.value = "";}
 });
 watch([query, facility, onlyMoves, reason, sort], () => {
   limit.value = 35;
@@ -378,25 +242,24 @@ function more(e: InfiniteScrollCustomEvent) {
   limit.value += 35;
   void e.target.complete();
 }
-function review(style: Style, pos: Position) {
-  selection.value = { style: style.id, facility: pos.store.facilityId };
+function opportunityHref(style: Style, pos: Position) {
+  return router.resolve({ name: "TransferOpportunity", params: { styleId: style.productId, facilityId: pos.store.facilityId, color: style.color } }).href;
 }
-async function draft(m: Move) {
-  if(preparing.value || !selected.value || !canCreate.value) {
-    return;
-  }
-  preparing.value = true;
-  try {
-    const outcome = await prepareDraft(m);
-    if(outcome.plan) {
-      await router.push({ name: "PlannedTransferOrder", state: { plan: outcome.plan } });
-    } else {
-      commonUtil.showToast(t(outcome.error));
-    }
-  } catch {
-    commonUtil.showToast(t("Could not verify this move. Try again."));
-  } finally {
-    preparing.value = false;
-  }
-}
+
+// The browser keeps this entry across a reload of the detail page. A separately opened link starts clean.
+onBeforeRouteLeave(async (to, from) => {
+  if(to.name !== "TransferOpportunity" || window.history.state?.current !== from.fullPath) {return;}
+  const scroller = await content.value?.$el.getScrollElement();
+  window.history.replaceState({ ...window.history.state, transferPlanList: {
+    facility: facility.value, query: query.value, onlyMoves: onlyMoves.value, reason: reason.value,
+    sort: sort.value, limit: limit.value, chartRowId: chartRowId.value, scrollTop: scroller?.scrollTop ?? 0,
+  } }, "");
+});
+let restoreTop = saved?.scrollTop ?? 0;
+watch([result, content], async ([plan, element]) => {
+  if(!plan || !element || !restoreTop) {return;}
+  await nextTick();
+  await element.$el.scrollToPoint(0, restoreTop, 0);
+  restoreTop = 0;
+}, { flush: "post" });
 </script>

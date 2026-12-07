@@ -1,6 +1,7 @@
 import { buildAppUrl } from "@common";
 import {
   cartOutline,
+  cashOutline,
   clipboardOutline,
   createOutline,
   cubeOutline,
@@ -34,6 +35,7 @@ export type MovementTypeKey =
   "MANUAL_VARIANCE" |
   "ROLLOVER" |
   "RECEIPT" |
+  "UNIT_COST" |
   "ADJUSTMENT";
 
 export interface OrderSummary {
@@ -88,6 +90,7 @@ const TYPE_PRESENTATION: Record<MovementTypeKey, TypePresentation> = {
   MANUAL_VARIANCE: { label: "Manual variance", icon: pencilOutline, color: "warning", linkLabel: "" },
   ROLLOVER:    { label: "Rollover", icon: repeatOutline, color: "medium", linkLabel: "" },
   RECEIPT:     { label: "Receipt", icon: downloadOutline, color: "success", linkLabel: "" },
+  UNIT_COST:   { label: "Unit cost", icon: cashOutline, color: "medium", linkLabel: "" },
   ADJUSTMENT:  { label: "Adjustment", icon: createOutline, color: "medium", linkLabel: "" }
 };
 
@@ -114,6 +117,9 @@ function classifyType(row: any, order?: OrderSummary): MovementTypeKey {
   // The row whose detail seq id equals the inventory item id (and carries no other reference) is
   // the original receipt that created the inventory item.
   if(row.inventoryItemDetailSeqId && row.inventoryItemDetailSeqId === row.inventoryItemId) {return "RECEIPT";}
+
+  if(toFiniteOrNull(row.unitCost) !== null && toFiniteOrNull(row.quantityOnHandDiff) === 0 &&
+    toFiniteOrNull(row.availableToPromiseDiff) === 0 && Number(row.accountingQuantityDiff ?? 0) === 0) {return "UNIT_COST";}
 
   return "ADJUSTMENT";
 }
@@ -153,6 +159,8 @@ function buildReferenceLabel(typeKey: MovementTypeKey, row: any, order?: OrderSu
       return reasonDesc || row.reasonEnumId || "Cycle count";
     case "MANUAL_VARIANCE":
       return reasonDesc || row.reasonEnumId || "Manual variance";
+    case "UNIT_COST":
+      return "Stock quantity unchanged";
     case "ROLLOVER":
       return row.description || reasonDesc || "Rollover";
     case "RECEIPT":
@@ -200,6 +208,7 @@ export const MOVEMENT_TYPE_ORDER: MovementTypeKey[] = [
   "MANUAL_VARIANCE",
   "ROLLOVER",
   "RECEIPT",
+  "UNIT_COST",
   "ADJUSTMENT"
 ];
 
@@ -259,4 +268,24 @@ export function movementBalance(row: any): MovementBalance {
     atp: balanceAfter(row?.lastAvailableToPromise, row?.availableToPromiseDiff),
     qoh: balanceAfter(row?.lastQuantityOnHand, row?.quantityOnHandDiff)
   };
+}
+
+// The ledger has one unitCost field. Only compare recorded costs on the same inventory item.
+// If two entries share an effective timestamp, their relative order is unknown.
+export function previousRecordedCosts<T extends { inventoryItemId?: string; effectiveDate?: number | string; unitCost?: number | string | null }>(rows: T[]) {
+  const entries = rows.flatMap(row => {
+    const cost = toFiniteOrNull(row.unitCost), time = typeof row.effectiveDate === "number" ? row.effectiveDate : Date.parse(row.effectiveDate || "");
+
+    return row.inventoryItemId && cost !== null && Number.isFinite(time) ? [{ row, id: row.inventoryItemId, cost, time }] : [];
+  }).sort((a, b) => a.id.localeCompare(b.id) || a.time - b.time);
+  const previous = new Map<T, number>();
+  for(const [i, entry] of entries.entries()) {
+    const prior = entries[i - 1];
+    if(prior?.id !== entry.id || prior.time === entry.time) {continue;}
+    const next = entries[i + 1], earlier = entries[i - 2];
+    if(next?.id === entry.id && next.time === entry.time || earlier?.id === entry.id && earlier.time === prior.time) {continue;}
+    previous.set(entry.row, prior.cost);
+  }
+
+  return previous;
 }

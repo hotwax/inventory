@@ -215,53 +215,12 @@ export function transferQueues(items: StageItem[], reconciled: Reconciled, zone:
 }
 
 export function receivingSummary(reconciled: Reconciled, period: ReportingPeriod) {
-  type Line = Reconciled["lines"][number];
-  const lanes = new Map<
-    string,
-    {
-      key: string;
-      origin: string;
-      dest: string;
-      finalized: number;
-      affected: number;
-      short: number;
-      over: number;
-      rejected: number;
-      wrong: number;
-      details: Line[];
-    }
-  >();
-  const openExceptions: Line[] = [];
-  let excluded = 0;
-  for(const l of reconciled.lines) {
-    const origin = l.line.originFacilityId || "",
-      dest = l.line.destinationFacilityId || "";
-    if(!l.shippedAt || l.shippedAt < period.from || l.shippedAt > period.thru) {continue;}
-    if(l.uncertain) {
-      if(l.closed) {excluded++;}
-      continue;
-    }
-    if(!l.closed) {
-      if(l.over || l.rejected || l.wrong) {openExceptions.push(l);}
-      continue;
-    }
-    const k = key(origin, dest);
-    const lane = lanes.get(k) || { key: k, origin, dest, finalized: 0, affected: 0, short: 0, over: 0, rejected: 0, wrong: 0, details: [] };
-    lane.finalized++;
-    if(l.short || l.over || l.rejected || l.wrong) {
-      lane.affected++;
-      lane.short += l.short;
-      lane.over += l.over;
-      lane.rejected += l.rejected;
-      lane.wrong += l.wrong;
-      lane.details.push(l);
-    }
-    lanes.set(k, lane);
-  }
+  const inPeriod = reconciled.lines.filter(l => l.shippedAt && l.shippedAt >= period.from && l.shippedAt <= period.thru);
 
   return {
-    excluded, openExceptions,
-    lanes: [...lanes.values()].sort((a, b) => b.affected / b.finalized - a.affected / a.finalized || b.finalized - a.finalized),
-    unmatched: reconciled.unmatched.filter((r) => r.datetimeReceived >= period.from && r.datetimeReceived <= period.thru),
+    finalized: inPeriod.filter(l => l.closed && !l.uncertain),
+    excluded: inPeriod.filter(l => l.closed && l.uncertain),
+    openExceptions: inPeriod.filter(l => !l.closed && !l.uncertain && (l.over || l.rejected || l.wrong)),
+    unmatched: reconciled.unmatched.filter(r => r.datetimeReceived >= period.from && r.datetimeReceived <= period.thru),
   };
 }

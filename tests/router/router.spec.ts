@@ -2,6 +2,12 @@ import { describe, expect, it } from "vitest";
 import router from "@/router";
 
 describe("Inventory app router", () => {
+  it("round-trips a store and style even when the color includes a slash", () => {
+    const params = { styleId: "S1", facilityId: "F1", color: "Navy / Blue" };
+    const link = router.resolve({ name: "TransferOpportunity", params });
+    expect(router.resolve(link.href).params).toEqual(params);
+    expect(router.resolve("/transfers/plan/draft").name).toBe("PlannedTransferOrder");
+  });
   it("exposes all four pillars plus settings without store-floor cycle-count routes", () => {
     const paths = router.getRoutes().map((r) => r.path);
 

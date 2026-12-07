@@ -140,8 +140,14 @@
           </div>
         </section>
 
-        <section class="ion-margin-top">
-          <ion-item v-if="flattenedScrollerItems.length" data-testid="order-items-select-row" lines="none" button :detail="false" @click="toggleSelectAll()">
+        <section ref="itemsSection" class="ion-margin-top">
+          <ion-item v-if="linkedLine" lines="none">
+            <ion-label>{{ translate("Order line {line}", { line: linkedLine }) }}</ion-label>
+            <ion-button slot="end" fill="clear" @click="showAllLines">
+              {{ translate("Show all order items") }}
+            </ion-button>
+          </ion-item>
+          <ion-item v-if="!linkedLine && flattenedScrollerItems.length" data-testid="order-items-select-row" lines="none" button :detail="false" @click="toggleSelectAll()">
             <ion-checkbox slot="start" data-testid="order-items-select-all" :indeterminate="isIndeterminate" :checked="isAllSelected" class="no-pointer-events" />
             <ion-icon slot="start" :icon="shirtOutline" />
             <ion-label>
@@ -197,9 +203,9 @@
                 </div>
 
                 <!-- ITEM ROW -->
-                <div v-else-if="item.type === 'item'" :data-testid="`order-item-row-${item.orderItemSeqId}`" class="list-item" :class="{ 'disabled': !OrderActionValidator.isItemSelectable(currentOrder, item) }" @click="OrderActionValidator.isItemSelectable(currentOrder, item) && toggleSelectedItem(item.orderItemSeqId)">
+                <div v-else-if="item.type === 'item'" :data-testid="`order-item-row-${item.orderItemSeqId}`" class="list-item" :class="{ 'disabled': !OrderActionValidator.isItemSelectable(currentOrder, item) }" @click="!linkedLine && OrderActionValidator.isItemSelectable(currentOrder, item) && toggleSelectedItem(item.orderItemSeqId)">
                   <div class="item-key">
-                    <ion-checkbox :data-testid="`order-item-checkbox-${item.orderItemSeqId}`" :checked="selectedItemSeqIds.has(item.orderItemSeqId)" :disabled="!OrderActionValidator.isItemSelectable(currentOrder, item)" class="no-pointer-events" />
+                    <ion-checkbox v-if="!linkedLine" :data-testid="`order-item-checkbox-${item.orderItemSeqId}`" :checked="selectedItemSeqIds.has(item.orderItemSeqId)" :disabled="!OrderActionValidator.isItemSelectable(currentOrder, item)" class="no-pointer-events" />
                     <ion-item lines="none">
                       <ion-thumbnail v-if="!item.hasHeader" slot="start">
                         <Image :src="catalog.getProduct(item.productId)?.mainImageUrl" />
@@ -268,7 +274,7 @@
         </ion-button>
       </section>
     </ion-content>
-    <ion-footer v-if="currentOrder.orderId" class="desktop-only">
+    <ion-footer v-if="currentOrder.orderId && !linkedLine" class="desktop-only">
       <ion-toolbar>
         <ion-label v-if="selectedItemSeqIds.size">
           {{ selectedItemSeqIds.size }} {{ translate("items selected") }}
@@ -300,7 +306,8 @@ import { commonUtil, logger, translate } from "@common";
 import { useSeedData } from "@common/db";
 import { IonBackButton, IonBadge, IonButton, IonButtons, IonCard, IonCardContent, IonCardHeader, IonCardTitle, IonCheckbox, IonChip, IonContent, IonFooter, IonHeader, IonIcon, IonItem, IonLabel, IonList, IonNote, IonPage, IonSelect, IonSelectOption, IonThumbnail, IonTitle, IonToast, IonToolbar, actionSheetController, alertController, modalController, onIonViewWillEnter, onIonViewWillLeave, popoverController } from "@ionic/vue";
 import { checkmarkDoneOutline, closeCircleOutline, downloadOutline, ellipsisVerticalOutline, informationCircleOutline, openOutline, playOutline, sendOutline, shirtOutline, ticketOutline, warningOutline } from "ionicons/icons";
-import { computed, ref, } from "vue";
+import { computed, nextTick, ref } from "vue";
+import { useRoute } from "vue-router";
 import { DynamicScroller, DynamicScrollerItem } from "vue-virtual-scroller";
 import AddProductModal from "@/components/AddProductModal.vue"
 import CancellationDetailModal from "@/components/CancellationDetailModal.vue";
@@ -493,10 +500,20 @@ const catalog = useProductCatalogStore();
 
 
 
+const route = useRoute();
+const linkedLine = computed(() => typeof route.query.orderItemSeqId === "string" ? route.query.orderItemSeqId : "");
+const itemsSection = ref<HTMLElement>();
+function showAllLines() {
+  const query = { ...route.query };
+  delete query.orderItemSeqId;
+  void router.replace({ path: route.path, query });
+}
+
 const orderItems = computed(() => currentOrder.value?.items || []);
 
 const orderFilteredItems = computed(() => {
   return orderItems.value.filter((item: any) => {
+    if(linkedLine.value && item.orderItemSeqId !== linkedLine.value) {return false;}
     if(selectedStatusFilter.value !== "ALL") {
       if(selectedStatusFilter.value === "PENDING_FULFILLMENT") {
         return OrderActionValidator.isItemPendingFulfillment(currentOrder.value, item);
@@ -676,6 +693,10 @@ function handleDiscrepancyFilterChange(value: string) {
 
 onIonViewWillEnter(async () => {
   await fetchOrderDetails();
+  if(linkedLine.value) {
+    await nextTick();
+    itemsSection.value?.scrollIntoView({ block: "start" });
+  }
 })
 
 onIonViewWillLeave(() => {

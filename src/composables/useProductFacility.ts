@@ -179,6 +179,7 @@ export function useProductFacility() {
             pageIndex: 0,
             pageSize: Number(query.pageSize) || 50,
             customParametersMap: {
+              orderByField: "-effectiveDate",
               productId,
               ...(facilityId && facilityId !== "ALL" ? { facilityId } : {}),
             },

@@ -35,18 +35,18 @@ describe("shipment reconciliation", () => {
     const open = reconcileTransfers([line], [first], dates);
     expect(open.lines[0]).toMatchObject({ short: 0, outstanding: 4 });
     expect(transferQueues([], open, period.zone, now).aging).toEqual([["B", [0, 0, 4, 0]]]);
-    expect(receivingSummary(open, period).lanes).toEqual([]);
+    expect(receivingSummary(open, period).finalized).toEqual([]);
     const rejected = reconcileTransfers([line], [receipt("partial", 4, { quantityRejected: 2 })], dates);
     expect(receivingSummary(rejected, period).openExceptions[0]).toMatchObject({ short: 0, rejected: 2, outstanding: 4 });
     const done = reconcileTransfers([{ ...line, itemStatus: "ITEM_COMPLETED" }], [first, second, first], dates);
-    expect(receivingSummary(done, period).lanes[0]).toMatchObject({ finalized: 1, affected: 0 });
+    expect(receivingSummary(done, period).finalized).toMatchObject([{ short: 0, over: 0, rejected: 0, wrong: 0 }]);
   });
   it("does not turn carrier delivery or a receipt with a stale line reference into a shortage", () => {
     const delivered = reconcileTransfers([{ ...line, shipmentStatus: "SHIPMENT_DELIVERED" }], [receipt("partial", 6)], dates);
     expect(delivered.lines[0]).toMatchObject({ closed: false, outstanding: 4, short: 0 });
     const unresolved = reconcileTransfers([{ ...line, itemStatus: "ITEM_COMPLETED" }], [receipt("stale", 10, { shipmentItemSeqId: "unknown" })], dates);
     expect(unresolved.lines[0]).toMatchObject({ uncertain: true, short: 0 });
-    expect(receivingSummary(unresolved, period)).toMatchObject({ excluded: 1, lanes: [] });
+    expect(receivingSummary(unresolved, period)).toMatchObject({ excluded: [{ uncertain: true }], finalized: [] });
   });
   it("counts resolved short, rejected and wrong-item units separately and one affected line", () => {
     const r = reconcileTransfers(
@@ -54,7 +54,7 @@ describe("shipment reconciliation", () => {
       [receipt("1", 4, { quantityRejected: 2 }), receipt("2", 3, { productId: "B" })],
       dates
     );
-    expect(receivingSummary(r, period).lanes[0]).toMatchObject({ finalized: 1, affected: 1, short: 1, rejected: 2, wrong: 3 });
+    expect(receivingSummary(r, period).finalized).toMatchObject([{ short: 1, rejected: 2, wrong: 3 }]);
   });
   it("links the legacy receiving leg to the outbound allocation and does not collapse split shipments", () => {
     const legacy = { ...line, shipmentId: "R", externalId: "INTRS", shipmentTypeId: "IN_TRANSFER", shipmentStatus: "PURCH_SHIP_RECEIVED" };

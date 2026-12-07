@@ -33,32 +33,42 @@ test("inventory reports render all metrics and drill into the filtered variances
   }
 });
 
-test("the old receiving link opens lane reconciliation on the transfer dashboard", async ({ page }) => {
+test("receiving discrepancies switch dispatch periods and link to the affected order line", async ({ page }) => {
   await page.goto("/transfers/discrepancies");
   await expect(page).toHaveURL(/\/transfers\/dashboard#receiving$/);
   await expect(page.locator("ion-menu a[href*='discrepancies']")).toHaveCount(0);
-  await expect(page.getByTestId("dashboard-stage-approval")).toBeAttached();
   const section = page.locator("section[aria-labelledby='receiving-title']");
-  const routes = section.getByTestId("receiving-route");
+  const dates = section.locator("input[type=date]");
+  const periods = section.locator("ion-segment");
   const summary = section.getByTestId("receiving-summary");
+  await expect(periods).toHaveJSProperty("value", "6");
+  const original = await section.getByText(/^Dispatched /).innerText();
+  await expect(dates).toHaveCount(0);
+  await periods.locator("ion-segment-button").filter({ hasText: /^2 weeks$/ }).click();
+  await expect(section.getByText(/^Dispatched /)).not.toHaveText(original);
+  await periods.locator("ion-segment-button").filter({ hasText: /^Custom$/ }).click();
+  const end = await dates.last().inputValue();
+  await dates.first().fill(end);
+  await expect(dates.first()).toHaveValue(end);
+  await periods.locator("ion-segment-button").filter({ hasText: /^12 weeks$/ }).click();
+  await expect(dates).toHaveCount(0);
+  await periods.locator("ion-segment-button").filter({ hasText: /^6 weeks$/ }).click();
+  await expect(section.getByText(/^Dispatched /)).toHaveText(original);
   await expect(summary).toBeVisible();
-  if(await routes.count()) {
-    await routes.first().click();
-    const line = section.locator("[data-testid^=\"discrepancy-row-\"]").first();
-    await expect(line).toContainText("View transfer order");
-    await routes.first().click();
-    await expect(line).toHaveCount(0);
+  await fitsViewport(page);
+  const line = section.locator("[data-testid^='discrepancy-row-']").first();
+  if(await line.count()) {
+    const href = await line.locator("a").getAttribute("href");
+    const seq = new URL(href!, page.url()).searchParams.get("orderItemSeqId");
+    expect(seq).toBeTruthy();
+    await line.click();
+    await expect(page).toHaveURL(url => url.searchParams.get("orderItemSeqId") === seq);
+    await expect(page.getByTestId(`order-item-row-${seq}`)).toBeVisible();
+    await page.getByRole("button", { name: "Show all order items" }).click();
+    await expect(page).toHaveURL(url => !url.searchParams.has("orderItemSeqId"));
   } else {
     await expect(summary).toContainText(/No matching discrepancies|No finalized shipment lines/);
   }
-  const type = section.locator("ion-select");
-  await type.click();
-  await page.getByRole("radio", { name: "Over", exact: true }).click();
-  await expect(type).toHaveJSProperty("value", "over");
-  if(await routes.count() === 0) {
-    await expect(summary).toContainText(/No matching discrepancies|No finalized shipment lines/);
-  }
-  await fitsViewport(page);
 });
 
 test("variance selection exports only checked records and Done restores the detail action", async ({ page, isMobile }) => {
