@@ -77,6 +77,11 @@ test("variance selection exports only checked records and Done restores the deta
   const header = list.locator("ion-list-header");
   const first = list.locator(".list-item").first();
   await expect(first).toBeVisible();
+  const nativeLabel = page.getByTestId("variance-user-login").locator("ion-label");
+  const fontSize = (el: Element) => getComputedStyle(el).fontSize;
+  await expect(first.locator("ion-label").first()).toHaveCSS("font-size", await nativeLabel.evaluate(fontSize));
+  await expect(first.locator("ion-label p").first()).toHaveCSS("font-size", await nativeLabel.locator("p").evaluate(fontSize));
+  await fitsViewport(page);
   const reference = (await first.locator("ion-label p").first().innerText()).trim();
   await header.getByRole("button", { name: "Select", exact: true }).click();
   await first.click();
@@ -98,6 +103,6 @@ test("variance selection exports only checked records and Done restores the deta
   await all.click();
   await expect(page.locator("ion-footer.bulk-actions-footer")).toContainText("0 selected");
   await header.getByRole("button", { name: "Done", exact: true }).click();
-  await first.click();
+  await list.locator(".variance-row").first().getByRole("button").press("Enter");
   await expect(page.getByRole("dialog", { name: "Variance details" })).toBeVisible();
 });

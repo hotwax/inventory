@@ -92,24 +92,26 @@
             :aria-label="translate('Select variance {id} for {product}', { id: row.physicalInventoryId, product: row.sku || row.inventoryItemId })"
             @ion-change="setSelected(rowId(row), $event.detail.checked)"
           />
-          <button
-            type="button"
-            class="list-item"
+          <ion-item
+            :button="!selectMode"
+            :detail="false"
+            lines="none"
             :aria-haspopup="selectMode ? undefined : 'dialog'"
-            :tabindex="selectMode ? -1 : 0"
             @click="selectMode ? toggleSelected(rowId(row)) : openDetails(row)"
           >
-            <ion-label>
-              {{ row.sku || row.productId || row.inventoryItemId }}
-              <p>{{ row.physicalInventoryId }}</p>
-            </ion-label>
-            <ion-label>{{ seed.facilityName(row.facilityId) || '—' }}<p>{{ translate("Facility") }}</p></ion-label>
-            <ion-label>{{ varianceReason(row) }}<p>{{ translate("Reason") }}</p></ion-label>
-            <ion-label>{{ signedUnits(row.quantityOnHandVar) }}<p>{{ translate("Quantity change") }}</p></ion-label>
-            <ion-label class="metadata">
-              {{ commonUtil.formatDateTimeValue(row.createdStamp) || '—' }}<p>{{ recordedBy(row) }}</p>
-            </ion-label>
-          </button>
+            <div class="list-item">
+              <ion-label>
+                {{ row.sku || row.productId || row.inventoryItemId }}
+                <p>{{ row.physicalInventoryId }}</p>
+              </ion-label>
+              <ion-label>{{ seed.facilityName(row.facilityId) || '—' }}<p>{{ translate("Facility") }}</p></ion-label>
+              <ion-label>{{ varianceReason(row) }}<p>{{ translate("Reason") }}</p></ion-label>
+              <ion-label>{{ signedUnits(row.quantityOnHandVar) }}<p>{{ translate("Quantity change") }}</p></ion-label>
+              <ion-label class="metadata">
+                {{ commonUtil.formatDateTimeValue(row.createdStamp) || '—' }}<p>{{ recordedBy(row) }}</p>
+              </ion-label>
+            </div>
+          </ion-item>
         </div>
       </ion-list>
       <div v-if="failure" class="ion-padding ion-text-center" role="alert" data-testid="variance-error">
@@ -240,14 +242,11 @@ async function loadMore(event: InfiniteScrollCustomEvent) {
 <style scoped>
 .variance-row { display: flex; align-items: center; }
 .variance-row > ion-checkbox { margin-inline-start: var(--spacer-sm); }
-.variance-row > button { min-width: 0; }
+.variance-row > ion-item { flex: 1; min-width: 0; --padding-start: 0; --inner-padding-end: 0; }
 .variance-results .list-item {
   width: 100%;
-  background: transparent;
-  text-align: start;
   grid-template-columns: repeat(2, minmax(0, 1fr));
 }
-.variance-results .list-item:focus-visible { outline: 2px solid var(--ion-color-primary); outline-offset: -2px; }
 .variance-results .list-item > ion-label {
   display: block;
   overflow-wrap: anywhere;

@@ -1,4 +1,5 @@
 import { describe, expect, it, vi } from "vitest";
+import { useInventory } from "@/composables/useInventory";
 import { useInventoryCountRun } from "@/composables/useInventoryCountRun";
 import { useTransferItemBatch } from "@/composables/useTransferItemBatch";
 import { refreshAfterMutation } from "@/db/appDbSync";
@@ -42,4 +43,22 @@ it("prevents duplicate transfer submissions and preserves partial batch results"
   await batch.submit(items, send);
   expect(send.mock.calls.map(([rows]) => rows.length)).toEqual([200, 1]);
   expect(batch.state).toEqual({ succeeded: 200, failed: 1, running: false, finished: true });
+});
+
+it("uses each organization's accounting currency for WAC and keeps amounts when the lookup fails", async () => {
+  const costs = [
+    { organizationPartyId: "US", averageCost: 7.94 },
+    { organizationPartyId: "US", averageCost: 8 },
+    { organizationPartyId: "US", averageCost: 5, currencyUomId: "CAD" },
+    { organizationPartyId: "JP", averageCost: 950 },
+    { organizationPartyId: "UNKNOWN", averageCost: 2 },
+  ];
+  mockApi.mockReset().mockResolvedValueOnce({ data: { list: costs } })
+    .mockResolvedValueOnce({ data: { baseCurrencyUomId: "USD" } })
+    .mockResolvedValueOnce({ data: { baseCurrencyUomId: "JPY" } })
+    .mockRejectedValueOnce(new Error("unavailable"));
+  const rows = await useInventory().fetchAverageCostHistory("P", "F");
+  expect(rows?.map(row => row.currencyUomId)).toEqual(["USD", "USD", "CAD", "JPY", undefined]);
+  expect(rows?.map(row => row.averageCost)).toEqual(costs.map(row => row.averageCost));
+  expect(mockApi.mock.calls.slice(1).map(([request]) => request.url)).toEqual(["admin/organizations/US", "admin/organizations/JP", "admin/organizations/UNKNOWN"]);
 });

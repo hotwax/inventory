@@ -61,7 +61,21 @@ export function useInventory() {
       })
       const rows = response?.data?.list ?? response?.data
 
-      return Array.isArray(rows) ? rows : null
+      if(!Array.isArray(rows)) {return null}
+      const costs: AverageCostRecord[] = rows
+      const organizations = new Set(costs.filter(row => !row.currencyUomId && row.organizationPartyId).map(row => row.organizationPartyId))
+      const currencies = new Map<string, string>()
+      await Promise.all([...organizations].map(async partyId => {
+        try {
+          const organization = await api({ url: `admin/organizations/${encodeURIComponent(partyId)}`, method: "GET" })
+          const code = organization?.data?.baseCurrencyUomId
+          if(code) {currencies.set(partyId, code)}
+        } catch (err) {
+          logger.warn("Accounting currency could not be loaded", err)
+        }
+      }))
+
+      return costs.map(row => ({ ...row, currencyUomId: row.currencyUomId || currencies.get(row.organizationPartyId) }))
     } catch (err) {
       logger.warn("Weighted average cost history could not be loaded", err)
 
