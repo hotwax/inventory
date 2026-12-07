@@ -4,12 +4,14 @@ The HotWax Commerce Inventory app brings inventory lookup and reports, cycle cou
 
 ## Run locally
 
-From the [AccxUI workspace](https://github.com/hotwax/accxui), clone Inventory alongside the other apps and configure your development OMS.
+For [Inventory PR #1](https://github.com/hotwax/inventory/pull/1), start in a fresh [AccxUI workspace](https://github.com/hotwax/accxui). Use the shared components and lockfile from [AccxUI PR #310](https://github.com/hotwax/accxui/pull/310) and install with pnpm 10.
 
 ```sh
-git clone https://github.com/hotwax/inventory.git apps/inventory
+git clone --branch feat/unified-inventory https://github.com/hotwax/inventory.git apps/inventory
+git fetch origin pull/310/head
+git switch --detach FETCH_HEAD
 cp apps/inventory/.env.example apps/inventory/.env
-pnpm install
+pnpm install --frozen-lockfile
 pnpm --filter inventory dev
 ```
 
