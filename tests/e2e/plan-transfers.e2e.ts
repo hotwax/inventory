@@ -186,8 +186,10 @@ test("opportunity links survive refresh and Back restores the filtered list and 
   const style = await row.locator("h2").innerText(), store = await row.locator("p").first().innerText();
   const href = await row.locator("a").getAttribute("href");
   expect(href).toContain("/transfers/plan/opportunities/");
+  const title = page.locator("ion-card-title").filter({ hasText: style }).first();
   const checkList = async () => {
     await expect(page).toHaveURL(/\/transfers\/plan$/);
+    await expect(title).toBeHidden();
     await expect(row).toBeVisible();
     await expect(search).toHaveValue("Black");
     await expect(row.locator("h2")).toHaveText(style, { timeout: 120_000 });
@@ -202,8 +204,8 @@ test("opportunity links survive refresh and Back restores the filtered list and 
   await checkList();
   await row.click();
   await expect(page).toHaveURL(url => url.pathname === href);
+  await expect(row).toBeHidden();
   await page.reload();
-  const title = page.locator("ion-card-title").filter({ hasText: style }).first();
   await expect(title).toBeVisible({ timeout: 120_000 });
   await expect(page.locator("ion-card-subtitle").first()).toHaveText(store);
   await page.locator("ion-back-button").last().click();
