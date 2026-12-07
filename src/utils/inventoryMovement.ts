@@ -35,6 +35,7 @@ export type MovementTypeKey =
   "MANUAL_VARIANCE" |
   "ROLLOVER" |
   "RECEIPT" |
+  "WAC" |
   "UNIT_COST" |
   "ADJUSTMENT";
 
@@ -90,6 +91,7 @@ const TYPE_PRESENTATION: Record<MovementTypeKey, TypePresentation> = {
   MANUAL_VARIANCE: { label: "Manual variance", icon: pencilOutline, color: "warning", linkLabel: "" },
   ROLLOVER:    { label: "Rollover", icon: repeatOutline, color: "medium", linkLabel: "" },
   RECEIPT:     { label: "Receipt", icon: downloadOutline, color: "success", linkLabel: "" },
+  WAC:         { label: "Weighted average cost", icon: cashOutline, color: "medium", linkLabel: "" },
   UNIT_COST:   { label: "Unit cost", icon: cashOutline, color: "medium", linkLabel: "" },
   ADJUSTMENT:  { label: "Adjustment", icon: createOutline, color: "medium", linkLabel: "" }
 };
@@ -209,6 +211,7 @@ export const MOVEMENT_TYPE_ORDER: MovementTypeKey[] = [
   "ROLLOVER",
   "RECEIPT",
   "UNIT_COST",
+  "WAC",
   "ADJUSTMENT"
 ];
 
@@ -288,4 +291,52 @@ export function previousRecordedCosts<T extends { inventoryItemId?: string; effe
   }
 
   return previous;
+}
+
+export interface AverageCostRecord {
+  productId: string;
+  facilityId: string;
+  organizationPartyId: string;
+  fromDate: number;
+  averageCost: number;
+  receiptId?: string;
+  orderId?: string;
+  orderItemSeqId?: string;
+  currencyUomId?: string;
+}
+
+export interface HistoryMovement extends ClassifiedMovement {
+  historyDate: number | string;
+  balance: MovementBalance | null;
+  previousCost?: number;
+  cost?: { before?: number; beforeCurrency?: string; after: number; currency?: string };
+}
+
+export function weightedCostHistory(rows: AverageCostRecord[], orders: Record<string, OrderSummary>) {
+  const prior = new Map<string, AverageCostRecord>();
+
+  return [...rows].sort((a, b) => a.fromDate - b.fromDate).map(raw => {
+    const ledger = JSON.stringify([raw.productId, raw.facilityId, raw.organizationPartyId]);
+    const before = prior.get(ledger);
+    prior.set(ledger, raw);
+    const order = raw.orderId ? orders[raw.orderId] : undefined;
+
+    return {
+      typeKey: "WAC" as const, ...TYPE_PRESENTATION.WAC, raw, order, historyDate: raw.fromDate,
+      referenceLabel: order?.orderName || raw.orderId || raw.organizationPartyId,
+      searchText: [order?.orderName, raw.orderId, raw.receiptId, raw.organizationPartyId].filter(Boolean).join(" ").toLowerCase(),
+      cost: { before: before?.averageCost, beforeCurrency: before?.currencyUomId, after: raw.averageCost, currency: raw.currencyUomId }, balance: null, link: null
+    };
+  });
+}
+
+// Unit prices and valuation records can carry more precision than a payable total.
+export function formatUnitAmount(value: string | number, currency?: string, locale?: string) {
+  const n = Number(value);
+  if(!Number.isFinite(n)) {return String(value);}
+  const code = currency?.trim().toUpperCase();
+
+  return new Intl.NumberFormat(locale, code && /^[A-Z]{3}$/.test(code)
+    ? { style: "currency", currency: code, maximumFractionDigits: 6 }
+    : { minimumFractionDigits: 2, maximumFractionDigits: 6 }).format(n);
 }

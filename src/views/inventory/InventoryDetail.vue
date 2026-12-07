@@ -706,6 +706,9 @@
 
           <!-- Real loading state: skeleton rows mirroring the collapsed accordion while the history
                fetch (+ order-name enrichment) is in flight, so a slow load never reads as "empty". -->
+          <p v-if="!isHistoryLoading && costRecords === null" role="status">
+            {{ translate("Weighted average cost history could not be loaded.") }}
+          </p>
           <div v-if="isHistoryLoading" class="history-skeleton" aria-hidden="true">
             <div v-for="n in 6" :key="n" class="skeleton-row">
               <ion-skeleton-text :animated="true" class="sk-icon" />
@@ -723,9 +726,9 @@
           <template v-else-if="filteredMovements.length">
             <ion-accordion-group multiple @ion-change="onHistoryAccordionChange">
               <ion-accordion
-                v-for="(m, index) in pagedMovements"
-                :key="`${m.raw.inventoryItemDetailSeqId}-${index}`"
-                :value="`${m.raw.inventoryItemDetailSeqId}-${index}`"
+                v-for="m in pagedMovements"
+                :key="movementRowKey(m)"
+                :value="movementRowKey(m)"
               >
                 <ion-item slot="header" lines="full">
                   <ion-icon slot="start" :icon="m.icon" :color="m.color" />
@@ -738,7 +741,10 @@
                       {{ formatDateTime(m.historyDate) }}
                     </p>
                   </ion-label>
-                  <div slot="end" class="header-deltas">
+                  <ion-label v-if="m.typeKey === 'WAC' && m.cost" slot="end" class="ion-text-end">
+                    {{ money(m.cost.after, m.cost.currency) }}
+                  </ion-label>
+                  <div v-else slot="end" class="header-deltas">
                     <span class="delta-pill">
                       <ion-note>{{ translate("ATP") }}</ion-note>
                       <span class="delta-value">
@@ -785,10 +791,8 @@
                         <dt><ion-note>{{ translate("Ordered") }}</ion-note></dt><dd>{{ formatDateTime(impactFor(m)?.data?.orderDate) }}</dd>
                       </template>
                       <template v-if="impactFor(m)?.data?.unitPrice != null">
-                        <dt><ion-note>{{ translate("Sold at") }}</ion-note></dt><dd>{{ money(impactFor(m)?.data?.unitPrice) }}</dd>
-                      </template>
-                      <template v-if="impactFor(m)?.data?.averageCost != null">
-                        <dt><ion-note><ion-icon :icon="cashOutline" aria-hidden="true" /> {{ translate("Latest weighted average cost") }}</ion-note></dt><dd>{{ money(impactFor(m)?.data?.averageCost) }}</dd>
+                        <dt><ion-note>{{ translate(m.typeKey === "PURCHASE" ? "Purchased at" : "Sold at") }}</ion-note></dt>
+                        <dd>{{ money(impactFor(m)?.data?.unitPrice, impactFor(m)?.data?.currencyUom) }}</dd>
                       </template>
                       <template v-if="impactFor(m)?.data?.issuedQuantity != null">
                         <dt><ion-note>{{ translate("Shipped qty") }}</ion-note></dt><dd>{{ impactFor(m)?.data?.issuedQuantity }}</dd>
@@ -827,6 +831,15 @@
                   </div>
 
                   <dl class="source-grid">
+                    <template v-if="m.cost">
+                      <dt><ion-note>{{ translate("Previous WAC") }}</ion-note></dt>
+                      <dd>{{ m.cost.before == null ? translate("Not available in this history") : money(m.cost.before, m.cost.beforeCurrency) }}</dd>
+                      <dt><ion-note>{{ translate("Recorded WAC") }}</ion-note></dt>
+                      <dd>{{ money(m.cost.after, m.cost.currency) }}</dd>
+                    </template>
+                    <template v-if="m.raw.receiptId">
+                      <dt><ion-note>{{ translate("Receipt") }}</ion-note></dt><dd>{{ m.raw.receiptId }}</dd>
+                    </template>
                     <template v-if="m.raw.orderId">
                       <dt><ion-note>{{ translate("Order") }}</ion-note></dt>
                       <dd>
@@ -856,11 +869,13 @@
                     </template>
                     <template v-if="m.raw.unitCost != null && m.raw.unitCost !== ''">
                       <dt><ion-note>{{ translate("Previous recorded unit cost") }}</ion-note></dt>
-                      <dd>{{ m.previousCost == null ? translate("Not available in this history") : money(m.previousCost) }}</dd>
-                      <dt><ion-note>{{ translate("Recorded unit cost") }}</ion-note></dt><dd>{{ money(m.raw.unitCost) }}</dd>
+                      <dd>{{ m.previousCost == null ? translate("Not available in this history") : money(m.previousCost, m.raw.currencyUomId) }}</dd>
+                      <dt><ion-note>{{ translate("Recorded unit cost") }}</ion-note></dt><dd>{{ money(m.raw.unitCost, m.raw.currencyUomId) }}</dd>
                     </template>
-                    <dt><ion-note>{{ translate("Inventory item") }}</ion-note></dt>
-                    <dd>
+                    <dt v-if="m.raw.inventoryItemId">
+                      <ion-note>{{ translate("Inventory item") }}</ion-note>
+                    </dt>
+                    <dd v-if="m.raw.inventoryItemId">
                       {{ m.raw.inventoryItemId }}<ion-note><br>{{ translate("detail") }} {{ m.raw.inventoryItemDetailSeqId }}</ion-note><ion-note v-if="m.raw.locationSeqId">
                         <br>{{ translate("Location") }} {{ m.raw.locationSeqId }}
                       </ion-note>
@@ -951,7 +966,7 @@ import {
   onIonViewDidEnter,
   onIonViewDidLeave
 } from "@ionic/vue";
-import { addCircleOutline, alertCircleOutline, cashOutline, checkmarkCircleOutline, chevronBackOutline, chevronForwardOutline, closeCircleOutline, layersOutline, openOutline, timeOutline } from "ionicons/icons";
+import { addCircleOutline, alertCircleOutline, checkmarkCircleOutline, chevronBackOutline, chevronForwardOutline, closeCircleOutline, layersOutline, openOutline, timeOutline } from "ionicons/icons";
 import { DateTime } from "luxon";
 import { computed, ref, watch } from "vue";
 import ChannelSwitcherModal from "@/components/ChannelSwitcherModal.vue";
@@ -970,7 +985,7 @@ import router from "@/router";
 import { useChannelStore } from "@/store/channel";
 import { useProductCatalogStore } from "@/store/productCatalog";
 import { useProductStore } from "@/store/productStore";
-import { MOVEMENT_TYPE_ORDER, classifyMovement, movementBalance, movementTypeColor, movementTypeIcon, movementTypeLabel, previousRecordedCosts } from "@/utils/inventoryMovement";
+import { type AverageCostRecord, type HistoryMovement, MOVEMENT_TYPE_ORDER, classifyMovement, formatUnitAmount, movementBalance, movementTypeColor, movementTypeIcon, movementTypeLabel, previousRecordedCosts, weightedCostHistory } from "@/utils/inventoryMovement";
 import { type InventoryScope, inventoryScopeErrorMessage, inventoryScopeQuery, parseInventoryScope } from "@/utils/inventoryScope";
 
 // API timestamps arrive as either epoch millis or an ISO string; normalise to a
@@ -988,11 +1003,11 @@ function formatDateTime(value: any): string {
   return dt ? dt.toLocaleString({ ...DateTime.DATETIME_MED, hourCycle: "h12" }) : (value ? String(value) : "-");
 }
 
-// Money to 2dp when numeric; otherwise passed through (never blank).
-function money(value: any): string {
-  const n = Number(value);
+function money(value: string | number | undefined, currency?: string) {
+  if(value == null) {return "";}
+  const amount = formatUnitAmount(value, currency);
 
-  return Number.isFinite(n) ? n.toFixed(2) : String(value ?? "");
+  return currency ? amount : translate("{amount} (currency unavailable)", { amount });
 }
 
 // The "business impact + who did it" resolved lazily per expanded row. All fields optional and
@@ -1003,7 +1018,7 @@ interface MovementImpact {
   supplierName?: string;
   orderDate?: string | number;
   unitPrice?: string | number; // price a sales line was sold at
-  averageCost?: string | number; // latest facility weighted-average cost
+  currencyUom?: string;
   issuedQuantity?: string | number; // transfer: units shipped out
   receivedQuantity?: string | number; // transfer: units received in
   shippedBy?: string;
@@ -1141,14 +1156,23 @@ const dateRangeOptions = [
 // Classify each raw log into a movement (source record + presentation), using the resolved order
 // summaries and reason descriptions as context, and attach the stock balance each movement left
 // behind (the backend's own lastQuantityOnHand/lastAvailableToPromise plus the row's diff).
+const costRecords = ref<AverageCostRecord[] | null>([]);
 const priorCosts = computed(() => previousRecordedCosts(inventoryLogs.value || []));
-const movements = computed(() =>
-  (inventoryLogs.value || []).map((row: any) => ({
+const movements = computed<HistoryMovement[]>(() => {
+  const costs = weightedCostHistory(costRecords.value || [], orderSummaries.value);
+  const byReceipt = new Map<string, (typeof costs)[number]["cost"] | undefined>();
+  for(const event of costs) {
+    const id = event.raw.receiptId;
+    if(id) {byReceipt.set(id, byReceipt.has(id) ? undefined : event.cost);}
+  }
+  const stock = (inventoryLogs.value || []).map((row: any) => ({
     ...classifyMovement(row, { orderSummaries: orderSummaries.value, reasonDesc: seed.enumDescription(row.reasonEnumId), returnSummaries: returnSummaries.value }),
-    previousCost: priorCosts.value.get(row),
-    historyDate: row.createdStamp ?? row.effectiveDate,
-    balance: movementBalance(row)
-  })));
+    previousCost: priorCosts.value.get(row), cost: byReceipt.get(row.receiptId),
+    historyDate: row.createdStamp ?? row.effectiveDate, balance: movementBalance(row)
+  }));
+
+  return [...stock, ...costs].sort((a, b) => (toDateTime(b.historyDate)?.toMillis() || 0) - (toDateTime(a.historyDate)?.toMillis() || 0));
+});
 
 // Type-filter chips: "All" plus only the movement types actually present, in a stable order. Each
 // type chip carries the same icon + colour as its rows so the filter maps visually to the movements
@@ -1624,6 +1648,7 @@ watch(selectedChannelId, async (channelId) => {
 async function loadScopeData() {
   historyLoadRequestId += 1;
   productFacilityRecord.value = null;
+  costRecords.value = [];
   clearInventoryLogs();
   resetReplenishmentMetrics();
   channelInventoryApi.clear();
@@ -1758,11 +1783,14 @@ async function loadInventoryHistory() {
   const facilityIdSnapshot = selectedFacilityId.value;
   isHistoryLoading.value = true;
   try {
-    await fetchInventoryLogs();
+    const [, costs] = await Promise.all([
+      fetchInventoryLogs(), inventoryApi.fetchAverageCostHistory(productIdSnapshot, facilityIdSnapshot)
+    ]);
     if(requestId !== historyLoadRequestId ||
       productIdSnapshot !== productId.value ||
       facilityIdSnapshot !== selectedFacilityId.value) {return;}
-    const orderIds = [...new Set((inventoryLogs.value || []).filter((l: any) => l.orderId).map((l: any) => l.orderId))];
+    costRecords.value = costs;
+    const orderIds = [...new Set([...(inventoryLogs.value || []), ...(costs || [])].map(row => row.orderId).filter(Boolean))];
     const returnIds = [...new Set((inventoryLogs.value || []).filter((l: any) => l.returnId).map((l: any) => l.returnId))];
     // Both resolve the reference shown in the collapsed row, so fetch them together rather than
     // letting the return rows repaint a beat later.
@@ -1788,9 +1816,9 @@ function isEnrichable(m: any): boolean {
   return !!m && ENRICHABLE_TYPES.has(m.typeKey);
 }
 
-// Stable per-row key = the InventoryItemDetail PK, so caching survives paging/filtering.
+// Keep ledger entries and cost versions distinct when a receipt has both.
 function movementRowKey(m: any): string {
-  return `${m.raw.inventoryItemId}::${m.raw.inventoryItemDetailSeqId}`;
+  return m.typeKey === "WAC" ? JSON.stringify(["WAC", m.raw.organizationPartyId, m.raw.fromDate]) : `${m.raw.inventoryItemId}::${m.raw.inventoryItemDetailSeqId}`;
 }
 
 function impactFor(m: any) {
@@ -1801,8 +1829,7 @@ function onHistoryAccordionChange(event: any) {
   const open = event?.detail?.value;
   const openValues: string[] = Array.isArray(open) ? open : (open ? [open] : []);
   openValues.forEach((value) => {
-    const idx = pagedMovements.value.findIndex((m: any, i: number) => `${m.raw.inventoryItemDetailSeqId}-${i}` === value);
-    const m = idx >= 0 ? pagedMovements.value[idx] : null;
+    const m = pagedMovements.value.find((entry: any) => movementRowKey(entry) === value);
     if(isEnrichable(m)) {loadMovementImpact(m);}
   });
 }
@@ -1848,24 +1875,18 @@ async function resolveMovementImpact(m: any): Promise<MovementImpact | null> {
       if(oi.orderDate) {impact.orderDate = oi.orderDate;}
       if(oi.customerName) {impact.customerName = oi.customerName;}
       if(oi.supplierName) {impact.supplierName = oi.supplierName;}
-      if(m.typeKey === "SALES_ORDER") {
-        if(oi.unitPrice != null) {impact.unitPrice = oi.unitPrice;}
-        if(oi.shippedBy) {impact.shippedBy = oi.shippedBy;} // sales picker name arrives resolved
-      } else if(m.typeKey === "PURCHASE") {
-        if(oi.unitPrice != null) {impact.unitPrice = oi.unitPrice;}
-      } else if(m.typeKey === "TRANSFER") {
+      if(m.typeKey !== "TRANSFER" && oi.unitPrice != null) {
+        impact.unitPrice = oi.unitPrice;
+        impact.currencyUom = oi.currencyUom;
+      }
+      if(m.typeKey === "SALES_ORDER" && oi.shippedBy) {impact.shippedBy = oi.shippedBy;}
+      if(m.typeKey === "TRANSFER") {
         if(oi.issuedQuantity != null) {impact.issuedQuantity = oi.issuedQuantity;}
         if(oi.receivedQuantity != null) {impact.receivedQuantity = oi.receivedQuantity;}
       }
       if(oi.rejectionReasonEnumId) {
         impact.rejectionReasonDesc = seed.enumDescription(oi.rejectionReasonEnumId);
       }
-    }
-    // Weighted-average-cost impact: only a cost-bearing receipt (PO/TO received with a unit cost)
-    // moves ProductAverageCost, so only look it up then.
-    if((m.typeKey === "PURCHASE" || m.typeKey === "TRANSFER") && raw.unitCost) {
-      const ac = await inventoryApi.fetchAverageCost(raw.productId || productId.value, raw.facilityId || selectedFacilityId.value);
-      if(ac?.averageCost != null) {impact.averageCost = ac.averageCost;}
     }
 
     return isEmptyImpact(impact) ? { empty: true } : impact;

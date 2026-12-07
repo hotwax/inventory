@@ -22,6 +22,7 @@ export interface OrderImpact {
   orderStatusDesc?: string
   customerName?: string
   supplierName?: string
+  currencyUom?: string
   unitPrice?: number | string // price a sales/purchase line carried
   shippedBy?: string // display-ready for sales (picker); may be a userId otherwise
   receivedBy?: string
@@ -91,7 +92,7 @@ export function useSalesOrder() {
       if(!o) {return null}
       const item = findItem(o.items || [], orderItemSeqId)
       impact.orderStatusDesc = o.status ?? o.orderStatusDesc
-      if(item?.unitPrice != null) {impact.unitPrice = item.unitPrice}
+      if(item?.unitPrice != null) {impact.unitPrice = item.unitPrice; impact.currencyUom = o.currencyUom}
       if(item?.totalIssuedQuantity != null) {impact.issuedQuantity = item.totalIssuedQuantity}
       if(item?.totalReceivedQuantity != null) {impact.receivedQuantity = item.totalReceivedQuantity}
 
@@ -104,7 +105,7 @@ export function useSalesOrder() {
       const item = findItem(o.items || [], orderItemSeqId)
       impact.orderDate = o.orderDate ?? o.entryDate
       impact.orderStatusDesc = o.orderStatusDesc ?? o.status
-      if(item?.unitPrice != null) {impact.unitPrice = item.unitPrice}
+      if(item?.unitPrice != null) {impact.unitPrice = item.unitPrice; impact.currencyUom = o.currencyUom}
 
       return impact
     }
@@ -119,7 +120,7 @@ export function useSalesOrder() {
 
     impact.orderDate = d.orderDate ?? d.entryDate
     impact.customerName = personName(d.customerFirstName, d.customerLastName, d.customerGroupName, undefined) || d.billingAddress?.toName
-    if(item?.unitPrice != null) {impact.unitPrice = item.unitPrice}
+    if(item?.unitPrice != null) {impact.unitPrice = item.unitPrice; impact.currencyUom = d.currencyUom}
     if(sg) {
       impact.shippedBy = personName(sg.pickerFirstName, sg.pickerLastName, sg.pickerGroupName, sg.pickerId)
       impact.shipmentId = sg.shipmentId

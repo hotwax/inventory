@@ -1,11 +1,7 @@
 import { api, logger } from "@common"
 import { ref } from "vue"
 
-export interface AverageCost {
-  averageCost?: number | string
-  productAverageCostTypeId?: string
-  fromDate?: number | string
-}
+import type { AverageCostRecord } from "@/utils/inventoryMovement"
 
 export interface CycleCountAudit {
   workEffortId?: string
@@ -48,8 +44,7 @@ function formatUserName(row: any): string {
 }
 
 export function useInventory() {
-  // Caches for the audits and costs
-  const averageCostCache: Record<string, AverageCost | null> = {}
+  // Caches for count and variance audits
   const cycleCountCache: Record<string, CycleCountAudit | null> = {}
   const varianceCache: Record<string, VarianceAudit | null> = {}
   // Keyed by returnId: one fetch carries every item on the return, so sibling rows reuse it.
@@ -58,40 +53,20 @@ export function useInventory() {
   // User name resolution cache and state
   const names = ref<Record<string, string>>({})
 
-  async function fetchAverageCost(productId: string, facilityId: string): Promise<AverageCost | null> {
-    if(!productId || !facilityId) {return null}
-    const key = `${productId}::${facilityId}`
-    if(key in averageCostCache) {return averageCostCache[key]}
-
-    let result: AverageCost | null = null
+  async function fetchAverageCostHistory(productId: string, facilityId: string): Promise<AverageCostRecord[] | null> {
     try {
-      const resp = await api({
-        url: "/oms/products/averageCosts",
-        method: "GET",
-        params: {
-          productId,
-          facilityId,
-          productAverageCostTypeId: WEIGHTED_AVG_COST_TYPE,
-          orderByField: "-fromDate",
-          pageSize: 1
-        }
-      }) as any
+      const response = await api({
+        url: "/oms/products/averageCosts", method: "GET",
+        params: { productId, facilityId, productAverageCostTypeId: WEIGHTED_AVG_COST_TYPE, orderByField: "-fromDate,organizationPartyId", pageSize: 250 }
+      })
+      const rows = response?.data?.list ?? response?.data
 
-      const row = Array.isArray(resp?.data) ? resp.data[0] : (resp?.data?.list?.[0] ?? null)
-      if(row && (row.averageCost !== undefined && row.averageCost !== null)) {
-        result = {
-          averageCost: row.averageCost,
-          productAverageCostTypeId: row.productAverageCostTypeId,
-          fromDate: row.fromDate
-        }
-      }
+      return Array.isArray(rows) ? rows : null
     } catch (err) {
-      logger.error("Average cost lookup failed", err)
+      logger.warn("Weighted average cost history could not be loaded", err)
+
+      return null
     }
-
-    averageCostCache[key] = result
-
-    return result
   }
 
   async function fetchCycleCountAudit(physicalInventoryId: string): Promise<CycleCountAudit | null> {
@@ -287,7 +262,7 @@ export function useInventory() {
 
   return {
     names,
-    fetchAverageCost,
+    fetchAverageCostHistory,
     fetchCycleCountAudit,
     fetchReturnAudit,
     fetchReturnSummaries,
