@@ -136,6 +136,8 @@
   "ATP": "ATP",
   "ATP (high to low)": "ATP (high to low)",
   "ATP (low to high)": "ATP (low to high)",
+  "ATP on {date}: {value}": "ATP on {date}: {value}",
+  "Reorder point and maximum stock: {value}": "Reorder point and maximum stock: {value}",
   "ATP history": "ATP history",
   "ATP history from {start} to {end}. Latest ATP: {value}.": "ATP history from {start} to {end}. Latest ATP: {value}.",
   "Auto login": "Auto login",
