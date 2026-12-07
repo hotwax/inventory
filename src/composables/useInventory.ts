@@ -67,7 +67,7 @@ export function useInventory() {
       const currencies = new Map<string, string>()
       await Promise.all([...organizations].map(async partyId => {
         try {
-          const organization = await api({ url: `admin/organizations/${encodeURIComponent(partyId)}`, method: "GET" })
+          const organization = await api({ url: `oms/organizations/${encodeURIComponent(partyId)}`, method: "GET" })
           const code = organization?.data?.accountingPreference?.baseCurrencyUomId
           if(code) {currencies.set(partyId, code)}
         } catch (err) {

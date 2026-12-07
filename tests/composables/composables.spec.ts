@@ -60,5 +60,5 @@ it("uses each organization's accounting currency for WAC and keeps amounts when 
   const rows = await useInventory().fetchAverageCostHistory("P", "F");
   expect(rows?.map(row => row.currencyUomId)).toEqual(["USD", "USD", "CAD", "JPY", undefined]);
   expect(rows?.map(row => row.averageCost)).toEqual(costs.map(row => row.averageCost));
-  expect(mockApi.mock.calls.slice(1).map(([request]) => request.url)).toEqual(["admin/organizations/US", "admin/organizations/JP", "admin/organizations/UNKNOWN"]);
+  expect(mockApi.mock.calls.slice(1).map(([request]) => request.url)).toEqual(["oms/organizations/US", "oms/organizations/JP", "oms/organizations/UNKNOWN"]);
 });
