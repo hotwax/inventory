@@ -215,6 +215,17 @@ export function transferQueues(items: StageItem[], reconciled: Reconciled, zone:
   };
 }
 
+export function finalizedReceiptTotals(lines: ReceivingLine[]) {
+  let shipped = 0, received = 0, hasDiscrepancies = false;
+  for(const line of lines) {
+    shipped += line.shipped;
+    received += line.accepted + line.rejected + line.wrong;
+    if(line.short || line.over || line.rejected || line.wrong) {hasDiscrepancies = true;}
+  }
+
+  return { shipped, received, hasDiscrepancies };
+}
+
 export function receivingSummary(reconciled: Reconciled, period: ReportingPeriod) {
   const inPeriod = reconciled.lines.filter(l => l.shippedAt && l.shippedAt >= period.from && l.shippedAt <= period.thru);
 

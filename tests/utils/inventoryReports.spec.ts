@@ -1,6 +1,6 @@
 import { describe, expect, it } from "vitest";
 import { inventorySummary } from "@/utils/inventoryReports";
-import { type Receipt, type ShipmentLine, receivingSummary, reconcileTransfers, transferQueues } from "@/utils/transferAnalytics";
+import { type Receipt, type ShipmentLine, finalizedReceiptTotals, receivingSummary, reconcileTransfers, transferQueues } from "@/utils/transferAnalytics";
 
 const now = Date.UTC(2026, 4, 6),
   period = { from: now - 14 * 86400000, thru: now, zone: "America/Chicago" };
@@ -35,10 +35,11 @@ describe("shipment reconciliation", () => {
     const open = reconcileTransfers([line], [first], dates);
     expect(open.lines[0]).toMatchObject({ short: 0, outstanding: 4 });
     expect(transferQueues([], open, period.zone, now).aging).toEqual([["B", [0, 0, 4, 0]]]);
-    expect(receivingSummary(open, period).finalized).toEqual([]);
+    expect(finalizedReceiptTotals(receivingSummary(open, period).finalized)).toEqual({ shipped: 0, received: 0, hasDiscrepancies: false });
     const rejected = reconcileTransfers([line], [receipt("partial", 4, { quantityRejected: 2 })], dates);
     expect(receivingSummary(rejected, period).openExceptions[0]).toMatchObject({ short: 0, rejected: 2, outstanding: 4 });
     const done = reconcileTransfers([{ ...line, itemStatus: "ITEM_COMPLETED" }], [first, second, first], dates);
+    expect(finalizedReceiptTotals(receivingSummary(done, period).finalized)).toEqual({ shipped: 10, received: 10, hasDiscrepancies: false });
     expect(receivingSummary(done, period).finalized).toMatchObject([{ short: 0, over: 0, rejected: 0, wrong: 0 }]);
   });
   it("does not turn carrier delivery or a receipt with a stale line reference into a shortage", () => {
@@ -54,7 +55,15 @@ describe("shipment reconciliation", () => {
       [receipt("1", 4, { quantityRejected: 2 }), receipt("2", 3, { productId: "B" })],
       dates
     );
-    expect(receivingSummary(r, period).finalized).toMatchObject([{ short: 1, rejected: 2, wrong: 3 }]);
+    const { finalized } = receivingSummary(r, period);
+    expect(finalized).toMatchObject([{ short: 1, rejected: 2, wrong: 3 }]);
+    expect(finalizedReceiptTotals(finalized)).toEqual({ shipped: 10, received: 9, hasDiscrepancies: true });
+  });
+  it("keeps discrepancies visible when a shortage and overage cancel across finalized lines", () => {
+    const first = { ...line, itemStatus: "ITEM_COMPLETED" };
+    const second = { ...first, shipmentItemSeqId: "2" };
+    const r = reconcileTransfers([first, second], [receipt("1", 8), receipt("2", 12, { shipmentItemSeqId: "2" })], dates);
+    expect(finalizedReceiptTotals(receivingSummary(r, period).finalized)).toEqual({ shipped: 20, received: 20, hasDiscrepancies: true });
   });
   it("links the legacy receiving leg to the outbound allocation and does not collapse split shipments", () => {
     const legacy = { ...line, shipmentId: "R", externalId: "INTRS", shipmentTypeId: "IN_TRANSFER", shipmentStatus: "PURCH_SHIP_RECEIVED" };

@@ -160,12 +160,33 @@
             {{ excluded.length }} {{ t("finalized lines excluded because receipt attribution is uncertain.") }}
           </ion-card-content>
           <ion-card-content v-if="result" role="status" data-testid="receiving-summary">
-            <p v-if="!finalized.length">
-              {{ t("No finalized shipment lines for these filters.") }}
-            </p>
-            <p v-else-if="!affected.length">
-              {{ t("No matching discrepancies. Finalized lines checked: {count}.", { count: finalized.length }) }}
-            </p>
+            <div v-if="!affected.length" class="ion-padding ion-margin-vertical ion-text-center">
+              <template v-if="!finalized.length">
+                <ion-card-title>{{ t("No finalized lines to compare") }}</ion-card-title>
+                <p>{{ t("Try another dispatch period or facility.") }}</p>
+              </template>
+              <template v-else-if="totals.hasDiscrepancies">
+                <ion-card-title>{{ t("No discrepancies of this type") }}</ion-card-title>
+                <ion-button fill="clear" @click="issueType = ''">
+                  {{ t("Show all discrepancy types") }}
+                </ion-button>
+              </template>
+              <template v-else>
+                <ion-icon :icon="checkmarkCircleOutline" color="success" size="large" aria-hidden="true" />
+                <ion-card-title>{{ t("Every checked line matches") }}</ion-card-title>
+                <p>{{ finalized.length === 1 ? t("1 finalized shipment line dispatched in this period.") : t("{count} finalized shipment lines dispatched in this period.", { count: finalized.length.toLocaleString() }) }}</p>
+                <ion-row class="ion-justify-content-center ion-margin-top">
+                  <ion-col size="auto" class="ion-padding-horizontal">
+                    <ion-card-title>{{ totals.shipped.toLocaleString() }}</ion-card-title>
+                    <p>{{ t("Units shipped") }}</p>
+                  </ion-col>
+                  <ion-col size="auto" class="ion-padding-horizontal">
+                    <ion-card-title>{{ totals.received.toLocaleString() }}</ion-card-title>
+                    <p>{{ t("Units received") }}</p>
+                  </ion-col>
+                </ion-row>
+              </template>
+            </div>
             <p v-else>
               {{ t("Shipment lines with a matching discrepancy: {affected} of {total} finalized.", { affected: affected.length, total: finalized.length }) }}
             </p>
@@ -238,7 +259,7 @@ import {
   IonToolbar,
   onIonViewDidEnter
 } from "@ionic/vue";
-import { refreshOutline } from "ionicons/icons";
+import { checkmarkCircleOutline, refreshOutline } from "ionicons/icons";
 import { computed, nextTick, ref, watch } from "vue";
 import { useRoute, useRouter } from "vue-router";
 import ReceivingDiscrepancyList from "@/components/analytics/ReceivingDiscrepancyList.vue";
@@ -249,7 +270,7 @@ import { useInventoryFacilities } from "@/composables/useInventoryFacilities";
 import { useTransferDashboard } from "@/composables/useTransferDashboard";
 import { inventoryDb } from "@/db/inventoryDb";
 import { useOrderStore } from "@/store/order";
-import { type ShipmentLine, ageBuckets } from "@/utils/transferAnalytics";
+import { type ShipmentLine, ageBuckets, finalizedReceiptTotals } from "@/utils/transferAnalytics";
 import { STAGES } from "@/utils/transferDashboard";
 
 const { result, current, currentFailed, receivingFailed, loading, load, productStoreId, from, through, period, setWeeks } = useTransferDashboard();
@@ -301,6 +322,7 @@ const issueChoices = computed(() => [
 const matchesFacility = (from?: string, to?: string) => (!origin.value || origin.value === from) && (!dest.value || dest.value === to);
 const byFacility = (e: { line: ShipmentLine }) => matchesFacility(e.line.originFacilityId, e.line.destinationFacilityId);
 const finalized = computed(() => result.value?.finalized.filter(byFacility) ?? []);
+const totals = computed(() => finalizedReceiptTotals(finalized.value));
 const excluded = computed(() => result.value?.excluded.filter(byFacility) ?? []);
 const affected = computed(() => finalized.value.filter(e => issues(e).length).sort((a, b) => b.shippedAt! - a.shippedAt!));
 watch(dispatchWindow, value => { if(value !== "custom") {setWeeks(Number(value));} });

@@ -46,6 +46,14 @@ test("receiving discrepancies switch dispatch periods and link to the affected o
   await expect(dates).toHaveCount(0);
   await periods.getByRole("button", { name: "2 weeks", exact: true }).click();
   await expect(section.getByText(/^Dispatched /)).not.toHaveText(original);
+  await expect(summary).toBeVisible();
+  if(await summary.getByText("Every checked line matches").count()) {
+    const units = summary.locator("ion-col ion-card-title");
+    await expect(units).toHaveCount(2);
+    await expect(units.last()).toHaveText(await units.first().innerText());
+    await expect(summary.getByText("Units shipped")).toBeVisible();
+    await expect(summary.getByText("Units received")).toBeVisible();
+  }
   await periods.getByRole("button", { name: "Custom", exact: true }).click();
   const end = await dates.last().inputValue();
   await dates.first().fill(end);
@@ -56,12 +64,18 @@ test("receiving discrepancies switch dispatch periods and link to the affected o
   await expect(section.getByText(/^Dispatched /)).toHaveText(original);
   await expect(summary).toBeVisible();
   const types = section.getByRole("group", { name: "Discrepancy Type" });
+  const anyAffected = await section.locator("[data-testid^='discrepancy-row-']").count();
   for(const name of ["Short", "Over", "Rejected", "Wrong item", "All"]) {
     await types.getByRole("button", { name, exact: true }).click();
     await expect(types.getByRole("button", { pressed: true })).toHaveText(name);
     if(name !== "All") {
       const badges = section.locator("[data-testid^='discrepancy-row-'] ion-badge");
       for(const label of await badges.allTextContents()) {expect(label.trim()).toContain(name);}
+      if(anyAffected && !await badges.count()) {
+        await expect(summary).toContainText("No discrepancies of this type");
+        await summary.getByRole("button", { name: "Show all discrepancy types" }).click();
+        await expect(types.getByRole("button", { pressed: true })).toHaveText("All");
+      }
     }
   }
   await fitsViewport(page);
@@ -76,7 +90,7 @@ test("receiving discrepancies switch dispatch periods and link to the affected o
     await page.getByRole("button", { name: "Show all order items" }).click();
     await expect(page).toHaveURL(url => !url.searchParams.has("orderItemSeqId"));
   } else {
-    await expect(summary).toContainText(/No matching discrepancies|No finalized shipment lines/);
+    await expect(summary).toContainText(/Every checked line matches|No finalized lines to compare/);
   }
 });
 
