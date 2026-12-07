@@ -66,10 +66,7 @@
             :class="{ 'place-left': previewPoint.x > 50 }"
             data-testid="plan-transfers-point-brief-card"
           >
-            <ion-card-header>
-              <ion-card-title>{{ preview.style.name }}</ion-card-title>
-              <ion-card-subtitle>{{ facilityName(preview) }}</ion-card-subtitle>
-            </ion-card-header>
+            <PlanningStyleHeader :name="preview.style.name" :facility="facilityName(preview)" :photo="photoFor(preview.style)" />
             <ion-card-content>
               <p>{{ t("Style ID: {id}", { id: preview.style.productId }) }}</p>
               <p>{{ t("Units sold locally: {units} ({period})", { units: preview.pos.sold, period }) }}</p>
@@ -123,12 +120,13 @@
 import { translate as t } from "@common";
 import { IonButton, IonCard, IonCardContent, IonCardHeader, IonCardSubtitle, IonCardTitle, IonItem, IonLabel, IonSelect, IonSelectOption } from "@ionic/vue";
 import { computed, ref, useId } from "vue";
+import PlanningStyleHeader from "@/components/analytics/PlanningStyleHeader.vue";
 import type { Position, Style } from "@/utils/transferPlanning";
 
 interface Row { id: string; style: Style; pos: Position }
 interface Point { key: string; x: number; y: number; rows: Row[] }
 
-const props = defineProps<{ rows: Row[]; period: string }>();
+const props = defineProps<{ rows: Row[]; period: string; photoFor: (style: Style) => string | undefined }>();
 const selectedId = defineModel<string>({ required: true });
 const brokenMarker = useId(), otherMarker = useId(), briefId = useId();
 const plot = ref<SVGSVGElement>();

@@ -1,6 +1,7 @@
 import { api, commonUtil } from "@common";
 import { useSeedData } from "@common/db";
 import { DateTime } from "luxon";
+import { watch } from "vue";
 import { useDataDocument } from "@/composables/useDataDocument";
 import { useInventoryFacilities } from "@/composables/useInventoryFacilities";
 import { useReportData } from "@/composables/useReportData";
@@ -8,7 +9,7 @@ import { useProductCatalogStore } from "@/store/productCatalog";
 import { useProductStore } from "@/store/productStore";
 import { useUserStore } from "@/store/user";
 import { type ExpectedReturn, type ModelStock, type SupplyLine, type SupplyReceipt, confirmedLine, key, planningSupply } from "@/utils/planningSupply";
-import { type Balance, type Feature, type Move, type Movement, type Origin, type Variant, activeAt, localSale, planStyles } from "@/utils/transferPlanning";
+import { type Balance, type Feature, type Move, type Movement, type Origin, type Style, type Variant, activeAt, localSale, planStyles } from "@/utils/transferPlanning";
 
 const { batches, allRows } = useDataDocument();
 // Moqui exposes an inclusive lower bound. ProductFacility.reorderPoint has six decimal places.
@@ -184,4 +185,26 @@ export function useTransferPlanning() {
   const report = useReportData(() => user.current.userTimeZone, (signal) => readPlan(signal));
 
   return { ...report, prepareDraft };
+}
+
+// Resolve catalog metadata in batches for plotted and listed styles without blocking the report.
+export function usePlanningPhotos(styles: () => Style[]) {
+  const catalog = useProductCatalogStore();
+  const photoFor = (style: Style): string | undefined => {
+    for(const id of style.photoProductIds) {
+      const url = catalog.getProduct(id).mainImageUrl;
+      if(url) {return url;}
+    }
+  };
+  watch(styles, async (current, _, onCleanup) => {
+    let active = true;
+    onCleanup(() => { active = false; });
+    const missing = [...new Set(current)].filter((style) => !photoFor(style));
+    await catalog.fetchProducts(missing.map((style) => style.photoProductIds[0]));
+    if(active) {
+      await catalog.fetchProducts(missing.filter((style) => !photoFor(style)).flatMap((style) => style.photoProductIds.slice(1)));
+    }
+  }, { immediate: true });
+
+  return photoFor;
 }

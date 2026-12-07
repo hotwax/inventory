@@ -9,6 +9,7 @@ test("review suggested replenishments and prepare a draft", async ({ page }) => 
   const opportunity = current
     .getByTestId("plan-opportunity")
     .filter({ has: page.locator("ion-badge") })
+    .filter({ has: page.locator("ion-thumbnail img[src]:not([src*='defaultImage']):not([src^='data:'])") })
     .first();
   await expect(opportunity).toBeVisible({ timeout: 120_000 });
   const chart = current.getByRole("group", { name: /Sell-through by weeks/ });
@@ -55,7 +56,11 @@ test("review suggested replenishments and prepare a draft", async ({ page }) => 
   await reason.click({ timeout: 12000 });
   await page.getByRole("radio", { name: "All opportunities", exact: true }).click();
   await expect(page.locator("ion-select-popover")).toHaveCount(0);
+  const thumbnail = opportunity.locator("img");
+  await expect.poll(() => thumbnail.evaluate((img: HTMLImageElement) => img.complete && img.naturalWidth > 0)).toBe(true);
+  const photo = await thumbnail.getAttribute("src");
   await opportunity.click({ timeout: 12000 });
+  await expect(current.locator("ion-card-header img")).toHaveAttribute("src", photo!);
   await expect(current.getByText("Stock across stores", { exact: true })).toBeVisible();
   await expect(current.getByText("Available stock by size", { exact: true })).toBeVisible();
   const width = await current.locator("ion-content").evaluate(async (el) => {
@@ -121,6 +126,7 @@ test("inspect a chart point and filter the opportunities to its style and store"
   await expect(rows).toHaveCount(1);
   const assertMatch = async () => {
     await expect(rows.locator("h2")).toHaveText(await brief.locator("ion-card-title").innerText());
+    await expect.poll(async () => (await brief.locator("img").getAttribute("src")) === (await rows.locator("img").getAttribute("src"))).toBe(true);
     await expect(rows.locator("p").first()).toHaveText(await brief.locator("ion-card-subtitle").innerText());
   };
   await assertMatch();

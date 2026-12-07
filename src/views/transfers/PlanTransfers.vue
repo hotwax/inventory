@@ -74,19 +74,22 @@
             </ion-card-content>
           </ion-card>
           <template v-if="!selected">
-            <PlanningComparison v-model="chartRowId" :rows="rows" :period="result.period" />
+            <PlanningComparison v-model="chartRowId" :rows="rows" :period="result.period" :photo-for="photoFor" />
             <ion-list>
               <FindResultsHeader :selectable="false" :count-label="listRows.length === 1 ? t('1 style and store combination') : t('{count} style and store combinations', { count: listRows.length })">
                 <ResultSortPopover v-model="sort" trigger-id="plan-sort" :options="sortChoices" />
               </FindResultsHeader>
               <ion-item
-                v-for="r in listRows.slice(0, limit)"
+                v-for="r in visibleRows"
                 :key="r.id"
                 data-testid="plan-opportunity"
                 button
                 detail
                 @click="review(r.style, r.pos)"
               >
+                <ion-thumbnail slot="start">
+                  <DxpShopifyImg :src="photoFor(r.style)" size="compact" alt="" />
+                </ion-thumbnail>
                 <ion-label class="ion-text-wrap">
                   <h2>{{ r.style.name }}</h2>
                   <p>{{ r.pos.store.facilityName || r.pos.store.facilityId }}</p>
@@ -114,9 +117,7 @@
               <ion-icon slot="start" :icon="arrowBackOutline" />{{ t("All opportunities") }}
             </ion-button>
             <ion-card>
-              <ion-card-header>
-                <ion-card-title>{{ selected.style.name }}</ion-card-title><ion-card-subtitle>{{ selected.pos.store.facilityName || selected.pos.store.facilityId }}</ion-card-subtitle>
-              </ion-card-header>
+              <PlanningStyleHeader :name="selected.style.name" :facility="name(selected.pos.store.facilityId)" :photo="photoFor(selected.style)" />
               <ion-card-content>
                 {{ result.period }}
                 <p>{{ summary(selected.pos) }}</p>
@@ -224,7 +225,7 @@
   </ion-page>
 </template>
 <script setup lang="ts">
-import { FindResultsHeader, ResultSortPopover, commonUtil, translate as t } from "@common";
+import { DxpShopifyImg, FindResultsHeader, ResultSortPopover, commonUtil, translate as t } from "@common";
 import type { InfiniteScrollCustomEvent } from "@ionic/vue";
 import {
   IonAccordion,
@@ -255,6 +256,7 @@ import {
   IonSegmentButton,
   IonSelect,
   IonSelectOption,
+  IonThumbnail,
   IonTitle,
   IonToolbar,
 } from "@ionic/vue";
@@ -262,11 +264,12 @@ import { arrowBackOutline, refreshOutline } from "ionicons/icons";
 import { computed, ref, watch } from "vue";
 import Actions from "@/authorization/actions";
 import PlanningComparison from "@/components/analytics/PlanningComparison.vue";
+import PlanningStyleHeader from "@/components/analytics/PlanningStyleHeader.vue";
 import SizeRun from "@/components/analytics/SizeRun.vue";
 import FacilityFilterItem from "@/components/FacilityFilterItem.vue";
 import TransferNetworkMap from "@/components/TransferNetworkMap.vue";
 import { useTransferNetwork } from "@/composables/useTransferNetwork";
-import { useTransferPlanning } from "@/composables/useTransferPlanning";
+import { usePlanningPhotos, useTransferPlanning } from "@/composables/useTransferPlanning";
 import router from "@/router";
 
 import { useUserStore } from "@/store/user";
@@ -360,6 +363,10 @@ const rows = computed(() => {
     .sort((a, b) => rank(b.pos) - rank(a.pos) || b.pos.sold - a.pos.sold || a.style.name.localeCompare(b.style.name));
 });
 const listRows = computed(() => chartRowId.value ? rows.value.filter((r) => r.id === chartRowId.value) : rows.value);
+const visibleRows = computed(() => listRows.value.slice(0, limit.value));
+const photoFor = usePlanningPhotos(() => [
+  ...visibleRows.value, ...rows.value.filter((r) => r.pos.weeks != null && r.pos.sellThrough != null),
+].map((r) => r.style));
 watch([query, facility, onlyMoves, reason], () => { chartRowId.value = ""; });
 watch(rows, (next) => {
   if(chartRowId.value && !next.some((r) => r.id === chartRowId.value)) {chartRowId.value = "";}

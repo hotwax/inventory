@@ -74,6 +74,7 @@ export interface Position {
   moves: Move[];
 }
 export interface Style {
+  photoProductIds: string[];
   id: string;
   productId: string;
   name: string;
@@ -124,8 +125,10 @@ export function planStyles(
     attrs.set(f.productId, values);
   }
   const groups = new Map<string, Map<string, Variant>>();
+  const colorGroups = new Map<string, number>();
   for(const v of variants) {
     const id = key(v.styleId, attrs.get(v.productId)?.get("COLOR") || "");
+    if(!groups.has(id)) {colorGroups.set(v.styleId, (colorGroups.get(v.styleId) ?? 0) + 1);}
     const members = groups.get(id) ?? new Map<string, Variant>();
     members.set(v.productId, v);
     groups.set(id, members);
@@ -134,9 +137,12 @@ export function planStyles(
   const requests: { position: Position; choices: Move[] }[] = [];
   for(const [id, members] of groups) {
     const first = [...members.values()][0];
+    const photoProductIds = [...members.keys()];
+    // A virtual product shared by multiple colors can show a different color.
+    if(colorGroups.get(first.styleId) === 1 && !members.has(first.styleId)) {photoProductIds.push(first.styleId);}
     const color = attrs.get(first.productId)?.get("COLOR");
     const name = first.styleName || first.styleId;
-    const style: Style = { id, productId: first.styleId, name: color && !name.toLowerCase().includes(color.toLowerCase()) ? [name, color].join(" / ") : name, positions: [] };
+    const style: Style = { id, photoProductIds, productId: first.styleId, name: color && !name.toLowerCase().includes(color.toLowerCase()) ? [name, color].join(" / ") : name, positions: [] };
     for(const store of stores) {
       const dest = store.facilityId;
       let sold = 0,

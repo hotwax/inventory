@@ -33,6 +33,13 @@ describe("retail transfer planning", () => {
     expect(p).toMatchObject({ sold: 2, weeks: 6, sellThrough: 0.25, broken: [] });
     expect(plan([sale, { ...sale, quantityOnHandDiff: 3, itemIssuanceId: undefined }]).sellThrough).toBeNull();
   });
+  it("only considers sizes from the same color for a multicolor style photo", () => {
+    const ids = ["tan8", "tan9", "black8"];
+    const styles = planStyles(stores, ids.map((productId) => ({ ...v, productId })), ids.map((productId) => ({
+      productId, fromDate: 0, featureType: "COLOR", label: productId.startsWith("tan") ? "Tan" : "Black",
+    })), [], ids.map((productId) => ({ ...sale, productId })), [], planningSupply([], [], [], []), 10);
+    expect(styles.map((style) => style.photoProductIds)).toEqual([["tan8", "tan9"], ["black8"]]);
+  });
   it("does not mark a size broken if another variant of the same size is available", () => {
     const alt = { ...v, productId: "other" };
     const [style] = planStyles(
@@ -45,6 +52,7 @@ describe("retail transfer planning", () => {
       planningSupply([], [], [], []),
       10
     );
+    expect(style.photoProductIds).toEqual(["sku", "other", "style"]);
     expect(style.positions[0]).toMatchObject({ sellingSizes: 1, broken: [], weeks: 4, moves: [] });
     expect(style.positions[1].weeks).toBeNull();
   });
