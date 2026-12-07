@@ -188,12 +188,16 @@ test("opportunity links survive refresh and Back restores the filtered list and 
   expect(href).toContain("/transfers/plan/opportunities/");
   const checkList = async () => {
     await expect(page).toHaveURL(/\/transfers\/plan$/);
+    await expect(row).toBeVisible();
     await expect(search).toHaveValue("Black");
     await expect(row.locator("h2")).toHaveText(style, { timeout: 120_000 });
     await expect.poll(async () => Math.abs(await top() - y)).toBeLessThanOrEqual(2);
   };
   await row.click();
   await expect(page).toHaveURL(url => url.pathname === href);
+  // Ionic updates the URL before its animated transition finishes hiding the list.
+  await expect(row).toBeHidden();
+  await expect(page.getByRole("heading", { name: style, exact: true })).toBeVisible();
   await page.goBack();
   await checkList();
   await row.click();
