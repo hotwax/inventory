@@ -1,0 +1,11 @@
+<template>
+  <ion-page>
+    <ion-router-outlet />
+  </ion-page>
+</template>
+<script setup lang="ts">
+import { IonPage, IonRouterOutlet } from "@ionic/vue";
+import { useTransferPlanningProvider } from "@/composables/useTransferPlanning";
+
+useTransferPlanningProvider();
+</script>

@@ -1,0 +1,669 @@
+<template>
+  <ion-page>
+    <ion-header>
+      <ion-toolbar>
+        <ion-back-button slot="start" default-href="/pending-review" data-testid="pending-review-detail-back-btn" />
+        <ion-title data-testid="pending-review-detail-page-title">
+          {{ translate("Review count") }}
+        </ion-title>
+      </ion-toolbar>
+    </ion-header>
+
+    <ion-content>
+      <p v-if="syncError" role="status" class="ion-padding">
+        {{ translate("Could not refresh cycle counts.") }}
+      </p>
+      <template v-if="isLoading">
+        <ion-progress-bar type="indeterminate" />
+      </template>
+      <template v-else-if="workEffort">
+        <div class="header">
+          <ion-card data-testid="pending-review-detail-info-card">
+            <ion-item lines="none" data-testid="pending-review-detail-info-item">
+              <ion-label data-testid="pending-review-detail-info-label">
+                <p class="overline" data-testid="pending-review-detail-work-effort-id">
+                  {{ workEffort?.workEffortId }}
+                </p>
+                <h1 data-testid="pending-review-detail-work-effort-name">
+                  {{ workEffort?.workEffortName }}
+                </h1>
+              </ion-label>
+            </ion-item>
+
+            <ion-item data-testid="pending-review-detail-facility-item">
+              <ion-icon slot="start" :icon="businessOutline" data-testid="pending-review-detail-facility-icon" />
+              <ion-label data-testid="pending-review-detail-facility-name">
+                {{ seed.facilityName(workEffort?.facilityId) }}
+              </ion-label>
+            </ion-item>
+
+            <ion-item data-testid="pending-review-detail-start-date-item">
+              <ion-icon slot="start" :icon="calendarClearOutline" data-testid="pending-review-detail-start-date-icon" />
+              <ion-label data-testid="pending-review-detail-start-date-label">
+                <p class="overline" data-testid="pending-review-detail-start-date-title">
+                  {{ translate("Start Date") }}
+                </p>
+                <span data-testid="pending-review-detail-start-date-val">{{ commonUtil.getDateTimeWithOrdinalSuffix(workEffort.estimatedStartDate) }}</span>
+              </ion-label>
+            </ion-item>
+
+            <ion-item lines="none" class="due-date" data-testid="pending-review-detail-due-date-item">
+              <ion-icon slot="start" :icon="calendarClearOutline" data-testid="pending-review-detail-due-date-icon" />
+              <ion-label data-testid="pending-review-detail-due-date-label">
+                <p class="overline" data-testid="pending-review-detail-due-date-title">
+                  {{ translate("Due Date") }}
+                </p>
+                <span data-testid="pending-review-detail-due-date-val">{{ workEffort.estimatedCompletionDate ? commonUtil.getDateTimeWithOrdinalSuffix(workEffort.estimatedCompletionDate) : translate("Not set") }}</span>
+              </ion-label>
+            </ion-item>
+          </ion-card>
+          <ion-card data-testid="pending-review-detail-timeline-card">
+            <ion-item data-testid="pending-review-detail-first-counted-item">
+              <ion-label data-testid="pending-review-detail-first-counted-label">
+                {{ translate("First item counted") }}
+              </ion-label>
+              <ion-label slot="end" class="ion-text-end" data-testid="pending-review-detail-first-counted-val">
+                {{ aggregatedSessionItems.length !== 0 ? commonUtil.getDateTimeWithOrdinalSuffix(firstCountedAt) : '-' }}
+                <p v-if="aggregatedSessionItems.length !== 0 && workEffort.estimatedStartDate" data-testid="pending-review-detail-first-counted-diff">
+                  {{ getTimeDifference(firstCountedAt, workEffort.estimatedStartDate) }}
+                </p>
+              </ion-label>
+            </ion-item>
+            <ion-item data-testid="pending-review-detail-last-counted-item">
+              <ion-label data-testid="pending-review-detail-last-counted-label">
+                {{ translate("Last item counted") }}
+              </ion-label>
+              <ion-label slot="end" class="ion-text-end" data-testid="pending-review-detail-last-counted-val">
+                {{ aggregatedSessionItems.length !== 0 ? commonUtil.getDateTimeWithOrdinalSuffix(lastCountedAt) : '-' }}
+                <p v-if="aggregatedSessionItems.length !== 0 && workEffort.estimatedCompletionDate" data-testid="pending-review-detail-last-counted-diff">
+                  {{ getTimeDifference(lastCountedAt, workEffort.estimatedCompletionDate) }}
+                </p>
+              </ion-label>
+            </ion-item>
+          </ion-card>
+
+          <CountReviewSummary :total="totalItems" :submitted="submittedItemsCount" :filtered-items="filteredSessionItems" />
+        </div>
+
+        <SmartFilterSortBar
+          v-model:search="search"
+          queue="pendingReview"
+          :visible-items="filteredSessionItems"
+          :selected-items="selectedProductsReview"
+          data-testid="pending-review-detail-filter-bar"
+          @select-all="toggleSelectAll"
+        />
+
+        <div v-if="filteredSessionItems?.length" class="results ion-margin-top">
+          <CountReviewItems
+            :items="filteredSessionItems"
+            :sessions="sessions"
+            prefix="pending-review-detail"
+            show-decision
+            @select-product="getCountSessions"
+            @session-menu="openSessionPopover"
+          >
+            <template #selection="{ item }">
+              <ion-checkbox
+                :color="item.decisionOutcomeEnumId ? 'medium' : 'primary'"
+                :disabled="Boolean(item.decisionOutcomeEnumId)"
+                :checked="isSelected(item) || Boolean(item.decisionOutcomeEnumId)"
+                data-testid="pending-review-detail-item-checkbox"
+                @click.stop
+                @ion-change="toggleSelectedForReview(item)"
+              />
+            </template>
+            <template #actions="{ item }">
+              <div class="actions">
+                <ion-button fill="outline" color="success" size="small" data-testid="pending-review-detail-item-accept-btn" @click.stop="submitSingleProductReview(item, 'APPLIED')">
+                  {{ translate("Accept") }}
+                </ion-button>
+                <ion-button fill="outline" color="danger" size="small" data-testid="pending-review-detail-item-reject-btn" @click.stop="submitSingleProductReview(item, 'SKIPPED')">
+                  {{ translate("Reject") }}
+                </ion-button>
+              </div>
+            </template>
+          </CountReviewItems>
+
+          <!-- SESSION POPOVER -->
+          <ion-popover
+            :is-open="isSessionPopoverOpen"
+            :event="sessionPopoverEvent"
+            show-backdrop="false"
+            data-testid="pending-review-detail-session-popover"
+            @did-dismiss="closeSessionPopover"
+          >
+            <ion-content data-testid="pending-review-detail-session-popover-content">
+              <ion-list data-testid="pending-review-detail-session-popover-list">
+                <ion-list-header data-testid="pending-review-detail-session-popover-header">
+                  {{ selectedProductCountReview?.internalName }}
+                </ion-list-header>
+                <ion-item size="small" data-testid="pending-review-detail-session-popover-last-counted">
+                  <ion-label>{{ translate('Last Counted') }}: {{ commonUtil.getDateTimeWithOrdinalSuffix(selectedSession?.lastUpdatedAt) }}</ion-label>
+                </ion-item>
+                <ion-item v-if="!selectedProductCountReview?.decisionOutcomeEnumId" button size="small" data-testid="pending-review-detail-session-popover-edit-btn" @click="showEditImportItemsModal">
+                  <ion-label>{{ translate('Edit Count') }}: {{ selectedSession?.counted }}</ion-label>
+                </ion-item>
+                <ion-item v-if="!selectedProductCountReview?.decisionOutcomeEnumId" button data-testid="pending-review-detail-session-popover-remove-btn" @click="isRemoveSessionAlertOpen = true">
+                  <ion-label>
+                    {{ translate('Remove from count') }}
+                  </ion-label>
+                  <ion-icon slot="end" :icon="removeCircleOutline" />
+                </ion-item>
+              </ion-list>
+            </ion-content>
+          </ion-popover>
+        </div>
+
+        <div v-else class="empty-state">
+          <p>{{ translate("No Results") }}</p>
+        </div>
+      </template>
+
+      <template v-else>
+        <p class="empty-state">
+          {{ translate("Cycle Count Not Found") }}
+        </p>
+      </template>
+
+      <!-- EDIT ITEM MODAL -->
+      <ion-modal :is-open="isEditImportItemModalOpen" data-testid="pending-review-detail-edit-modal" @did-dismiss="closeEditImportItemModal">
+        <ion-header data-testid="pending-review-detail-edit-modal-header">
+          <ion-toolbar data-testid="pending-review-detail-edit-modal-toolbar">
+            <ion-buttons slot="start">
+              <ion-button :aria-label="translate('Close')" data-testid="pending-review-detail-edit-modal-close-btn" @click="closeEditImportItemModal">
+                <ion-icon slot="icon-only" :icon="closeOutline" />
+              </ion-button>
+            </ion-buttons>
+            <ion-title data-testid="pending-review-detail-edit-modal-title">
+              {{ translate("Edit Item Count") }}
+            </ion-title>
+          </ion-toolbar>
+        </ion-header>
+
+        <ion-content>
+          <ion-card data-testid="pending-review-detail-edit-info-card">
+            <ion-item lines="none" data-testid="pending-review-detail-edit-info-item">
+              <ion-thumbnail slot="start" data-testid="pending-review-detail-edit-thumbnail">
+                <Image :src="selectedProductCountReview?.detailImageUrl" data-testid="pending-review-detail-edit-img" />
+              </ion-thumbnail>
+
+              <ion-label data-testid="pending-review-detail-edit-label">
+                <h2 data-testid="pending-review-detail-edit-name">
+                  {{ selectedProductCountReview?.internalName }}
+                </h2>
+                <p data-testid="pending-review-detail-edit-id">
+                  {{ selectedProductCountReview?.productId }}
+                </p>
+              </ion-label>
+            </ion-item>
+
+            <ion-item data-testid="pending-review-detail-edit-cycle-total-item">
+              <ion-label data-testid="pending-review-detail-edit-cycle-total-label">
+                {{ translate("Cycle count total") }}
+              </ion-label>
+              <ion-label slot="end" data-testid="pending-review-detail-edit-cycle-total-val">
+                {{ selectedProductCountReview?.quantity }} {{ translate("units") }}
+              </ion-label>
+            </ion-item>
+
+            <ion-item data-testid="pending-review-detail-edit-session-total-item">
+              <ion-label data-testid="pending-review-detail-edit-session-total-label">
+                {{ translate("Session count total") }}
+              </ion-label>
+              <ion-label slot="end" data-testid="pending-review-detail-edit-session-total-val">
+                {{ selectedSession?.counted }} {{ translate("units") }}
+              </ion-label>
+            </ion-item>
+          </ion-card>
+
+          <!-- EDIT SECTION -->
+          <ion-card data-testid="pending-review-detail-edit-action-card">
+            <div class="ion-padding" data-testid="pending-review-detail-edit-action-item">
+              <ion-input v-model.number="editAdjustment" fill="outline" type="number" :label="translate('Edit session count')" label-placement="floating" data-testid="pending-review-detail-edit-input">
+                <ion-button slot="start" fill="clear" :aria-label="translate('Remove')" data-testid="pending-review-detail-edit-remove-btn" @click="adjustEdit(-1)">
+                  <ion-icon slot="icon-only" :icon="removeCircleOutline" />
+                </ion-button>
+                <ion-button slot="end" fill="clear" :aria-label="translate('Add')" data-testid="pending-review-detail-edit-add-btn" @click="adjustEdit(1)">
+                  <ion-icon slot="icon-only" :icon="addCircleOutline" />
+                </ion-button>
+              </ion-input>
+            </div>
+
+            <!-- NEW TOTALS -->
+            <ion-item data-testid="pending-review-detail-edit-new-session-total-item">
+              <ion-label data-testid="pending-review-detail-edit-new-session-total-label">
+                {{ translate("New session count total") }}
+              </ion-label>
+              <ion-label slot="end" data-testid="pending-review-detail-edit-new-session-total-val">
+                {{ newSessionTotal }} {{ translate("units") }}
+              </ion-label>
+            </ion-item>
+
+            <ion-item data-testid="pending-review-detail-edit-new-cycle-total-item">
+              <ion-label data-testid="pending-review-detail-edit-new-cycle-total-label">
+                {{ translate("New cycle count total") }}
+              </ion-label>
+              <ion-label slot="end" data-testid="pending-review-detail-edit-new-cycle-total-val">
+                {{ newCycleCountTotal }} {{ translate("units") }}
+              </ion-label>
+            </ion-item>
+          </ion-card>
+
+          <!-- FLOAT SAVE BUTTON -->
+          <ion-fab slot="fixed" vertical="bottom" horizontal="end" data-testid="pending-review-detail-edit-fab">
+            <ion-fab-button data-testid="pending-review-detail-edit-save-btn" @click="saveEditImportItems">
+              <ion-icon :icon="checkmarkDoneOutline" />
+            </ion-fab-button>
+          </ion-fab>
+        </ion-content>
+      </ion-modal>
+    </ion-content>
+
+    <!-- FOOTER ACTIONS -->
+    <ion-footer data-testid="pending-review-detail-footer">
+      <ion-toolbar data-testid="pending-review-detail-footer-toolbar">
+        <ion-buttons slot="start">
+          <ion-button
+            :disabled="selectedProductsReview.length === 0"
+            fill="outline"
+            color="success"
+            size="small"
+            data-testid="pending-review-detail-footer-accept-btn"
+            @click="submitSelectedProductReviews('APPLIED')"
+          >
+            {{ translate("Accept") }}
+          </ion-button>
+
+          <ion-button
+            :disabled="selectedProductsReview.length === 0"
+            fill="outline"
+            color="danger"
+            size="small"
+            class="ion-margin-horizontal"
+            data-testid="pending-review-detail-footer-reject-btn"
+            @click="submitSelectedProductReviews('SKIPPED')"
+          >
+            {{ translate("Reject") }}
+          </ion-button>
+        </ion-buttons>
+
+        <ion-buttons slot="end">
+          <ion-button :disabled="isLoading" fill="outline" color="dark" size="small" data-testid="pending-review-detail-footer-close-btn" @click="handleCloseClick">
+            {{ translate("Close") }}
+          </ion-button>
+        </ion-buttons>
+      </ion-toolbar>
+    </ion-footer>
+
+    <!-- BULK CLOSE MODAL -->
+    <ion-modal :is-open="isBulkCloseModalOpen" data-testid="pending-review-detail-bulk-close-modal" @did-dismiss="closeBulkCloseModal">
+      <ion-header data-testid="pending-review-detail-bulk-close-header">
+        <ion-toolbar data-testid="pending-review-detail-bulk-close-toolbar">
+          <ion-buttons slot="start">
+            <ion-button :aria-label="translate('Close')" data-testid="pending-review-detail-bulk-close-cancel-btn" @click="closeBulkCloseModal">
+              <ion-icon slot="icon-only" :icon="closeOutline" />
+            </ion-button>
+          </ion-buttons>
+          <ion-title data-testid="pending-review-detail-bulk-close-title">
+            {{ translate("Close count") }}
+          </ion-title>
+        </ion-toolbar>
+      </ion-header>
+
+      <ion-content data-testid="pending-review-detail-bulk-close-content">
+        <template v-if="openItems.length">
+          <ion-list data-testid="pending-review-detail-bulk-close-list">
+            <ion-radio-group v-model="bulkAction" data-testid="pending-review-detail-bulk-close-radio-group">
+              <ion-item data-testid="pending-review-detail-bulk-close-accept-item">
+                <ion-radio value="APPLIED" data-testid="pending-review-detail-bulk-close-accept-radio">
+                  {{ translate("Accept all outstanding variances and close") }}
+                </ion-radio>
+              </ion-item>
+
+              <ion-item data-testid="pending-review-detail-bulk-close-reject-item">
+                <ion-radio value="SKIPPED" data-testid="pending-review-detail-bulk-close-reject-radio">
+                  {{ translate("Reject all outstanding variances and close") }}
+                </ion-radio>
+              </ion-item>
+            </ion-radio-group>
+          </ion-list>
+        </template>
+
+        <template v-else>
+          <p data-testid="pending-review-detail-bulk-close-msg">
+            {{ translate("All items are already reviewed. Do you want to close the cycle count?") }}
+          </p>
+        </template>
+        <ion-fab slot="fixed" vertical="bottom" horizontal="end">
+          <ion-fab-button
+            :data-testid="openItems.length ? 'pending-review-detail-bulk-close-confirm-btn' : 'pending-review-detail-bulk-close-btn'"
+            :disabled="!!openItems.length && !bulkAction"
+            :aria-label="openItems.length ? translate('Confirm') : translate('Close Cycle Count')"
+            @click="openItems.length ? performBulkCloseAction() : forceCloseWithoutAction()"
+          >
+            <ion-icon :icon="checkmarkDoneOutline" />
+          </ion-fab-button>
+        </ion-fab>
+      </ion-content>
+    </ion-modal>
+
+    <!-- CLOSE ALERT -->
+    <ion-alert
+      :is-open="isCloseAlertOpen"
+      header="Close Cycle Count"
+      message="All items are already reviewed. Do you want to close the cycle count?"
+      :buttons="[
+        { text: 'Cancel', role: 'cancel' },
+        { text: 'Confirm', handler: forceCloseWithoutAction }
+      ]"
+      data-testid="pending-review-detail-close-alert"
+      @did-dismiss="isCloseAlertOpen = false"
+    />
+    <ion-alert
+      :is-open="isRemoveSessionAlertOpen"
+      :header="translate('Remove session from count')"
+      :message="translate('Removing this session item will delete this entry and new proposed variances will be calculated. This action cannot be undone.')"
+      :buttons="[
+        { text: translate('Cancel'), role: 'cancel' },
+        { text: translate('Remove'), handler: async () => await removeProductFromSession() }
+      ]"
+      data-testid="pending-review-detail-remove-session-alert"
+      @did-dismiss="isRemoveSessionAlertOpen = false"
+    />
+  </ion-page>
+</template>
+
+<script setup lang="ts">
+/* imports stay EXACTLY the same */
+import { commonUtil, translate } from "@common";
+import { useSeedData } from "@common/db";
+import {
+  IonAlert, IonBackButton,
+  IonButton, IonButtons, IonCard, IonCheckbox, IonContent,
+  IonFab, IonFabButton, IonFooter, IonHeader, IonIcon, IonInput, IonItem,
+  IonLabel, IonList, IonListHeader, IonModal, IonPage, IonPopover, IonProgressBar,
+  IonRadio, IonRadioGroup, IonThumbnail,
+  IonTitle, IonToolbar
+} from "@ionic/vue";
+import {
+  addCircleOutline, businessOutline, calendarClearOutline, checkmarkDoneOutline, closeOutline,
+  removeCircleOutline
+} from "ionicons/icons";
+import { DateTime } from "luxon";
+import { computed, defineProps, ref } from "vue";
+import CountReviewItems from "@/components/CountReviewItems.vue";
+import CountReviewSummary from "@/components/CountReviewSummary.vue";
+import Image from "@/components/Image.vue";
+import SmartFilterSortBar from "@/components/SmartFilterSortBar.vue";
+import { useCountReviewFilters } from "@/composables/useCountReviewFilters";
+import { useCycleCountDetail } from "@/composables/useCycleCountDetail";
+import { useInventoryCountImport } from "@/composables/useInventoryCountImport";
+import { useInventoryCountRun } from "@/composables/useInventoryCountRun";
+import router from "@/router";
+
+
+import { loader } from "@/utils/uiUtils";
+
+/* props */
+const seed = useSeedData();
+const props = defineProps({
+  workEffortId: { type: String, required: true },
+});
+
+/* state */
+const { workEffort, aggregatedSessionItems, sessions, getCountSessions, isLoading, syncError, firstCountedAt, lastCountedAt, totalItems, submittedItemsCount } = useCycleCountDetail(() => props.workEffortId);
+const { search, filteredSessionItems } = useCountReviewFilters(aggregatedSessionItems, "pendingReview");
+const selectedProductIds = ref<string[]>([]);
+const selectedProductsReview = computed(() => aggregatedSessionItems.value.filter(row => !row.decisionOutcomeEnumId && selectedProductIds.value.includes(row.productId),));
+
+const isEditImportItemModalOpen = ref(false);
+const isSessionPopoverOpen = ref(false);
+const sessionPopoverEvent = ref<Event | null>(null);
+const selectedSession = ref<any | null>(null);
+const selectedProductCountReview = ref<any | null>(null);
+
+const isBulkCloseModalOpen = ref(false);
+const isCloseAlertOpen = ref(false);
+const bulkAction = ref(null);
+
+
+const isRemoveSessionAlertOpen = ref(false);
+
+
+
+/* computed */
+const openItems = computed(() =>
+  aggregatedSessionItems.value.filter((item) => !item.decisionOutcomeEnumId));
+
+
+const editAdjustment = ref(0);
+
+const newSessionTotal = computed(() => {
+  return (selectedSession.value?.counted || 0) + editAdjustment.value;
+});
+
+const newCycleCountTotal = computed(() => {
+  return (selectedProductCountReview.value?.quantity || 0) + editAdjustment.value;
+});
+
+function adjustEdit(delta: number) {
+  const result = editAdjustment.value + delta;
+  editAdjustment.value = Math.max(0, result);
+}
+/* lifecycle */
+
+/* PRODUCT SELECTION */
+function isSelected(product: any) {
+  return selectedProductsReview.value.some((productReview) => productReview.productId === product.productId);
+}
+
+function toggleSelectedForReview(product: any) {
+  if(isSelected(product)) {selectedProductIds.value = selectedProductIds.value.filter(id => id !== product.productId);} else {selectedProductIds.value.push(product.productId);}
+}
+
+function toggleSelectAll(isChecked: any) {
+  if(isChecked) {
+    selectedProductIds.value = filteredSessionItems.value.filter(item => !item.decisionOutcomeEnumId).map(item => item.productId);
+  } else {
+    selectedProductIds.value = [];
+  }
+}
+
+/* SESSION POPOVER */
+function openSessionPopover(event: Event, session: any, parentItem: any) {
+  selectedSession.value = session;
+  selectedProductCountReview.value = parentItem;
+  sessionPopoverEvent.value = event;
+  isSessionPopoverOpen.value = true;
+}
+
+function closeSessionPopover() {
+  isSessionPopoverOpen.value = false;
+  selectedSession.value = null;
+  selectedProductCountReview.value = null;
+}
+
+/* EDIT ITEM MODAL */
+function closeEditImportItemModal() {
+  isEditImportItemModalOpen.value = false;
+  closeSessionPopover();
+  editAdjustment.value = 0;
+}
+
+async function showEditImportItemsModal() {
+  try {
+    const resp = await useInventoryCountImport().getSessionItemsByImportId({
+      inventoryCountImportId: selectedSession.value.inventoryCountImportId,
+      productId: selectedSession.value.productId,
+      facilityId: workEffort.value.facilityId,
+    });
+    if(resp?.data?.length) {
+      selectedSession.value.importItems = resp.data;
+      isEditImportItemModalOpen.value = true;
+    }
+  } catch {
+    commonUtil.showToast("Failed to load count details");
+  }
+}
+
+async function saveEditImportItems() {
+  await loader.present("Saving...");
+  try {
+    const newTotal = newSessionTotal.value;
+
+    await useInventoryCountImport().updateSessionItem(props.workEffortId, selectedSession.value.productId, {
+      inventoryCountImportId: selectedSession.value.inventoryCountImportId,
+      items: [{
+        ...selectedSession.value.importItems[0],
+        quantity: newTotal
+      }],
+    });
+
+    closeEditImportItemModal();
+  } catch {
+    commonUtil.showToast("Failed to update count");
+  }
+  loader.dismiss();
+}
+
+/* REMOVE FROM SESSION */
+async function removeProductFromSession() {
+  await loader.present("Removing...");
+  try {
+    const resp = await useInventoryCountImport().getSessionItemsByImportId({
+      inventoryCountImportId: selectedSession.value.inventoryCountImportId,
+      productId: selectedSession.value.productId,
+      facilityId: workEffort.value.facilityId,
+    });
+
+    await useInventoryCountImport().deleteSessionItem(props.workEffortId, selectedSession.value.productId, {
+      inventoryCountImportId: selectedSession.value.inventoryCountImportId,
+      data: resp.data,
+    });
+
+    closeSessionPopover();
+  } catch {
+    commonUtil.showToast("Failed to remove item");
+  }
+  loader.dismiss();
+}
+
+/* API CALLS */
+
+function submitReviews(products: any[], outcome: string) {
+  return useInventoryCountRun().submitReviews(props.workEffortId, workEffort.value.facilityId, products, outcome);
+}
+
+/* REVIEW SUBMISSION */
+async function submitSingleProductReview(item: any, outcome: string) {
+  await loader.present("Submitting...");
+  try {
+    await submitReviews([item], outcome);
+  } catch {
+    commonUtil.showToast("Error submitting review");
+  }
+  loader.dismiss();
+}
+
+async function submitSelectedProductReviews(outcome: any) {
+  await loader.present("Submitting Review...");
+
+  try {
+    await submitReviews(selectedProductsReview.value, outcome);
+    selectedProductIds.value = [];
+
+    commonUtil.showToast("Submitted successfully");
+  } catch {
+    commonUtil.showToast("Some items failed");
+  }
+
+  loader.dismiss();
+}
+
+/* CLOSE CYCLE COUNT */
+async function closeCycleCount() {
+  await loader.present("Closing Cycle Count...");
+  try {
+    await useInventoryCountRun().updateWorkEffort({
+      workEffortId: props.workEffortId,
+      statusId: "CYCLE_CNT_CLOSED",
+      actualCompletionDate: DateTime.now().toMillis(),
+    });
+    router.replace(`/closed/${props.workEffortId}`);
+  } catch {
+    commonUtil.showToast("Failed to close cycle count");
+  }
+  loader.dismiss();
+}
+
+function handleCloseClick() {
+  if(!openItems.value.length) {
+    isCloseAlertOpen.value = true;
+  } else {
+    openBulkCloseModal();
+  }
+}
+
+function openBulkCloseModal() {
+  isBulkCloseModalOpen.value = true;
+  bulkAction.value = null;
+}
+
+function closeBulkCloseModal() {
+  isBulkCloseModalOpen.value = false;
+}
+
+async function performBulkCloseAction() {
+  if(!bulkAction.value) {return commonUtil.showToast("Please select an action");}
+
+  closeBulkCloseModal();
+  await loader.present("Closing cycle count...");
+
+  try {
+    await submitReviews(openItems.value, bulkAction.value);
+    await closeCycleCount();
+  } catch {
+    commonUtil.showToast("Bulk action failed");
+  }
+  loader.dismiss();
+}
+
+async function forceCloseWithoutAction() {
+  closeBulkCloseModal();
+  await closeCycleCount();
+}
+
+/* HELPERS */
+
+
+function getTimeDifference(actual: any, expected: any) {
+  if(!actual || !expected) {return "";}
+  const dtActual = DateTime.fromMillis(actual);
+  const dtExpected = DateTime.fromMillis(expected);
+  const diff = dtActual.diff(dtExpected, ["days", "hours", "minutes"]);
+
+  const isLate = diff.toMillis() > 0;
+  const absDiff = diff.mapUnits(number => Math.abs(number));
+
+  const duration = absDiff.toFormat("d'd' h'h' m'm'")
+    .replace(/\b0[dhm]\s*/g, "")
+    .trim();
+
+  if(!duration) {return translate("On time");}
+
+  return `${duration} ${isLate ? translate("late") : translate("early")}`;
+}
+</script>
+
+<style scoped>
+.header {
+  display: grid;
+}
+
+
+.actions {
+  display: flex;
+  gap: var(--spacer-xs);
+}
+</style>

@@ -1,0 +1,32 @@
+name: Verify Inventory
+on: pull_request
+permissions:
+  contents: read
+jobs:
+  verify:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          repository: hotwax/accxui
+          ref: 956761839ca83d9257378b95d23b12281776524a # hotwax/accxui#310
+          persist-credentials: false
+      - uses: actions/checkout@v4
+        with:
+          path: apps/inventory
+          fetch-depth: 0
+          persist-credentials: false
+      - uses: pnpm/action-setup@v4
+        with:
+          version: 10
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 22
+          cache: pnpm
+      - run: pnpm install --frozen-lockfile
+      - run: cp apps/inventory/.env.example apps/inventory/.env
+      - run: pnpm --filter inventory typecheck
+      - run: pnpm --filter inventory test:unit
+      - run: pnpm --filter inventory build
+        env:
+          ACCXUI_LINT_BASE: ${{ github.event.pull_request.base.sha }}
