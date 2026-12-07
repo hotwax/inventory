@@ -11,7 +11,7 @@ test("review suggested replenishments and prepare a draft", async ({ page }) => 
     .filter({ has: page.locator("ion-badge") })
     .first();
   await expect(opportunity).toBeVisible({ timeout: 120_000 });
-  const chart = current.getByRole("img", { name: /Sell-through by weeks/ });
+  const chart = current.getByRole("group", { name: /Sell-through by weeks/ });
   await expect(chart).toBeVisible();
   // Check the resolved Ionic colors against the actual card in each system theme.
   for(const colorScheme of ["dark", "light"] as const) {
@@ -85,4 +85,65 @@ test("review suggested replenishments and prepare a draft", async ({ page }) => 
   expect(payload.statusId).toBe("ORDER_CREATED");
   expect(payload.shipGroups[0].facilityId).not.toBe(payload.shipGroups[0].orderFacilityId);
   expect(payload.shipGroups[0].items[0]).toMatchObject({ quantity: qty, statusId: "ITEM_CREATED", productId: expect.any(String) });
+});
+
+test("inspect a chart point and filter the opportunities to its style and store", async ({ page, isMobile }) => {
+  test.setTimeout(150_000);
+  await page.emulateMedia({ colorScheme: "dark" });
+  await page.goto("/transfers/plan");
+  const chart = page.getByRole("group", { name: /Sell-through by weeks/ });
+  await expect(chart).toBeVisible({ timeout: 120_000 });
+  const rows = page.getByTestId("plan-opportunity");
+  const count = page.locator("ion-list-header > ion-label").filter({ hasText: /style and store combination/ });
+  const originalCount = await count.innerText();
+  const period = await page.locator("ion-card-header").filter({ hasText: "Replenishment opportunities" }).locator("ion-card-subtitle").innerText();
+  const marks = chart.getByRole("button");
+  const shared = chart.locator("[role=\"button\"][aria-description]");
+  const hasShared = await shared.count() > 0;
+  const mark = hasShared ? shared.first() : marks.first();
+  const brief = page.getByTestId("plan-transfers-point-brief-card");
+  const chosenLabel = await mark.getAttribute("aria-label");
+  await chart.scrollIntoViewIfNeeded();
+  const box = (await mark.boundingBox())!;
+  const x = box.x + box.width / 2, y = box.y + box.height / 2;
+  if(isMobile) {
+    await page.touchscreen.tap(x, y);
+  } else {
+    await page.mouse.move(x, y);
+    await expect(brief).toBeVisible();
+    await expect(count).toHaveText(originalCount);
+    await page.mouse.click(x, y);
+  }
+  await expect(brief).toContainText(/Style ID: .+/);
+  await expect(brief).toContainText(/Units sold locally: [0-9]+/);
+  await expect(brief).toContainText(period);
+  await expect(brief).toContainText(/weeks, [0-9]+% sell-through/);
+  await expect(rows).toHaveCount(1);
+  const assertMatch = async () => {
+    await expect(rows.locator("h2")).toHaveText(await brief.locator("ion-card-title").innerText());
+    await expect(rows.locator("p").first()).toHaveText(await brief.locator("ion-card-subtitle").innerText());
+  };
+  await assertMatch();
+  await expect(mark).toHaveAttribute("aria-pressed", "true");
+  await expect(mark).toHaveAttribute("aria-label", chosenLabel!);
+  await chart.locator("xpath=ancestor::ion-card[1]").screenshot({ path: test.info().outputPath("selected-chart-point.png") });
+  if(hasShared) {
+    await page.getByTestId("plan-transfers-shared-point-select").click();
+    const choice = page.getByRole("radio", { checked: false }).first();
+    await choice.click();
+    await expect(page.locator("ion-select-popover")).toHaveCount(0);
+    await expect(mark).not.toHaveAttribute("aria-label", chosenLabel!);
+    await assertMatch();
+  }
+  await page.getByRole("button", { name: "Clear selection" }).click();
+  await expect(count).toHaveText(originalCount);
+  await expect(brief).toHaveCount(0);
+  await marks.first().focus();
+  await page.keyboard.press("ArrowRight");
+  await expect(marks.nth(1)).toBeFocused();
+  await page.keyboard.press("Enter");
+  await expect(rows).toHaveCount(1);
+  await assertMatch();
+  await page.keyboard.press("Escape");
+  await expect(count).toHaveText(originalCount);
 });

@@ -75,6 +75,7 @@ export interface Position {
 }
 export interface Style {
   id: string;
+  productId: string;
   name: string;
   positions: Position[];
 }
@@ -135,7 +136,7 @@ export function planStyles(
     const first = [...members.values()][0];
     const color = attrs.get(first.productId)?.get("COLOR");
     const name = first.styleName || first.styleId;
-    const style: Style = { id, name: color && !name.toLowerCase().includes(color.toLowerCase()) ? [name, color].join(" / ") : name, positions: [] };
+    const style: Style = { id, productId: first.styleId, name: color && !name.toLowerCase().includes(color.toLowerCase()) ? [name, color].join(" / ") : name, positions: [] };
     for(const store of stores) {
       const dest = store.facilityId;
       let sold = 0,

@@ -1261,5 +1261,15 @@
   "Sell-through": "Sell-through",
   "Weeks of supply": "Weeks of supply",
   "No broken sizes": "No broken sizes",
-  "Each point represents a style at one store with both measures available.": "Each point represents a style at one store with both measures available."
+  "1 style and store combination": "1 style and store combination",
+  "Style ID: {id}": "Style ID: {id}",
+  "Units sold locally: {units} ({period})": "Units sold locally: {units} ({period})",
+  "Available units: {units}": "Available units: {units}",
+  "Missing sizes: {sizes}": "Missing sizes: {sizes}",
+  "{count} style and store combinations share this point.": "{count} style and store combinations share this point.",
+  "Select a point to filter the list by style and store.": "Select a point to filter the list by style and store.",
+  "Styles and stores at this point": "Styles and stores at this point",
+  "Clear selection": "Clear selection",
+  "{style} at {facility}": "{style} at {facility}",
+  "Use the left and right arrow keys to explore points. Press Enter to filter the list.": "Use the left and right arrow keys to explore points. Press Enter to filter the list."
 }

@@ -74,14 +74,14 @@
             </ion-card-content>
           </ion-card>
           <template v-if="!selected">
-            <PlanningComparison :rows="rows" />
+            <PlanningComparison v-model="chartRowId" :rows="rows" :period="result.period" />
             <ion-list>
-              <FindResultsHeader :selectable="false" :count-label="t('{count} style and store combinations', { count: rows.length })">
+              <FindResultsHeader :selectable="false" :count-label="listRows.length === 1 ? t('1 style and store combination') : t('{count} style and store combinations', { count: listRows.length })">
                 <ResultSortPopover v-model="sort" trigger-id="plan-sort" :options="sortChoices" />
               </FindResultsHeader>
               <ion-item
-                v-for="r in rows.slice(0, limit)"
-                :key="r.style.id + r.pos.store.facilityId"
+                v-for="r in listRows.slice(0, limit)"
+                :key="r.id"
                 data-testid="plan-opportunity"
                 button
                 detail
@@ -99,13 +99,13 @@
                   {{ r.pos.moves.length === 1 ? t("1 move") : t("{count} moves", { count: r.pos.moves.length }) }}
                 </ion-badge>
               </ion-item>
-              <ion-item v-if="!rows.length">
+              <ion-item v-if="!listRows.length">
                 <ion-label class="ion-text-wrap">
                   {{ emptyMessage }}
                 </ion-label>
               </ion-item>
             </ion-list>
-            <ion-infinite-scroll :disabled="limit >= rows.length" @ion-infinite="more">
+            <ion-infinite-scroll :disabled="limit >= listRows.length" @ion-infinite="more">
               <ion-infinite-scroll-content />
             </ion-infinite-scroll>
           </template>
@@ -270,7 +270,7 @@ import { useTransferPlanning } from "@/composables/useTransferPlanning";
 import router from "@/router";
 
 import { useUserStore } from "@/store/user";
-import { type Move, type Position, type Style } from "@/utils/transferPlanning";
+import { type Move, type Position, type Style, key } from "@/utils/transferPlanning";
 
 const { result, failed, loading, load, prepareDraft } = useTransferPlanning();
 const tab = ref("opportunities");
@@ -283,6 +283,7 @@ const facility = ref(""),
   sort = ref("moves"),
   limit = ref(35),
   preparing = ref(false);
+const chartRowId = ref("");
 const sortChoices = [
   { value: "moves", label: "Suggested moves first" },
   { value: "weeks", label: "Lowest weeks of supply" },
@@ -355,8 +356,13 @@ const rows = computed(() => {
           : p.moves.length;
 
   return matches
-    .flatMap((style) => style.positions.filter(matchesOpportunity).map((pos) => ({ style, pos })))
+    .flatMap((style) => style.positions.filter(matchesOpportunity).map((pos) => ({ id: key(style.id, pos.store.facilityId), style, pos })))
     .sort((a, b) => rank(b.pos) - rank(a.pos) || b.pos.sold - a.pos.sold || a.style.name.localeCompare(b.style.name));
+});
+const listRows = computed(() => chartRowId.value ? rows.value.filter((r) => r.id === chartRowId.value) : rows.value);
+watch([query, facility, onlyMoves, reason], () => { chartRowId.value = ""; });
+watch(rows, (next) => {
+  if(chartRowId.value && !next.some((r) => r.id === chartRowId.value)) {chartRowId.value = "";}
 });
 watch([query, facility, onlyMoves, reason, sort], () => {
   limit.value = 35;
