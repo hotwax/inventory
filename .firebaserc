@@ -1,0 +1,14 @@
+{
+  "projects": {
+    "dev": "hotwax-digital-commerce"
+  },
+  "targets": {
+    "hotwax-digital-commerce": {
+      "hosting": {
+        "dev": [
+          "hotwax-inventory-dev"
+        ]
+      }
+    }
+  }
+}
