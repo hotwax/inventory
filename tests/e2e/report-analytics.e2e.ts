@@ -39,22 +39,31 @@ test("receiving discrepancies switch dispatch periods and link to the affected o
   await expect(page.locator("ion-menu a[href*='discrepancies']")).toHaveCount(0);
   const section = page.locator("section[aria-labelledby='receiving-title']");
   const dates = section.locator("input[type=date]");
-  const periods = section.locator("ion-segment");
+  const periods = section.getByRole("group", { name: "Dispatch period" });
   const summary = section.getByTestId("receiving-summary");
-  await expect(periods).toHaveJSProperty("value", "6");
+  await expect(periods.getByRole("button", { name: "6 weeks" })).toHaveAttribute("aria-pressed", "true");
   const original = await section.getByText(/^Dispatched /).innerText();
   await expect(dates).toHaveCount(0);
-  await periods.locator("ion-segment-button").filter({ hasText: /^2 weeks$/ }).click();
+  await periods.getByRole("button", { name: "2 weeks", exact: true }).click();
   await expect(section.getByText(/^Dispatched /)).not.toHaveText(original);
-  await periods.locator("ion-segment-button").filter({ hasText: /^Custom$/ }).click();
+  await periods.getByRole("button", { name: "Custom", exact: true }).click();
   const end = await dates.last().inputValue();
   await dates.first().fill(end);
   await expect(dates.first()).toHaveValue(end);
-  await periods.locator("ion-segment-button").filter({ hasText: /^12 weeks$/ }).click();
+  await periods.getByRole("button", { name: "12 weeks", exact: true }).click();
   await expect(dates).toHaveCount(0);
-  await periods.locator("ion-segment-button").filter({ hasText: /^6 weeks$/ }).click();
+  await periods.getByRole("button", { name: "6 weeks", exact: true }).click();
   await expect(section.getByText(/^Dispatched /)).toHaveText(original);
   await expect(summary).toBeVisible();
+  const types = section.getByRole("group", { name: "Discrepancy Type" });
+  for(const name of ["Short", "Over", "Rejected", "Wrong item", "All"]) {
+    await types.getByRole("button", { name, exact: true }).click();
+    await expect(types.getByRole("button", { pressed: true })).toHaveText(name);
+    if(name !== "All") {
+      const badges = section.locator("[data-testid^='discrepancy-row-'] ion-badge");
+      for(const label of await badges.allTextContents()) {expect(label.trim()).toContain(name);}
+    }
+  }
   await fitsViewport(page);
   const line = section.locator("[data-testid^='discrepancy-row-']").first();
   if(await line.count()) {

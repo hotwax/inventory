@@ -89,14 +89,22 @@
             </ion-card-subtitle>
           </ion-card-header>
           <ion-card-content>
-            <ion-segment v-model="dispatchWindow" :aria-label="t('Dispatch period')">
-              <ion-segment-button v-for="w in [2, 6, 12]" :key="w" :value="String(w)">
-                <ion-label>{{ t("{weeks} weeks", { weeks: w }) }}</ion-label>
-              </ion-segment-button>
-              <ion-segment-button value="custom">
-                <ion-label>{{ t("Custom") }}</ion-label>
-              </ion-segment-button>
-            </ion-segment>
+            <div role="group" :aria-label="t('Dispatch period')">
+              <ion-chip
+                v-for="choice in dispatchChoices"
+                :key="choice.value"
+                :outline="dispatchWindow !== choice.value"
+                :color="dispatchWindow === choice.value ? 'primary' : undefined"
+                :aria-pressed="dispatchWindow === choice.value"
+                role="button"
+                tabindex="0"
+                @click="dispatchWindow = choice.value"
+                @keydown.enter.prevent="dispatchWindow = choice.value"
+                @keydown.space.prevent="dispatchWindow = choice.value"
+              >
+                <ion-label>{{ choice.label }}</ion-label>
+              </ion-chip>
+            </div>
             <ReportPeriodFields v-if="dispatchWindow === 'custom'" v-model:from="from" v-model:through="through" />
             <p v-else>
               {{ t("Dispatched {from} through {through}", { from, through }) }}
@@ -104,16 +112,23 @@
             <p v-if="!period" role="alert">
               {{ t("Choose a valid date range.") }}
             </p>
-            <ion-item lines="none">
-              <ion-select v-model="issueType" :label="t('Discrepancy Type')" interface="popover">
-                <ion-select-option value="">
-                  {{ t("All") }}
-                </ion-select-option>
-                <ion-select-option v-for="(label, key) in issueLabels" :key="key" :value="key">
-                  {{ label }}
-                </ion-select-option>
-              </ion-select>
-            </ion-item>
+            <div class="ion-margin-top" role="group" :aria-label="t('Discrepancy Type')">
+              <p>{{ t("Discrepancy Type") }}</p>
+              <ion-chip
+                v-for="choice in issueChoices"
+                :key="choice.value"
+                :outline="issueType !== choice.value"
+                :color="issueType === choice.value ? 'primary' : undefined"
+                :aria-pressed="issueType === choice.value"
+                role="button"
+                tabindex="0"
+                @click="issueType = choice.value"
+                @keydown.enter.prevent="issueType = choice.value"
+                @keydown.space.prevent="issueType = choice.value"
+              >
+                <ion-label>{{ choice.label }}</ion-label>
+              </ion-chip>
+            </div>
             <ion-row>
               <ion-col
                 size="12"
@@ -205,6 +220,7 @@ import {
   IonCardHeader,
   IonCardSubtitle,
   IonCardTitle,
+  IonChip,
   IonCol,
   IonContent,
   IonGrid,
@@ -216,8 +232,6 @@ import {
   IonPage,
   IonProgressBar,
   IonRow,
-  IonSegment,
-  IonSegmentButton,
   IonSelect,
   IonSelectOption,
   IonTitle,
@@ -276,6 +290,14 @@ const ageRows = computed(() =>
 const issueLabels = computed(() => ({ short: t("Short"), over: t("Over"), rejected: t("Rejected"), wrong: t("Wrong item") }));
 type Issue = keyof typeof issueLabels.value;
 const issueType = ref<Issue | "">("");
+const dispatchChoices = computed(() => [
+  ...([2, 6, 12] as const).map(w => ({ value: `${w}` as const, label: t("{weeks} weeks", { weeks: w }) })),
+  { value: "custom" as const, label: t("Custom") },
+]);
+const issueChoices = computed(() => [
+  { value: "" as const, label: t("All") },
+  ...(Object.keys(issueLabels.value) as Issue[]).map(value => ({ value, label: issueLabels.value[value] })),
+]);
 const matchesFacility = (from?: string, to?: string) => (!origin.value || origin.value === from) && (!dest.value || dest.value === to);
 const byFacility = (e: { line: ShipmentLine }) => matchesFacility(e.line.originFacilityId, e.line.destinationFacilityId);
 const finalized = computed(() => result.value?.finalized.filter(byFacility) ?? []);
