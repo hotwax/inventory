@@ -169,18 +169,15 @@
         </ion-label>
       </ion-item>
 
-      <FindResultsHeader
-        v-if="!scopeError && products.length && !showLoadingState"
-        data-testid="inventory-list-header"
-        :count-label="translate('products found', { count: total })"
-        :selectable="!channelNeedsConfig && !multipleFacilitiesSelected"
-        :select-all-label="translate('Select all products on this page')"
-        :select-mode="selectMode"
-        :all-selected="allCurrentPageSelected"
-        :some-selected="someCurrentPageSelected"
-        @select-all="toggleCurrentPageSelection"
-        @toggle-select-mode="toggleSelectMode"
-      >
+      <ion-list-header v-if="!scopeError && products.length && !showLoadingState" class="find-results-header" data-testid="inventory-list-header">
+        <ion-checkbox
+          v-if="selectMode && !channelNeedsConfig && !multipleFacilitiesSelected"
+          :checked="allCurrentPageSelected"
+          :indeterminate="someCurrentPageSelected && !allCurrentPageSelected"
+          :aria-label="translate('Select all products on this page')"
+          @ion-change="toggleCurrentPageSelection($event.detail.checked)"
+        />
+        <ion-label>{{ translate('products found', { count: total }) }}</ion-label>
         <ResultSortPopover :model-value="sortField" :options="sortOptions" trigger-id="inventory-sort-select" @update:model-value="updateSortField" />
         <div class="pagination">
           <ion-button slot="icon-only" fill="clear" data-testid="inventory-prev-page" :disabled="pageIndex === 0 || isLoading" @click="goToPreviousPage">
@@ -196,7 +193,10 @@
             <ion-icon :icon="caretForwardOutline" />
           </ion-button>
         </div>
-      </FindResultsHeader>
+        <ion-button v-if="!channelNeedsConfig && !multipleFacilitiesSelected" fill="clear" size="small" @click="toggleSelectMode">
+          {{ translate(selectMode ? 'Done' : 'Select') }}
+        </ion-button>
+      </ion-list-header>
 
       <ion-item v-if="!scopeError && channelNeedsConfig" lines="full" class="channel-config-state">
         <ion-label>
@@ -348,15 +348,18 @@
 </template>
 
 <script setup lang="ts">
-import { BulkSelectionFooter, DxpShopifyImg, FindResultsHeader, ResultSortPopover, emitter, logger, translate, useFindSelection } from "@common";
-import { IonButton, IonCard, IonCardContent, IonCheckbox, IonContent, IonHeader, IonIcon, IonInput, IonItem, IonLabel, IonList, IonMenuButton, IonNote, IonPage, IonSegment, IonSegmentButton, IonSelect, IonSelectOption, IonSkeletonText, IonThumbnail, IonTitle, IonToolbar, modalController, onIonViewDidEnter, onIonViewDidLeave } from "@ionic/vue";
+import { DxpShopifyImg, emitter, logger, translate } from "@common";
+import { IonButton, IonCard, IonCardContent, IonCheckbox, IonContent, IonHeader, IonIcon, IonInput, IonItem, IonLabel, IonList, IonListHeader, IonMenuButton, IonNote, IonPage, IonSegment, IonSegmentButton, IonSelect, IonSelectOption, IonSkeletonText, IonThumbnail, IonTitle, IonToolbar, modalController, onIonViewDidEnter, onIonViewDidLeave } from "@ionic/vue";
 import { caretBackOutline, caretForwardOutline, closeCircleOutline } from "ionicons/icons";
 import Papa from "papaparse";
 import { computed, nextTick, ref, watch } from "vue";
+import BulkSelectionFooter from "@/components/common/BulkSelectionFooter.vue";
+import ResultSortPopover from "@/components/common/ResultSortPopover.vue";
 import ProductFacilityConfigEditModal from "@/components/ProductFacilityConfigEditModal.vue";
 import ProductInventoryEdit from "@/components/ProductInventoryEdit.vue";
 import ProductSearchModal from "@/components/ProductSearchModal.vue";
 import { useChannelInventory } from "@/composables/useChannelInventory";
+import { useFindSelection } from "@/composables/useFindSelection";
 import { useInventoryChannelScope } from "@/composables/useInventoryChannelScope";
 import { useInventoryFacilities } from "@/composables/useInventoryFacilities";
 import { useProductFacility } from "@/composables/useProductFacility";

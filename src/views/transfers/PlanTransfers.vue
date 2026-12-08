@@ -75,9 +75,10 @@
           </ion-card>
           <PlanningComparison v-model="chartRowId" :rows="rows" :period="result.period" :photo-for="photoFor" />
           <ion-list>
-            <FindResultsHeader :selectable="false" :count-label="listRows.length === 1 ? t('1 style and store combination') : t('{count} style and store combinations', { count: listRows.length })">
+            <ion-list-header class="find-results-header">
+              <ion-label>{{ listRows.length === 1 ? t('1 style and store combination') : t('{count} style and store combinations', { count: listRows.length }) }}</ion-label>
               <ResultSortPopover v-model="sort" trigger-id="plan-sort" :options="sortChoices" />
-            </FindResultsHeader>
+            </ion-list-header>
             <ion-item
               v-for="r in visibleRows"
               :key="r.id"
@@ -116,7 +117,7 @@
   </ion-page>
 </template>
 <script setup lang="ts">
-import { DxpShopifyImg, FindResultsHeader, ResultSortPopover, translate as t } from "@common";
+import { DxpShopifyImg, translate as t } from "@common";
 import type { InfiniteScrollCustomEvent } from "@ionic/vue";
 import {
   IonBadge,
@@ -136,6 +137,7 @@ import {
   IonItem,
   IonLabel,
   IonList,
+  IonListHeader,
   IonMenuButton,
   IonPage,
   IonProgressBar,
@@ -153,6 +155,7 @@ import { computed, nextTick, ref, watch } from "vue";
 import { onBeforeRouteLeave } from "vue-router";
 import PlanningComparison from "@/components/analytics/PlanningComparison.vue";
 import PlanningMetrics from "@/components/analytics/PlanningMetrics.vue";
+import ResultSortPopover from "@/components/common/ResultSortPopover.vue";
 import FacilityFilterItem from "@/components/FacilityFilterItem.vue";
 import TransferNetworkMap from "@/components/TransferNetworkMap.vue";
 import { useTransferNetwork } from "@/composables/useTransferNetwork";

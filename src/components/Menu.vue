@@ -13,12 +13,20 @@
             <ion-label>{{ translate(section.title) }}</ion-label>
           </ion-item-divider>
           <ion-menu-toggle v-for="page in section.pages" :key="page.url" :auto-hide="false">
-            <MenuRouteItem :to="page.url" :class="{ selected: isSelected(page) }">
-              <ion-icon slot="start" :icon="page.icon" :color="isSelected(page) ? 'secondary' : undefined" />
-              <ion-label :color="isSelected(page) ? 'secondary' : undefined">
-                {{ translate(page.title) }}
-              </ion-label>
-            </MenuRouteItem>
+            <RouterLink v-slot="{ isExactActive }" :to="page.url" custom>
+              <ion-item
+                button
+                router-direction="root"
+                :router-link="isExactActive ? undefined : page.url"
+                :aria-current="isExactActive ? 'page' : undefined"
+                :class="{ selected: isSelected(page) }"
+              >
+                <ion-icon slot="start" :icon="page.icon" :color="isSelected(page) ? 'secondary' : undefined" />
+                <ion-label :color="isSelected(page) ? 'secondary' : undefined">
+                  {{ translate(page.title) }}
+                </ion-label>
+              </ion-item>
+            </RouterLink>
           </ion-menu-toggle>
         </template>
       </ion-list>
@@ -32,11 +40,12 @@
 </template>
 
 <script setup lang="ts">
-import { DxpOmsInstanceFooter, MenuRouteItem, commonUtil, translate, useAuth } from "@common";
+import { DxpOmsInstanceFooter, commonUtil, translate, useAuth } from "@common";
 import {
   IonContent,
   IonHeader,
   IonIcon,
+  IonItem,
   IonItemDivider,
   IonLabel,
   IonList,
@@ -63,6 +72,7 @@ import {
   warningOutline,
 } from "ionicons/icons";
 import { computed } from "vue";
+import { RouterLink } from "vue-router";
 import { Actions } from "@/authorization/actions";
 import router from "@/router";
 import { useUserStore } from "@/store/user";
