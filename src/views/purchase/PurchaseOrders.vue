@@ -32,19 +32,20 @@
         </ion-label>
       </ion-item>
       <ion-list>
-        <FindResultsHeader
-          v-if="rows.length"
-          :count-label="translate('{loaded} of {total} purchase orders', { loaded: rows.length, total })"
-          :selectable="!busy"
-          :select-all-label="translate('Select all loaded purchase orders')"
-          :select-mode="selectMode"
-          :all-selected="allSelected"
-          :some-selected="someSelected"
-          @select-all="selectAll"
-          @toggle-select-mode="toggleSelectMode"
-        >
+        <ion-list-header v-if="rows.length" class="find-results-header">
+          <ion-checkbox
+            v-if="selectMode && !busy"
+            :checked="allSelected"
+            :indeterminate="someSelected && !allSelected"
+            :aria-label="translate('Select all loaded purchase orders')"
+            @ion-change="selectAll($event.detail.checked)"
+          />
+          <ion-label>{{ translate('{loaded} of {total} purchase orders', { loaded: rows.length, total }) }}</ion-label>
           <ResultSortPopover v-model="filters.orderBy" :options="sortOptions" trigger-id="purchase-order-sort" />
-        </FindResultsHeader>
+          <ion-button v-if="!busy" fill="clear" size="small" @click="toggleSelectMode">
+            {{ translate(selectMode ? 'Done' : 'Select') }}
+          </ion-button>
+        </ion-list-header>
         <ion-item
           v-for="row in rows"
           :key="row.orderId"
@@ -93,17 +94,20 @@
   </ion-page>
 </template>
 <script setup lang="ts">
-import { BulkSelectionFooter, FindResultsHeader, ResultSortPopover, commonUtil, translate, useFindSelection } from "@common";
+import { commonUtil, translate } from "@common";
 import { useSeedData } from "@common/db";
-import { type InfiniteScrollCustomEvent, IonBadge, IonButton, IonButtons, IonCheckbox, IonContent, IonHeader, IonIcon, IonInfiniteScroll, IonInfiniteScrollContent, IonItem, IonLabel, IonList, IonMenuButton, IonPage, IonProgressBar, IonSelect, IonSelectOption, IonTitle, IonToolbar, onIonViewWillEnter, onIonViewWillLeave } from "@ionic/vue";
+import { type InfiniteScrollCustomEvent, IonBadge, IonButton, IonButtons, IonCheckbox, IonContent, IonHeader, IonIcon, IonInfiniteScroll, IonInfiniteScrollContent, IonItem, IonLabel, IonList, IonListHeader, IonMenuButton, IonPage, IonProgressBar, IonSelect, IonSelectOption, IonTitle, IonToolbar, onIonViewWillEnter, onIonViewWillLeave } from "@ionic/vue";
 import { fileTrayFullOutline, refreshOutline } from "ionicons/icons";
 import Papa from "papaparse";
 import { computed, reactive, ref, watch } from "vue";
 import { useRoute, useRouter } from "vue-router";
 import Actions from "@/authorization/actions";
+import BulkSelectionFooter from "@/components/common/BulkSelectionFooter.vue";
+import ResultSortPopover from "@/components/common/ResultSortPopover.vue";
 import EmptyState from "@/components/EmptyState.vue";
 import FacilityFilterItem from "@/components/FacilityFilterItem.vue";
 import FindFilterCard from "@/components/FindFilterCard.vue";
+import { useFindSelection } from "@/composables/useFindSelection";
 import { useInventoryFacilities } from "@/composables/useInventoryFacilities";
 import { type PurchaseOrderRow, usePurchaseOrders } from "@/composables/usePurchaseOrders";
 import { useUserStore } from "@/store/user";
