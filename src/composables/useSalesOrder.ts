@@ -146,7 +146,7 @@ export function useSalesOrder() {
           "group.ngroups": true,
           "q.op": "AND",
           start: 0,
-          fl: "orderId,orderName,orderTypeId,orderStatusId,orderStatusDesc,orderDate,customerPartyName",
+          fl: "orderId,orderName,orderTypeId,orderStatusId,orderStatusDesc,orderDate,customerPartyName,customerPartyId,facilityId,facilityName",
           defType: "edismax",
         },
         query: "*:*",
@@ -168,6 +168,8 @@ export function useSalesOrder() {
               orderStatusDesc: doc.orderStatusDesc,
               orderDate: doc.orderDate,
               customerPartyName: doc.customerPartyName,
+              supplierName: doc.orderTypeId === "PURCHASE_ORDER" && doc.customerPartyId && doc.customerPartyId !== "_NA_" ? doc.customerPartyName || doc.customerPartyId : undefined,
+              facilityName: doc.facilityName || doc.facilityId,
             };
           }
         });

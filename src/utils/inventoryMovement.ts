@@ -85,7 +85,7 @@ interface TypePresentation {
 const TYPE_PRESENTATION: Record<MovementTypeKey, TypePresentation> = {
   SALES_ORDER: { label: "Sales order", icon: cartOutline, color: "primary", linkLabel: "Open in Order Manager" },
   TRANSFER:    { label: "Transfer order", icon: swapHorizontalOutline, color: "tertiary", linkLabel: "Open in Transfers" },
-  PURCHASE:    { label: "Purchase order", icon: fileTrayFullOutline, color: "secondary", linkLabel: "Open in PreOrder" },
+  PURCHASE:    { label: "Purchase order", icon: fileTrayFullOutline, color: "secondary", linkLabel: "View purchase order" },
   RETURN:      { label: "Return", icon: returnDownBackOutline, color: "warning", linkLabel: "Open in Order Manager" },
   CYCLE_COUNT: { label: "Cycle count", icon: clipboardOutline, color: "medium", linkLabel: "Open in Cycle Count" },
   MANUAL_VARIANCE: { label: "Manual variance", icon: pencilOutline, color: "warning", linkLabel: "" },
@@ -136,7 +136,7 @@ function buildLink(typeKey: MovementTypeKey, row: any): string | null {
     case "RETURN":
       return row.returnId ? buildAppUrl("order-manager", `/returns/${row.returnId}`) : null;
     case "PURCHASE":
-      return row.orderId ? buildAppUrl("preorder", `/purchase-order/${row.orderId}`) : null;
+      return row.orderId ? `/purchase-orders/${encodeURIComponent(row.orderId)}` : null;
     case "TRANSFER":
       return row.orderId ? buildAppUrl("transfers", `/transfer-order-details/${row.orderId}`) : null;
     case "CYCLE_COUNT":

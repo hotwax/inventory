@@ -52,6 +52,7 @@ import {
   cloudUploadOutline,
   cubeOutline,
   downloadOutline,
+  fileTrayFullOutline,
   listOutline,
   lockClosedOutline,
   mapOutline,
@@ -116,6 +117,9 @@ const sections: { title: string; pages: MenuPage[] }[] = [
     { title: "Export History", url: "/export-history", permission: Actions.APP_COUNT_EXPORT_HISTORY, icon: downloadOutline },
     { title: "Store Permissions", url: "/store-permissions", permission: Actions.APP_COUNT_STORE_PERMISSIONS, icon: lockClosedOutline },
     { title: "Bulk Upload Counts", url: "/cycle-count-bulk-upload", permission: Actions.APP_COUNT_BULK_UPLOAD, icon: cloudUploadOutline },
+  ] },
+  { title: "Purchasing", pages: [
+    { title: "Purchase Orders", url: "/purchase-orders", permission: Actions.APP_PURCHASE_ORDER_VIEW, icon: fileTrayFullOutline },
   ] },
   { title: "Transfers", pages: [
     { title: "Transfer Dashboard", url: "/transfers/dashboard", permission: Actions.APP_TRANSFERS_VIEW, icon: speedometerOutline },
