@@ -54,7 +54,9 @@
 
       <ion-progress-bar v-if="transferStore.isFetching" type="indeterminate" />
       <ion-list class="find-results transfer-results">
-        <FindResultsHeader v-if="transfers.length" :selectable="false" :count-label="translate('{count} inventory transfers loaded', { count: transfers.length })" />
+        <ion-list-header v-if="transfers.length" class="find-results-header">
+          <ion-label>{{ translate('{count} inventory transfers loaded', { count: transfers.length }) }}</ion-label>
+        </ion-list-header>
         <div v-if="!transferStore.isFetching && !transfers.length" class="empty-state">
           <h1>{{ translate('No inventory transfers found') }}</h1>
         </div>
@@ -114,11 +116,12 @@
 </template>
 
 <script setup lang="ts">
-import { FindResultsHeader, commonUtil, logger, translate } from "@common";
+import { commonUtil, logger, translate } from "@common";
 import { useSeedData } from "@common/db";
 import {
   IonBadge, IonButton, IonButtons, IonContent, IonFab, IonFabButton, IonHeader, IonIcon,
   IonInfiniteScroll, IonInfiniteScrollContent, IonItem, IonLabel, IonList,
+  IonListHeader,
   IonMenuButton, IonNote, IonPage, IonProgressBar, IonSelect, IonSelectOption, IonTitle, IonToolbar,
   alertController, modalController, onIonViewWillEnter,
 } from "@ionic/vue";

@@ -32,19 +32,20 @@
         </ion-item>
       </ion-list>
       <ion-list class="find-results">
-        <FindResultsHeader
-          v-if="orderStore.orders.length"
-          :count-label="translate('{count} transfer orders loaded', { count: orderStore.orders.length })"
-          :selectable="userStore.hasPermission(Actions.APP_TRANSFER_ORDER_UPDATE)"
-          :select-all-label="translate('Select all loaded transfer orders')"
-          :select-mode="selectMode"
-          :all-selected="allSelected"
-          :some-selected="someSelected"
-          @select-all="!busy && selectAll($event)"
-          @toggle-select-mode="!busy && toggleSelectMode()"
-        >
+        <ion-list-header v-if="orderStore.orders.length" class="find-results-header">
+          <ion-checkbox
+            v-if="selectMode && userStore.hasPermission(Actions.APP_TRANSFER_ORDER_UPDATE)"
+            :checked="allSelected"
+            :indeterminate="someSelected && !allSelected"
+            :aria-label="translate('Select all loaded transfer orders')"
+            @ion-change="!busy && selectAll($event.detail.checked)"
+          />
+          <ion-label>{{ translate('{count} transfer orders loaded', { count: orderStore.orders.length }) }}</ion-label>
           <ResultSortPopover :model-value="orderStore.sort" :options="sortOptions" trigger-id="transfers-sort-btn" @update:model-value="orderStore.setSort" />
-        </FindResultsHeader>
+          <ion-button v-if="userStore.hasPermission(Actions.APP_TRANSFER_ORDER_UPDATE)" fill="clear" size="small" @click="!busy && toggleSelectMode()">
+            {{ translate(selectMode ? 'Done' : 'Select') }}
+          </ion-button>
+        </ion-list-header>
         <ion-item v-if="selectMode && hint" lines="none">
           <ion-note class="ion-text-wrap" role="status" data-testid="transfer-selection-hint">
             {{ hint }}
@@ -123,13 +124,15 @@
 </template>
 
 <script setup lang="ts">
-import { BulkSelectionFooter, FindResultsHeader, ResultSortPopover, commonUtil, translate } from "@common";
+import { commonUtil, translate } from "@common";
 import { useSeedData } from "@common/db";
 import { IonBadge, IonButton, IonButtons, IonCheckbox, IonChip, IonContent, IonFab, IonFabButton, IonHeader, IonIcon, IonInfiniteScroll, IonInfiniteScrollContent, IonItem, IonLabel, IonList, IonListHeader, IonMenuButton, IonNote, IonPage, IonProgressBar, IonTitle, IonToolbar, onIonViewWillEnter, onIonViewWillLeave } from "@ionic/vue";
 import type { InfiniteScrollCustomEvent } from "@ionic/vue";
 import { addOutline, downloadOutline, sendOutline } from "ionicons/icons";
 import { watch } from "vue";
 import Actions from "@/authorization/actions";
+import BulkSelectionFooter from "@/components/common/BulkSelectionFooter.vue";
+import ResultSortPopover from "@/components/common/ResultSortPopover.vue";
 import EmptyState from "@/components/EmptyState.vue";
 import FindFilterCard from "@/components/FindFilterCard.vue";
 import TransferFiltersContent from "@/components/TransferFiltersContent.vue";

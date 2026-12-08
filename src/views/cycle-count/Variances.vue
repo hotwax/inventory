@@ -73,18 +73,20 @@
       </p>
       <ion-progress-bar v-if="loading" type="indeterminate" data-testid="variance-loading" />
       <ion-list class="find-results variance-results" data-testid="variance-list">
-        <FindResultsHeader
-          v-if="rows.length"
-          :count-label="translate('{count} variances loaded', { count: rows.length })"
-          :select-all-label="translate('Select all loaded variances')"
-          :select-mode="selectMode"
-          :all-selected="allSelected"
-          :some-selected="someSelected"
-          @select-all="selectAll"
-          @toggle-select-mode="toggleSelectMode"
-        >
+        <ion-list-header v-if="rows.length" class="find-results-header">
+          <ion-checkbox
+            v-if="selectMode"
+            :checked="allSelected"
+            :indeterminate="someSelected && !allSelected"
+            :aria-label="translate('Select all loaded variances')"
+            @ion-change="selectAll($event.detail.checked)"
+          />
+          <ion-label>{{ translate('{count} variances loaded', { count: rows.length }) }}</ion-label>
           <ResultSortPopover :model-value="sort" :options="sortChoices" trigger-id="variance-sort" @update:model-value="changeSort" />
-        </FindResultsHeader>
+          <ion-button fill="clear" size="small" @click="toggleSelectMode">
+            {{ translate(selectMode ? 'Done' : 'Select') }}
+          </ion-button>
+        </ion-list-header>
         <div v-for="row in rows" :key="rowId(row)" class="variance-row">
           <ion-checkbox
             v-if="selectMode"
@@ -135,19 +137,22 @@
 </template>
 
 <script setup lang="ts">
-import { BulkSelectionFooter, FindResultsHeader, ResultSortPopover, commonUtil, translate, useFindSelection } from "@common";
+import { commonUtil, translate } from "@common";
 import { useSeedData } from "@common/db";
 import type { InfiniteScrollCustomEvent } from "@ionic/vue";
-import { IonButton, IonButtons, IonCheckbox, IonContent, IonHeader, IonInfiniteScroll, IonInfiniteScrollContent, IonInput, IonItem, IonLabel, IonList, IonMenuButton, IonPage, IonProgressBar, IonSelect, IonSelectOption, IonTitle, IonToolbar, modalController, onIonViewWillEnter } from "@ionic/vue";
+import { IonButton, IonButtons, IonCheckbox, IonContent, IonHeader, IonInfiniteScroll, IonInfiniteScrollContent, IonInput, IonItem, IonLabel, IonList, IonListHeader, IonMenuButton, IonPage, IonProgressBar, IonSelect, IonSelectOption, IonTitle, IonToolbar, modalController, onIonViewWillEnter } from "@ionic/vue";
 import Papa from "papaparse";
 import { computed, watch } from "vue";
 import { useRoute } from "vue-router";
 import Actions from "@/authorization/actions";
+import BulkSelectionFooter from "@/components/common/BulkSelectionFooter.vue";
+import ResultSortPopover from "@/components/common/ResultSortPopover.vue";
 import FacilityFilterItem from "@/components/FacilityFilterItem.vue";
 import FindFilterCard from "@/components/FindFilterCard.vue";
 import ProductFilterItem from "@/components/ProductFilterItem.vue";
 import UserLoginSearchModal from "@/components/UserLoginSearchModal.vue";
 import VarianceDetailModal from "@/components/VarianceDetailModal.vue";
+import { useFindSelection } from "@/composables/useFindSelection";
 import { useInventoryFacilities } from "@/composables/useInventoryFacilities";
 import { type Variance, useVarianceFind } from "@/composables/useVarianceFind";
 import { useVarianceReasons } from "@/composables/useVarianceReasons";
