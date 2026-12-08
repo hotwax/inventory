@@ -1,4 +1,8 @@
 {
+  "Could not load order status history.": "Could not load order status history.",
+  "Not provided": "Not provided",
+  "Outstanding": "Outstanding",
+  "Purchase order details": "Purchase order details",
   "Sold locally in the same period: {count}": "Sold locally in the same period: {count}",
   "Ordered {date}": "Ordered {date}",
   "Recommended transfer": "Recommended transfer",

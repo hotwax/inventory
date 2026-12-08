@@ -48,8 +48,8 @@
         </ion-list-header>
         <ion-item
           v-for="row in rows"
-          :key="row.orderId"
-          :router-link="selectMode ? undefined : '/purchase-orders/' + encodeURIComponent(row.orderId)"
+          :key="row.orderId + (selectMode ? '-select' : '-open')"
+          v-bind="selectMode ? {} : { routerLink: '/purchase-orders/' + encodeURIComponent(row.orderId) }"
           :button="selectMode"
           :detail="!selectMode"
           :data-testid="'purchase-order-row-' + row.orderId"

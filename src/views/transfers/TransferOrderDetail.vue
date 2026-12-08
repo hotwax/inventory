@@ -875,22 +875,8 @@ function viewFacilityInFacilitiesApp(facilityId: string) {
 }
 </script>
 
+<style scoped src="../../theme/order-detail-layout.css"></style>
 <style scoped>
-.id {
-  grid-area: id;
-}
-
-.info {
-  display: grid;
-  grid-template-columns: repeat(auto-fill, minmax(314px, 1fr));
-  align-items: start;
-  grid-area: cards;
-}
-
-.timeline {
-  grid-area: timeline;
-}
-
 .list-item {
   --columns-desktop: 6;
   --columns-mobile: 3;
@@ -945,14 +931,6 @@ ion-card-header {
 }
 
 @media (min-width: 991px) {
-  .header {
-    display: grid;
-    grid: "id timeline" min-content
-          "cards timeline" 1fr
-          / 1fr 500px;
-    justify-content: space-between;
-  }
-
   .summary .details {
     display: flex;
   }
