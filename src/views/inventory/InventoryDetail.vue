@@ -881,16 +881,17 @@
                   </dl>
 
                   <ion-button
-                    v-if="m.link"
-                    :href="m.link"
-                    target="_blank"
+                    v-if="m.link && (m.typeKey !== 'PURCHASE' || canViewPurchaseOrders)"
+                    :router-link="m.typeKey === 'PURCHASE' ? m.link : undefined"
+                    :href="m.typeKey === 'PURCHASE' ? undefined : m.link"
+                    :target="m.typeKey === 'PURCHASE' ? undefined : '_blank'"
                     rel="noopener"
                     fill="outline"
                     size="small"
                     class="movement-link"
                   >
                     {{ translate(m.linkLabel) }}
-                    <ion-icon slot="end" :icon="openOutline" />
+                    <ion-icon v-if="m.typeKey !== 'PURCHASE'" slot="end" :icon="openOutline" />
                   </ion-button>
                 </div>
               </ion-accordion>
@@ -967,6 +968,7 @@ import {
 import { addCircleOutline, alertCircleOutline, checkmarkCircleOutline, chevronBackOutline, chevronForwardOutline, closeCircleOutline, layersOutline, openOutline, timeOutline } from "ionicons/icons";
 import { DateTime } from "luxon";
 import { computed, ref, watch } from "vue";
+import Actions from "@/authorization/actions";
 import ChannelSwitcherModal from "@/components/ChannelSwitcherModal.vue";
 import FacilitySwitcherModal from "@/components/FacilitySwitcherModal.vue";
 import ProductFacilityConfigEditModal from "@/components/ProductFacilityConfigEditModal.vue";
@@ -983,8 +985,12 @@ import router from "@/router";
 import { useChannelStore } from "@/store/channel";
 import { useProductCatalogStore } from "@/store/productCatalog";
 import { useProductStore } from "@/store/productStore";
+import { useUserStore } from "@/store/user";
 import { type AverageCostRecord, type HistoryMovement, MOVEMENT_TYPE_ORDER, classifyMovement, formatUnitAmount, movementBalance, movementTypeColor, movementTypeIcon, movementTypeLabel, previousRecordedCosts, weightedCostHistory } from "@/utils/inventoryMovement";
 import { type InventoryScope, inventoryScopeErrorMessage, inventoryScopeQuery, parseInventoryScope } from "@/utils/inventoryScope";
+
+const user = useUserStore();
+const canViewPurchaseOrders = computed(() => user.hasPermission(Actions.APP_PURCHASE_ORDER_VIEW));
 
 // API timestamps arrive as either epoch millis or an ISO string; normalise to a
 // luxon DateTime so both display and date-range filtering share one parse.

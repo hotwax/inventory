@@ -191,7 +191,9 @@ import {
 } from "@ionic/vue";
 import { closeOutline } from "ionicons/icons";
 import { computed, ref, watch } from "vue";
+import Actions from "@/authorization/actions";
 import AtpHistory from "@/components/analytics/AtpHistory.vue";
+import { useUserStore } from "@/store/user";
 import type { IncomingStockRow } from "@/utils/incomingStock";
 import { type SalesVelocityBreakdown, type TrendPoint, formatUnitsPerDay, replenishmentChanges, toNumber } from "@/utils/replenishmentMetrics";
 
@@ -271,11 +273,17 @@ const salesVelocityBreakdown = computed<SalesVelocityBreakdown>(() => props.sale
   totalUnits: 0,
   unitsPerDay: 0,
 });
+const user = useUserStore();
 const incomingSources = { purchase: "Purchase orders", transfer: "Transfer orders", request: "Requested transfers", return: "Expected return shipments" } as const;
+function incomingRoute(row: IncomingStockRow) {
+  if(row.kind === "purchase" && user.hasPermission(Actions.APP_PURCHASE_ORDER_VIEW)) {return `/purchase-orders/${encodeURIComponent(row.id)}`;}
+  if(row.kind === "transfer") {return `/transfers/orders/${encodeURIComponent(row.id)}`;}
+  if(row.kind === "request") {return "/transfers/inventory";}
+}
 const incomingGroups = computed(() => (Object.keys(incomingSources) as IncomingStockRow["kind"][]).flatMap((kind) => {
   const rows = props.incomingRows.filter((row) => row.kind === kind).map((row) => ({
     ...row,
-    route: kind === "transfer" ? `/transfers/orders/${encodeURIComponent(row.id)}` : kind === "request" ? "/transfers/inventory" : undefined,
+    route: incomingRoute(row),
   }));
 
   return rows.length ? [{ kind, label: incomingSources[kind], units: rows.reduce((sum, row) => sum + row.units, 0), rows }] : [];

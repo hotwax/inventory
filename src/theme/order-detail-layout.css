@@ -1,0 +1,28 @@
+.header {
+  display: block;
+}
+
+.id {
+  grid-area: id;
+}
+
+.info {
+  display: grid;
+  grid-template-columns: repeat(auto-fill, minmax(min(314px, 100%), 1fr));
+  align-items: start;
+  grid-area: cards;
+}
+
+.timeline {
+  grid-area: timeline;
+}
+
+@media (min-width: 991px) {
+  .header {
+    display: grid;
+    grid: "id timeline" min-content
+          "cards timeline" 1fr
+          / 1fr 500px;
+    justify-content: space-between;
+  }
+}
