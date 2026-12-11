@@ -439,3 +439,13 @@ ion-modal ion-content:has(> ion-fab[slot="fixed"].fab-vertical-bottom) {
   display: grid;
   gap: var(--spacer-sm);
 }
+
+.find-results-header {
+  align-items: center;
+  display: flex;
+  gap: var(--spacer-xs);
+  flex-wrap: wrap;
+}
+.find-results-header > ion-checkbox {
+  margin-inline-end: var(--spacer-xs);
+}

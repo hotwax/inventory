@@ -145,7 +145,7 @@ test("a draft transfer books stock from its selected origin without saving the o
   await expect(page.getByTestId("create-order-empty")).toBeVisible();
 });
 
-test("inventory lookup and transfer orders use the shared result controls", async ({ page }) => {
+test("inventory lookup and transfer orders use native results headers for sort and selection", async ({ page }) => {
   await page.goto("/inventory");
   const header = page.getByTestId("inventory-list-header");
   await expect(header).toBeVisible();
